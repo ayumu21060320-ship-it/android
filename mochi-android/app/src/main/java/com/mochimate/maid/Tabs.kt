@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -96,8 +97,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private fun hero() {
         val c = card(col, bg = R.drawable.hero_bg, top = 4)
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val maid = MochiView(a)
-        row.addView(maid, LinearLayout.LayoutParams(px(92), px(117)))
+        val maid = heroMaid()
+        (maid.parent as? ViewGroup)?.removeView(maid)
+        row.addView(maid, LinearLayout.LayoutParams(px(112), px(150)))
         val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val bubble = text(heroLine(), 14f).apply {
             setBackgroundResource(R.drawable.bubble_card_bg)
@@ -120,9 +122,36 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(4) })
         c.addView(row)
         maid.setOnClickListener {
-            maid.react()
+            (maid as MaidBody).react()
             bubble.text = MochiLines.random(prefs.masterName)
         }
+    }
+
+    // ホームのリリは 1 つだけ作って使い回す(更新のたびに 3D を読み込み直さない)
+    private var heroView: View? = null
+
+    private fun heroMaid(): View {
+        heroView?.let { return it }
+        val v: View = if (Prefs(a).maid3dFailed) MochiView(a) else Maid3DView(a, card = true) {
+            // 3D が出せない時は、リリの絵に差し替える
+            Prefs(a).maid3dFailed = true
+            val old = heroView as? Maid3DView ?: return@Maid3DView
+            heroView = null
+            val parent = old.parent as? ViewGroup
+            val i = parent?.indexOfChild(old) ?: -1
+            val lp = old.layoutParams
+            parent?.removeView(old)
+            old.release()
+            val still = heroMaid()
+            if (parent != null && i >= 0) parent.addView(still, i, lp)
+        }
+        heroView = v
+        return v
+    }
+
+    fun release() {
+        (heroView as? Maid3DView)?.release()
+        heroView = null
     }
 
     private fun heroLine(): String {

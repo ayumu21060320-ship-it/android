@@ -74,15 +74,23 @@ let legLen = 0.7;             // 足の長さ(m)。読み込み時に測る
 const STRIDE = 0.3;           // 太ももを振る角度
 const WALK_YAW = 0.8;         // 歩く時に横を向く角度(ななめ向きで顔も見える)
 let yaw = 0;                  // からだの向き
-let zoom = 0;                 // 0=全身 1=上半身アップ
-let zoomTarget = 0;
+// ?frame=card … アプリの中のカード用(ふとももから上)。歩かない
+// ?still=1   … 静止画を作る時用(まばたき・待機モーションなし)
+const params = new URLSearchParams(location.search);
+const CARD = params.get('frame') === 'card';
+const STILL = params.get('still') === '1';
+const BASE_ZOOM = CARD ? 0.8 : 0;
+let zoom = BASE_ZOOM;          // 0=全身 1=上半身アップ
+let zoomTarget = BASE_ZOOM;
+let forcedFace = null;         // 静止画用に表情を固定
 
 window.mochi = {
   // dir: -1/0/1、speed: 画面の上を進む速さ(dp/秒)。足の運びをこの速さに合わせる(すべって見えないように)
   walk(dir, speed) { walkDir = Math.sign(dir); if (speed) walkSpeed = speed; if (walkDir) { action = null; } },
   approach() { mode = 'toward'; modeStart = now(); action = null; zoomTarget = 1; },
-  retreat() { mode = 'away'; modeStart = now(); action = null; zoomTarget = 0; },
-  stand() { mode = ''; zoomTarget = 0; zoom = 0; frameModel(); },
+  retreat() { mode = 'away'; modeStart = now(); action = null; zoomTarget = BASE_ZOOM; },
+  stand() { mode = ''; zoomTarget = BASE_ZOOM; zoom = BASE_ZOOM; frameModel(); },
+  face(name) { forcedFace = name; },
   move(vx, vy) { velX = vx; velY = vy; if (Math.abs(vx) + Math.abs(vy) > 0.3) poke(); },
   play(name) { if (ACTIONS[name]) startAction(name); },
   debug(name, p) { debugAction = name ? { name, p } : null; },
@@ -137,7 +145,7 @@ loader.load('./lili.vrm', (gltf) => {
   resize();
   scheduleBlink();
   lastPoke = now();
-  nextActionAt = now() + 5;
+  nextActionAt = now() + (CARD ? 3 : 5);
   last = performance.now();
   loop();
   requestAnimationFrame(() => bridge.ready());
@@ -210,6 +218,7 @@ function startAction(name) { action = { name, start: now() }; }
 
 function idleTick(t) {
   const moving = Math.abs(velX) + Math.abs(velY) > 0.3;
+  if (STILL) return;
   if (walkDir || (mode && mode !== 'near')) { action = null; return; }
   if (moving || speaking || t < happyUntil) { if (moving) action = null; return; }
   if (!action && !sleeping && t >= nextActionAt) {
@@ -315,7 +324,7 @@ function restPose(t) {
 }
 
 let blinkAt = 0, blinkStart = -10;
-function scheduleBlink() { blinkAt = now() + 2.5 + Math.random() * 3; }
+function scheduleBlink() { blinkAt = now() + (STILL ? 1e9 : 2.5 + Math.random() * 3); }
 
 function expressions(t, face) {
   const em = vrm.expressionManager;
@@ -325,6 +334,10 @@ function expressions(t, face) {
   if (t >= blinkAt) { blinkStart = t; scheduleBlink(); }
   const bt = (t - blinkStart) / 0.18;
   const blink = bt >= 0 && bt <= 1 ? Math.sin(bt * Math.PI) : 0;
+  if (forcedFace !== null) {
+    for (const n of ['happy', 'relaxed', 'surprised', 'blink', 'aa']) em.setValue(n, n === forcedFace ? 1 : 0);
+    return;
+  }
   const happy = t < happyUntil ? 1 : (face.happy || 0);
   em.setValue('happy', happy);
   em.setValue('relaxed', happy > 0.5 ? 0 : (face.relaxed || 0));

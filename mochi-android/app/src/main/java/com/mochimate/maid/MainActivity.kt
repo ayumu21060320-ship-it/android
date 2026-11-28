@@ -77,7 +77,6 @@ class MainActivity : Activity() {
         bindCheck(R.id.hideFullscreen, prefs.hideInFullscreen) { prefs.hideInFullscreen = it }
         home = HomeSettings(this, findViewById(R.id.homeCard)).also { it.build() }
         bindCheck(R.id.lockMaid, prefs.lockScreenMaid) { prefs.lockScreenMaid = it }
-        bindCheck(R.id.maid3d, prefs.maid3d) { prefs.maid3d = it; OverlayService.bodyChanged() }
         setupSizeSlider()
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }
         bindCheck(R.id.voicePhones, prefs.voiceOnlyHeadphones) { prefs.voiceOnlyHeadphones = it }
@@ -169,6 +168,11 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         home.onPermissionResult(requestCode)
+    }
+
+    override fun onDestroy() {
+        if (::homeTab.isInitialized) homeTab.release()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -265,7 +269,6 @@ class MainActivity : Activity() {
         findViewById<CheckBox>(R.id.careMoney).isChecked = prefs.careMoney
         findViewById<CheckBox>(R.id.drift).isChecked = prefs.driftEnabled
         findViewById<CheckBox>(R.id.lockMaid).isChecked = prefs.lockScreenMaid
-        findViewById<CheckBox>(R.id.maid3d).isChecked = prefs.maid3d
     }
 
     private fun buildRecordMenu() {

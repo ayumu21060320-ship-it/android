@@ -19,7 +19,12 @@ import android.widget.FrameLayout
  * 読み込めなかった時や WebGL が使えない時は onFailed を呼ぶ(→ 2D に戻す)。
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayout(context), MaidBody {
+class Maid3DView(
+    context: Context,
+    /** アプリの中のカード用(ふとももから上・歩かない・大きさはレイアウトに従う) */
+    private val card: Boolean = false,
+    private val onFailed: () -> Unit,
+) : FrameLayout(context), MaidBody {
 
     private val main = Handler(Looper.getMainLooper())
     private var ready = false
@@ -55,7 +60,7 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
             }
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        web.loadUrl("https://$HOST/maid3d/index.html")
+        web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card" else "")
         // 45秒たっても表示できなければあきらめて 2D に
         main.postDelayed({ if (!ready) fail() }, 45_000)
     }
@@ -88,7 +93,8 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        main.post(tracker)
+        if (!card) main.post(tracker)
+        js("mochi.pause(false)")
     }
 
     private inner class Bridge {
@@ -106,6 +112,7 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
     override fun onInterceptTouchEvent(ev: MotionEvent?) = true
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (card) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
         val d = resources.displayMetrics.density * scale
         setMeasuredDimension((WIDTH_DP * d).toInt(), (HEIGHT_DP * d).toInt())
         val w = MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY)
@@ -115,15 +122,25 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        js("mochi.pause(${visibility != View.VISIBLE})")
+        // 自分か親(タブなど)が隠れたら描くのを止める
+        val shown = isShown
+        js("mochi.pause(${!shown})")
         main.removeCallbacks(tracker)
-        if (visibility == View.VISIBLE && isAttachedToWindow) { lastX = Int.MIN_VALUE; main.post(tracker) }
+        if (shown && isAttachedToWindow && !card) { lastX = Int.MIN_VALUE; main.post(tracker) }
     }
 
     override fun onDetachedFromWindow() {
-        main.removeCallbacksAndMessages(null)
-        runCatching { web.destroy() }
+        // 付け直して使うこともあるので、ここでは止めるだけ。捨てる時は release()
+        main.removeCallbacks(tracker)
+        js("mochi.pause(true)")
         super.onDetachedFromWindow()
+    }
+
+    /** もう使わない時に呼ぶ(WebView を片付ける) */
+    fun release() {
+        main.removeCallbacksAndMessages(null)
+        ready = false
+        runCatching { web.destroy() }
     }
 
     private fun js(code: String) {

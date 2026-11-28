@@ -95,14 +95,6 @@
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
 
-            <CheckBox
-                android:id="@+id/maid3d"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="✨ 3Dのリリで出す（オフで2Dの絵）"
-                android:textColor="@color/ink"
-                android:textSize="16sp" />
-
             <TextView
                 android:id="@+id/maidSizeLabel"
                 android:layout_width="match_parent"

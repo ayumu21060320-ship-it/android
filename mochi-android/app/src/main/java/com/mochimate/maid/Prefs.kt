@@ -148,11 +148,6 @@ class Prefs(context: Context) {
         get() = sp.getFloat("maid_scale", 1f).coerceIn(MIN_SCALE, MAX_SCALE)
         set(value) = sp.edit().putFloat("maid_scale", value.coerceIn(MIN_SCALE, MAX_SCALE)).apply()
 
-    /** ホーム画面のメイドさんを 3D(VRM)で出すか */
-    var maid3d: Boolean
-        get() = sp.getBoolean("maid_3d", true) && !maid3dFailed
-        set(value) { sp.edit().putBoolean("maid_3d", value).apply(); if (value) maid3dFailed = false }
-
     /** 3D が表示できなかった(このスマホでは 2D にしておく) */
     var maid3dFailed: Boolean
         get() = sp.getBoolean("maid_3d_failed", false)

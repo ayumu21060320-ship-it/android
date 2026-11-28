@@ -64,9 +64,10 @@ class RoutineClockView(context: Context) : View(context) {
         // 寝ている(紺)
         if (r.sleep != null && r.wake != null) arc(canvas, r.sleep!!, r.wake!!, "#2F4A7A")
 
-        // 時刻の目盛り(0,3,6,…)
+        // 時刻の目盛り(0,3,6,…)。小さく表示する時は、真ん中の文字とかぶるので出さない
+        val compact = size < 200 * d
         tick.textSize = 11 * d
-        for (h in 0 until 24 step 3) {
+        if (!compact) for (h in 0 until 24 step 3) {
             val a = Math.toRadians(deg(h * 60).toDouble())
             val tr = radius - ring / 2 - 12 * d
             canvas.drawText("$h", cx + (tr * cos(a)).toFloat(), cy + (tr * sin(a)).toFloat() + 4 * d, tick)
@@ -90,10 +91,16 @@ class RoutineClockView(context: Context) : View(context) {
         canvas.drawLine(cx + (r1 * cos(a)).toFloat(), cy + (r1 * sin(a)).toFloat(), cx + (r2 * cos(a)).toFloat(), cy + (r2 * sin(a)).toFloat(), now)
 
         // 真ん中
+        // 真ん中(輪の内側におさまる大きさにする)
+        val inner = (radius - ring / 2) * 2 * 0.82f
+        val sl = r.sleepMinutes
+        val sub = if (sl != null) "睡眠${sl / 60}時間${if (sl % 60 > 0) "${sl % 60}分" else ""}" else "記録あつめ中"
         center.textSize = 16 * d
         centerSub.textSize = 12 * d
-        canvas.drawText(title, cx, cy - 4 * d, center)
-        val sl = r.sleepMinutes
-        canvas.drawText(if (sl != null) "睡眠 ${sl / 60}時間${if (sl % 60 > 0) "${sl % 60}分" else ""}" else "記録をあつめ中", cx, cy + 16 * d, centerSub)
+        centerSub.measureText(sub).let { if (it > inner) centerSub.textSize *= inner / it }
+        center.measureText(title).let { if (it > inner) center.textSize *= inner / it }
+        val gap = centerSub.textSize * 0.6f
+        canvas.drawText(title, cx, cy - gap * 0.3f, center)
+        canvas.drawText(sub, cx, cy + centerSub.textSize + gap * 0.4f, centerSub)
     }
 }

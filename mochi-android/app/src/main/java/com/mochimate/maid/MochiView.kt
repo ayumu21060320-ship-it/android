@@ -19,8 +19,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * ちびメイドさん(Mochi)を描くView。
- * 絵は tools/maid_art.py が作った VectorDrawable(からだ+表情パーツ)で、
+ * リリの絵(3D モデルから作った静止画)を描くView。アプリの中の小さなリリと、3D が出せないスマホ用。
+ * 絵は ふつう・まばたき・にっこり・びっくり の4枚(res/drawable-nodpi/lili_still*.webp)で、
  * プカプカ・まばたき・タップでぴょん・壁でむにっ、をコードで動かしている。
  *
  * View の中は 220x280 の「論理座標」で考える。キャラの絵(200x240)は
@@ -166,8 +166,9 @@ class MochiView @JvmOverloads constructor(
         body?.recycle()
         faces.values.forEach { it.recycle() }
         faces.clear()
-        body = raster(R.drawable.maid_body, bw, bh)
-        for (id in FACE_PARTS) faces[id] = raster(id, bw, bh)
+        // 3D のリリから作った絵(ふつう・まばたき・にっこり・びっくり)
+        body = raster(R.drawable.lili_still, bw, bh)
+        for (id in STILLS) faces[id] = raster(id, bw, bh)
     }
 
     private fun raster(id: Int, bw: Int, bh: Int): Bitmap {
@@ -187,14 +188,8 @@ class MochiView @JvmOverloads constructor(
 
         val hop = sin(PI * jump).toFloat()                          // 0→1→0
         val bob = (sin(2.0 * PI * floatPhase).toFloat() + 1f) / 2f  // プカプカ 0..1
-        val lift = 6f + hop * 30f + bob * 14f
+        val lift = 6f + hop * 22f + bob * 4f
 
-        // かげ(高く浮くほど小さく薄く)
-        val h01 = ((lift - 6f) / 44f).coerceIn(0f, 1f)
-        val shW = 44f * (1f - h01 * 0.4f)
-        shadow.alpha = (0x2A * (1f - h01 * 0.5f)).toInt()
-        tmpRect.set(110f - shW, 266f, 110f + shW, 276f)
-        canvas.drawOval(tmpRect, shadow)
 
         // 浮いている時は少し縦長、下りてくると少しむにっ。壁にぶつかると、その向きにつぶれる。
         val breathe = 0.02f * cos(2.0 * PI * floatPhase).toFloat()
@@ -208,20 +203,13 @@ class MochiView @JvmOverloads constructor(
         canvas.scale(sx, sy, 100f, 160f)
         canvas.rotate(tilt + sway, 100f, 160f)
 
-        canvas.drawBitmap(b, null, artRect, bitmapPaint)
-        val eyes = when {
-            dizzy -> R.drawable.maid_eyes_dizzy
-            happy -> R.drawable.maid_eyes_happy
-            eyeOpen < 0.45f -> R.drawable.maid_eyes_closed
-            else -> R.drawable.maid_eyes_open
-        }
-        val mouth = when {
-            dizzy -> R.drawable.maid_mouth_dizzy
-            happy -> R.drawable.maid_mouth_happy
-            else -> R.drawable.maid_mouth_normal
-        }
-        faces[eyes]?.let { canvas.drawBitmap(it, null, artRect, bitmapPaint) }
-        faces[mouth]?.let { canvas.drawBitmap(it, null, artRect, bitmapPaint) }
+        val face = when {
+            dizzy -> faces[R.drawable.lili_still_surprised]
+            happy -> faces[R.drawable.lili_still_happy]
+            eyeOpen < 0.45f -> faces[R.drawable.lili_still_blink]
+            else -> null
+        } ?: b
+        canvas.drawBitmap(face, null, artRect, bitmapPaint)
 
         canvas.restore()
     }
@@ -239,10 +227,8 @@ class MochiView @JvmOverloads constructor(
         const val CONTENT_TOP = (36f + 31f - 6f) / VIEW_H
         const val CONTENT_BOTTOM = 276f / VIEW_H
 
-        private val FACE_PARTS = intArrayOf(
-            R.drawable.maid_eyes_open, R.drawable.maid_eyes_closed,
-            R.drawable.maid_eyes_happy, R.drawable.maid_eyes_dizzy,
-            R.drawable.maid_mouth_normal, R.drawable.maid_mouth_happy, R.drawable.maid_mouth_dizzy,
+        private val STILLS = intArrayOf(
+            R.drawable.lili_still_blink, R.drawable.lili_still_happy, R.drawable.lili_still_surprised,
         )
     }
 }

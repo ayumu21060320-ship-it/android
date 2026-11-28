@@ -115,7 +115,7 @@ class OverlayService : Service() {
         stopFling(save = true)
         handler.removeCallbacksAndMessages(null)
         bubble?.let { if (bubbleShown) runCatching { wm.removeView(it) } }
-        mochi?.let { runCatching { wm.removeView(it) } }
+        mochi?.let { runCatching { wm.removeView(it) }; (it as? Maid3DView)?.release() }
         bubble = null
         mochi = null
         super.onDestroy()
@@ -187,7 +187,8 @@ class OverlayService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showMochi() {
-        val view: View = if (prefs.maid3d) Maid3DView(this) { fallbackTo2D() } else MochiView(this)
+        // ホーム画面のメイドさんは 3D のリリ。3D が出せないスマホだけ、リリの絵(MochiView)で代わりに出す
+        val view: View = if (prefs.maid3dFailed) MochiView(this) else Maid3DView(this) { fallbackTo2D() }
         (view as MaidBody).setBodyScale(prefs.maidScale)
         val (sw, sh) = screenSize()
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
@@ -318,7 +319,7 @@ class OverlayService : Service() {
         android.util.Log.w("MochiOverlay", "3D maid failed; falling back to 2D")
         prefs.maid3dFailed = true
         swapBody()
-        handler.postDelayed({ talk("ごめんなさい、このスマホだと3Dのわたしがうまく出せなかったみたいです…いまは2Dで出ていますね。") }, 1200)
+        handler.postDelayed({ talk("ごめんなさい、このスマホだと3Dのわたしがうまく動かせなかったみたいです…いまは絵で出ていますね。") }, 1200)
     }
 
     /** 設定で 2D/3D を切り替えた時など、からだだけ作り直す(位置はそのまま) */
@@ -328,6 +329,7 @@ class OverlayService : Service() {
         walkDirSent = 0
         stopFling(save = true)
         runCatching { wm.removeView(old) }
+        (old as? Maid3DView)?.release()
         mochi = null
         showMochi()
         applyHiddenNow()
