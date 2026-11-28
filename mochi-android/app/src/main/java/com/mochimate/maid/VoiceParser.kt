@@ -57,6 +57,17 @@ object VoiceParser {
 
     // ---------- 家電 ----------
     private fun home(t: String): Result? {
+        if (t.contains("テレビ")) {
+            val act = when {
+                Regex("YouTube|ユーチューブ|ようつべ", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "youtube"
+                Regex("消音|ミュート").containsMatchIn(t) && Regex("やめ|解除|戻").containsMatchIn(t) -> "unmute"
+                Regex("消音|ミュート").containsMatchIn(t) -> "mute"
+                t.contains("音量") && Regex("上げ|あげ|大きく").containsMatchIn(t) -> "volup"
+                t.contains("音量") && Regex("下げ|さげ|小さく").containsMatchIn(t) -> "voldown"
+                else -> null
+            }
+            if (act != null) return Result.Home("tv", true, act, null)
+        }
         val dev = when {
             Regex("エアコン|クーラー|冷房|暖房|だんぼう|れいぼう").containsMatchIn(t) -> "aircon"
             Regex("電気|でんき|照明|ライト|明かり|あかり").containsMatchIn(t) -> "light"

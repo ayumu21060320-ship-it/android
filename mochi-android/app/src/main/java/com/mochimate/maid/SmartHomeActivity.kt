@@ -35,8 +35,54 @@ class SmartHomeActivity : MochiActivity() {
         }
     }
 
+    private var tvs: List<TvControl.Tv>? = null
+    private var searching = false
+
+    private fun renderTv() {
+        val c = card()
+        c.addView(title("テレビ（同じWi-Fi）"))
+        val tv = TvControl.saved(this)
+        if (tv != null) {
+            c.addView(sub("つながっているテレビ：${tv.label}"))
+            c.addView(row(
+                "YouTubeを開く" to { TvControl.openYouTube(this, ::result) },
+                "音量−" to { TvControl.volume(this, -3) { r -> r.onSuccess { toast("音量 $it") }.onFailure { toast(it.message ?: "") } } },
+                "音量＋" to { TvControl.volume(this, 3) { r -> r.onSuccess { toast("音量 $it") }.onFailure { toast(it.message ?: "") } } },
+            ).apply { setPadding(0, px(8), 0, 0) })
+            c.addView(row(
+                "消音" to { TvControl.mute(this, true, ::result) },
+                "消音をやめる" to { TvControl.mute(this, false, ::result) },
+            ).apply { setPadding(0, px(6), 0, 0) })
+            c.addView(sub(listOfNotNull(
+                if (tv.appUrl == null) "・このテレビは YouTube を開く操作に対応していないみたいです" else null,
+                if (tv.renderingControl == null) "・このテレビは音量の操作に対応していないみたいです" else null,
+                "・電源のオン/オフは、メーカーごとのつなぎ方を調べて追加します",
+            ).joinToString("\n")))
+        } else {
+            c.addView(sub("スマホと同じWi-Fiにつながっているテレビを探します。テレビの電源を入れてから押してね。"))
+        }
+        c.addView(button(if (searching) "さがしています…" else "テレビをさがす") {
+            if (searching) return@button
+            searching = true; render()
+            TvControl.discover(this) { found -> searching = false; tvs = found; render() }
+        }, LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(10) })
+        tvs?.let { found ->
+            if (found.isEmpty()) c.addView(sub("見つかりませんでした。テレビの電源が入っているか、スマホと同じWi-Fiかを確かめてね。"))
+            found.forEach { t ->
+                c.addView(TextView(this).apply {
+                    text = "📺 ${t.label}\n" + listOfNotNull(if (t.appUrl != null) "YouTube○" else null, if (t.renderingControl != null) "音量○" else null).joinToString(" ") + "　→ タップでこのテレビにする"
+                    textSize = 14f; setTextColor(getColor(R.color.ink))
+                    setBackgroundResource(R.drawable.option_bg)
+                    setPadding(px(12), px(10), px(12), px(10))
+                    setOnClickListener { TvControl.save(this@SmartHomeActivity, t); tvs = null; render(); toast("このテレビにしました！") }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+            }
+        }
+    }
+
     private fun render() {
         col.removeAllViews()
+        renderTv()
         if (!SmartHome.linked(this)) { renderConnect(); return }
 
         // すぐ動かす
@@ -102,7 +148,7 @@ class SmartHomeActivity : MochiActivity() {
 
     private fun renderConnect() {
         val c = card()
-        c.addView(title("SwitchBot とつなぐ"))
+        c.addView(title("エアコン・照明（SwitchBot）"))
         c.addView(sub("SwitchBot のハブ（スマートリモコン）を使うと、リリがエアコンや照明を動かせます。\n\n" +
             "① SwitchBot アプリで、エアコンや照明を登録する\n" +
             "② SwitchBot アプリの「プロフィール」→「設定」→「アプリについて」→「アプリバージョン」を10回タップ\n" +

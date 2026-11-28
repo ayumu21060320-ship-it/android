@@ -132,6 +132,23 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
     }
 
     private fun home(r: VoiceParser.Result.Home) {
+        if (r.device == "tv") {
+            val say: (Result<*>) -> Unit = { res -> res.onSuccess { toast("テレビ、操作しました！") }.onFailure { toast(it.message ?: "うまくいきませんでした…") } }
+            if (TvControl.saved(a) == null) {
+                AlertDialog.Builder(a).setMessage("テレビがまだ選ばれていません。「おうちの家電」でテレビをさがしてくださいね。")
+                    .setPositiveButton("さがす") { _, _ -> a.startActivity(Intent(a, SmartHomeActivity::class.java)) }
+                    .setNegativeButton("やめる", null).show()
+                return
+            }
+            when (r.mode) {
+                "youtube" -> TvControl.openYouTube(a, say)
+                "volup" -> TvControl.volume(a, 5, say)
+                "voldown" -> TvControl.volume(a, -5, say)
+                "mute" -> TvControl.mute(a, true, say)
+                "unmute" -> TvControl.mute(a, false, say)
+            }
+            return
+        }
         if (!SmartHome.linked(a)) {
             AlertDialog.Builder(a).setMessage("家電はまだつながっていません。SwitchBot とつなぐと、声で動かせますよ。")
                 .setPositiveButton("つなぐ") { _, _ -> a.startActivity(Intent(a, SmartHomeActivity::class.java)) }

@@ -17,4 +17,9 @@ class SmartHomeTest {
         val c = VoiceParser.parse("電気消して") as VoiceParser.Result.Home
         assertEquals("light", c.device); assertEquals(false, c.on)
     }
+
+    @Test fun voiceTv() {
+        assertEquals("youtube", (VoiceParser.parse("テレビでYouTube開いて") as VoiceParser.Result.Home).mode)
+        assertEquals("voldown", (VoiceParser.parse("テレビの音量下げて") as VoiceParser.Result.Home).mode)
+    }
 }
