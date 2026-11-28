@@ -55,6 +55,46 @@ class MoneyStore(context: Context) {
 
     fun add(entry: MoneyEntry) = save(monthEntries() + entry)
 
+    // ---------- 毎月の固定費 ----------
+
+    /** 毎月の固定費(家賃・スマホ代・サブスクなど)。day 日になったら自動で家計簿に入る */
+    data class Fixed(val id: Long, val name: String, val amount: Int, val day: Int, val category: String)
+
+    fun fixedList(): List<Fixed> {
+        val arr = runCatching { JSONArray(sp.getString("fixed", "[]")) }.getOrElse { JSONArray() }
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            Fixed(o.getLong("id"), o.getString("name"), o.getInt("amount"), o.getInt("day"), o.optString("cat", "その他"))
+        }.sortedBy { it.day }
+    }
+
+    private fun saveFixed(list: List<Fixed>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("amount", it.amount).put("day", it.day).put("cat", it.category)) }
+        sp.edit().putString("fixed", arr.toString()).apply()
+    }
+
+    fun putFixed(f: Fixed) { saveFixed(fixedList().filter { it.id != f.id } + f); applyFixed() }
+    fun removeFixed(id: Long) = saveFixed(fixedList().filter { it.id != id })
+
+    /** 今月、もう日にちが来た固定費をまだ入れていなければ入れる。入れた件数を返す */
+    fun applyFixed(today: java.time.LocalDate = java.time.LocalDate.now()): Int {
+        val key = "fixed_done_" + monthKey()
+        val done = sp.getStringSet(key, emptySet())!!.toMutableSet()
+        var added = 0
+        for (f in fixedList()) {
+            if (f.id.toString() in done) continue
+            val day = f.day.coerceAtMost(today.lengthOfMonth())
+            if (today.dayOfMonth < day) continue
+            val time = today.withDayOfMonth(day).atTime(9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            add(MoneyEntry(f.amount, f.category, f.name, time, FIXED))
+            done += f.id.toString()
+            added++
+        }
+        if (added > 0) sp.edit().putStringSet(key, done).apply()
+        return added
+    }
+
     fun remove(index: Int) {
         val list = monthEntries().toMutableList()
         if (index in list.indices) { list.removeAt(index); save(list) }
@@ -103,7 +143,9 @@ class MoneyStore(context: Context) {
     }
 
     companion object {
-        val CATEGORIES = listOf("食費", "日用品", "交通", "趣味", "交際", "その他")
+        val CATEGORIES = listOf("食費", "日用品", "交通", "趣味", "交際", "固定費", "その他")
+        /** 固定費から自動で入れた記録の印(autoFrom) */
+        const val FIXED = "毎月の固定費"
 
         fun yen(v: Int): String = NumberFormat.getNumberInstance(Locale.JAPAN).format(v) + "円"
 

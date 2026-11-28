@@ -88,6 +88,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     }
 
     fun refresh() {
+        MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         col.removeAllViews()
         hero()
         grid()

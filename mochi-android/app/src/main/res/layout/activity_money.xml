@@ -215,5 +215,15 @@
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
         </LinearLayout>
+        <!-- 毎月の固定費(家賃・サブスクなど。その日になったら自動で記録) -->
+        <LinearLayout
+            android:id="@+id/fixedCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp" />
+
     </LinearLayout>
 </ScrollView>

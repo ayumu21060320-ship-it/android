@@ -71,6 +71,8 @@ class MoneyActivity : MochiActivity() {
 
     override fun onResume() {
         super.onResume()
+        store.applyFixed()
+        renderFixed()
         refresh() // 通知から自動で記録されたものを反映
     }
 
@@ -137,7 +139,7 @@ class MoneyActivity : MochiActivity() {
                 minWidth = (70 * d).toInt()
             })
             row.addView(TextView(this).apply {
-                text = e.category + (if (e.memo.isNotBlank()) "・${e.memo}" else "") + (if (e.autoFrom != null) "（自動）" else "")
+                text = e.category + (if (e.memo.isNotBlank()) "・${e.memo}" else "") + (when (e.autoFrom) { null -> ""; MoneyStore.FIXED -> "（毎月）"; else -> "（自動）" })
                 setTextColor(getColor(R.color.ink))
                 textSize = 14f
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -162,4 +164,86 @@ class MoneyActivity : MochiActivity() {
             box.addView(row)
         }
     }
+
+    // ---------- 毎月の固定費 ----------
+
+    private fun renderFixed() {
+        val box = findViewById<LinearLayout>(R.id.fixedCard)
+        box.removeAllViews()
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        box.addView(TextView(this).apply {
+            text = "毎月の固定費"; textSize = 16f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
+        })
+        box.addView(TextView(this).apply {
+            text = "家賃・スマホ代・サブスクなど。その日になったら自動で家計簿に入ります（長押しで削除）"
+            textSize = 13f; setTextColor(getColor(R.color.ink_sub)); setPadding(0, px(2), 0, px(6))
+        })
+        val list = store.fixedList()
+        list.forEach { f ->
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, px(8), 0, px(8))
+                addView(TextView(this@MoneyActivity).apply {
+                    text = "毎月${f.day}日"; textSize = 14f; setTextColor(getColor(R.color.ink_sub))
+                }, LinearLayout.LayoutParams(px(76), -2))
+                addView(TextView(this@MoneyActivity).apply {
+                    text = f.name; textSize = 15f; setTextColor(getColor(R.color.ink))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextView(this@MoneyActivity).apply {
+                    text = MoneyStore.yen(f.amount); textSize = 16f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
+                })
+                setOnClickListener { editFixed(f) }
+                setOnLongClickListener {
+                    android.app.AlertDialog.Builder(this@MoneyActivity)
+                        .setMessage("「${f.name}」を固定費から外しますか？（今までの記録は残ります）")
+                        .setPositiveButton("外す") { _, _ -> store.removeFixed(f.id); renderFixed() }
+                        .setNegativeButton("やめる", null).show()
+                    true
+                }
+            })
+        }
+        if (list.isNotEmpty()) box.addView(TextView(this).apply {
+            text = "合計 ${MoneyStore.yen(list.sumOf { it.amount })} / 月"
+            textSize = 14f; setTextColor(getColor(R.color.ink)); gravity = android.view.Gravity.END; setPadding(0, px(4), 0, 0)
+        })
+        box.addView(Button(this).apply {
+            text = "＋ 固定費を追加"
+            setTextColor(getColor(R.color.accent))
+            setBackgroundResource(R.drawable.button_sub_bg)
+            setOnClickListener { editFixed(null) }
+        }, LinearLayout.LayoutParams(-1, px(46)).apply { topMargin = px(10) })
+    }
+
+    private fun editFixed(old: MoneyStore.Fixed?) {
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(20), px(8), px(20), 0) }
+        val name = EditText(this).apply { hint = "名前（例: 家賃、スマホ代）"; setText(old?.name ?: "") }
+        val amount = EditText(this).apply { hint = "金額（円）"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(old?.amount?.toString() ?: "") }
+        val day = EditText(this).apply { hint = "毎月何日？（1〜31）"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(old?.day?.toString() ?: "") }
+        col.addView(name)
+        col.addView(amount, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        col.addView(day, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (old == null) "固定費を追加" else "固定費を直す")
+            .setView(col)
+            .setPositiveButton("保存") { _, _ ->
+                val n = name.text.toString().trim()
+                val a = amount.text.toString().toIntOrNull()
+                val dd = day.text.toString().toIntOrNull()
+                if (n.isEmpty() || a == null || a <= 0 || dd == null || dd !in 1..31) {
+                    say.text = "名前・金額・日にち(1〜31)を入れてくださいね！"
+                    return@setPositiveButton
+                }
+                store.putFixed(MoneyStore.Fixed(old?.id ?: System.currentTimeMillis(), n, a, dd, "固定費"))
+                renderFixed()
+                refresh()
+                say.text = "「$n」は毎月${dd}日に${MoneyStore.yen(a)}、自動で記録しますね！"
+            }
+            .setNegativeButton("やめる", null)
+            .show()
+    }
+
 }
