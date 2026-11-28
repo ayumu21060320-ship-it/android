@@ -255,13 +255,34 @@ object TvControl {
                 // 入口がまだわからなければ、テレビに直接たずね直す(見つけた時とちがう窓口に DIAL があることがある)
                 val url = tv.appUrl ?: findDial(app, tv)?.also { save(app, (saved(app) ?: tv).copy(appUrl = it)) }
                     ?: throw IllegalStateException("このテレビは YouTube を開く操作に対応していないみたいです")
-                val conn = URL("${url.trimEnd('/')}/YouTube").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 4000; conn.readTimeout = 6000
-                conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-                conn.outputStream.use { it.write(ByteArray(0)) }
-                val code = conn.responseCode
-                conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("テレビが受けつけませんでした（$code）")
+                // テレビによって「どこから来たか(Origin)」や中身の決まりがちがうので、順にためす
+                val net = wifiNetwork(app)?.first
+                val target = URL("${url.trimEnd('/')}/YouTube")
+                val tries = listOf(
+                    null to "",
+                    "package:com.google.android.youtube" to "",
+                    "https://www.youtube.com" to "",
+                    null to "v=&t=0",
+                    "package:com.google.android.youtube" to "pairingCode=&v=&t=0",
+                    "https://www.youtube.com" to "pairingCode=&v=&t=0",
+                )
+                val log = StringBuilder("YouTube を開く: $target\n")
+                var ok = false
+                for ((origin, body) in tries) {
+                    val code = runCatching {
+                        val conn = (net?.openConnection(target) ?: target.openConnection()) as HttpURLConnection
+                        conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 4000; conn.readTimeout = 8000
+                        conn.setRequestProperty("Content-Type", "text/plain; charset=\"utf-8\"")
+                        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) MochiMaid DIAL")
+                        origin?.let { conn.setRequestProperty("Origin", it) }
+                        conn.outputStream.use { it.write(body.toByteArray()) }
+                        conn.responseCode.also { conn.disconnect() }
+                    }.getOrElse { -1 }
+                    log.append("  Origin=${origin ?: "なし"} 中身=${body.ifEmpty { "なし" }} → $code\n")
+                    if (code in 200..299) { ok = true; break }
+                }
+                lastLog = log.toString()
+                if (!ok) throw IllegalStateException("テレビが受けつけませんでした（くわしくは下の記録）")
             }
             main.post { done(r) }
         }
