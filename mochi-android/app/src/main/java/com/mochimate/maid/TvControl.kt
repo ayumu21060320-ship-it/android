@@ -31,7 +31,11 @@ object TvControl {
         val appUrl: String?,
         /** UPnP の音量操作の入口。なければ null */
         val renderingControl: String?,
+        val deviceType: String = "",
     ) {
+        /** テレビっぽいか(ルーターやプリンターをのぞく) */
+        val looksLikeTv get() = appUrl != null || renderingControl != null || deviceType.contains("MediaRenderer") ||
+            Regex("TV|テレビ|BRAVIA|AQUOS|REGZA|VIERA|Bravia|Aquos|Regza|Viera|webOS|Tizen|Android", RegexOption.IGNORE_CASE).containsMatchIn("$name $model $maker")
         val label get() = listOf(name, maker, model).filter { it.isNotBlank() }.distinct().joinToString(" / ")
     }
 
@@ -56,43 +60,165 @@ object TvControl {
         "urn:schemas-upnp-org:device:MediaRenderer:1",
     )
 
-    /** 4秒ほど Wi-Fi の中にたずねて、見つかったテレビを返す */
+    /** 最後にさがした時の記録(見つからない時の原因さがし用) */
+    var lastLog: String = ""
+        private set
+
+    /** 家の Wi-Fi(と、そのつなぎ口の名前) */
+    private fun wifiNetwork(c: Context): Pair<android.net.Network, android.net.LinkProperties>? {
+        val cm = c.getSystemService(android.net.ConnectivityManager::class.java) ?: return null
+        @Suppress("DEPRECATION")
+        for (n in cm.allNetworks) {
+            val caps = cm.getNetworkCapabilities(n) ?: continue
+            if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) continue
+            val lp = cm.getLinkProperties(n) ?: continue
+            return n to lp
+        }
+        return null
+    }
+
+    /**
+     * Wi-Fi の中のテレビをさがす。2つの方法でたずねる:
+     * ・SSDP(YouTube を映す仕組み DIAL と、UPnP)
+     * ・mDNS(Chromecast 内蔵・Google TV・Android TV・AirPlay 対応のテレビ)
+     */
     fun discover(c: Context, done: (List<Tv>) -> Unit) {
-        val wifi = c.applicationContext.getSystemService(WifiManager::class.java)
+        val app = c.applicationContext
+        val wifi = app.getSystemService(WifiManager::class.java)
         thread {
+            val log = StringBuilder()
+            val net = wifiNetwork(app)
+            if (net == null) {
+                lastLog = "Wi-Fi につながっていないみたいです"
+                main.post { done(emptyList()) }
+                return@thread
+            }
+            val (network, lp) = net
+            val myIp = lp.linkAddresses.firstOrNull { it.address is java.net.Inet4Address }?.address?.hostAddress
+            log.append("スマホ: ").append(myIp ?: "?").append(" (").append(lp.interfaceName).append(")\n")
             val lock = wifi?.createMulticastLock("mochi-tv")?.apply { setReferenceCounted(false); acquire() }
-            val locations = LinkedHashSet<String>()
-            runCatching {
-                MulticastSocket().use { sock ->
-                    sock.soTimeout = 800
-                    val group = InetAddress.getByName("239.255.255.250")
-                    repeat(2) {
-                        for (st in TARGETS) {
-                            val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $st\r\n\r\n"
-                            val b = msg.toByteArray()
-                            sock.send(DatagramPacket(b, b.size, group, 1900))
-                        }
-                    }
-                    val end = System.currentTimeMillis() + 4000
-                    val buf = ByteArray(4096)
-                    while (System.currentTimeMillis() < end) {
-                        val pk = DatagramPacket(buf, buf.size)
-                        try { sock.receive(pk) } catch (e: SocketTimeoutException) { continue }
-                        val text = String(pk.data, 0, pk.length)
-                        header(text, "LOCATION")?.let { locations += it }
-                    }
+            val found = LinkedHashMap<String, Tv>()
+            fun merge(t: Tv) = synchronized(found) {
+                val old = found[t.host]
+                found[t.host] = if (old == null) t else old.copy(
+                    appUrl = old.appUrl ?: t.appUrl, renderingControl = old.renderingControl ?: t.renderingControl,
+                    name = old.name.ifBlank { t.name }, maker = old.maker.ifBlank { t.maker }, model = old.model.ifBlank { t.model },
+                    location = old.location.ifBlank { t.location },
+                )
+            }
+            // mDNS は裏で同時に
+            val nsdThread = thread { runCatching { nsd(app) { merge(it) } }.onFailure { log.append("mDNS: エラー ${it.message}\n") } }
+            // SSDP
+            val locations = runCatching { ssdp(network, lp.interfaceName, InetAddress.getByName("239.255.255.250"), 4000) }
+                .onFailure { log.append("SSDP: エラー ${it.message}\n") }.getOrDefault(emptySet())
+            var others = 0
+            for (loc in locations) {
+                val t = runCatching { describe(network, loc) }.getOrNull() ?: continue
+                if (t.looksLikeTv) merge(t) else others++
+            }
+            nsdThread.join(7000)
+            lock?.release()
+            log.append("SSDPの返事: ${locations.size}件（テレビ以外 ${others}件）\n")
+            log.append("見つかったテレビ: ${found.size}台")
+            lastLog = log.toString()
+            val list = synchronized(found) { found.values.toList() }
+            main.post { done(list) }
+        }
+    }
+
+    /** IP アドレスを直接たずねる(ルーターが「みんなへの呼びかけ」を止めている時用) */
+    fun probe(c: Context, ip: String, done: (Tv?) -> Unit) {
+        val app = c.applicationContext
+        thread {
+            val net = wifiNetwork(app)
+            var tv: Tv? = null
+            val log = StringBuilder("たずね先: $ip\n")
+            if (net != null) {
+                val (network, lp) = net
+                val locs = runCatching { ssdp(network, lp.interfaceName, InetAddress.getByName(ip), 2500) }
+                    .onFailure { log.append("SSDP: エラー ${it.message}\n") }.getOrDefault(emptySet())
+                log.append("SSDPの返事: ${locs.size}件\n")
+                for (l in locs) runCatching { describe(network, l) }.getOrNull()?.let { t ->
+                    tv = tv?.let { o -> o.copy(appUrl = o.appUrl ?: t.appUrl, renderingControl = o.renderingControl ?: t.renderingControl) } ?: t
+                }
+                // Chromecast 内蔵のテレビ
+                if (tv == null) runCatching { describe(network, "http://$ip:8008/ssdp/device-desc.xml") }.getOrNull()?.let {
+                    tv = it.copy(appUrl = it.appUrl ?: "http://$ip:8008/apps"); log.append("Chromecast: あり\n")
                 }
             }
-            lock?.release()
-            val tvs = locations.mapNotNull { runCatching { describe(it) }.getOrNull() }
-                .groupBy { it.host }
-                .map { (_, same) ->
-                    // 同じテレビが2回見つかったら、できることを合わせる
-                    same.reduce { a, b -> a.copy(appUrl = a.appUrl ?: b.appUrl, renderingControl = a.renderingControl ?: b.renderingControl,
-                        name = a.name.ifBlank { b.name }, maker = a.maker.ifBlank { b.maker }, model = a.model.ifBlank { b.model }) }
-                }
-            main.post { done(tvs) }
+            lastLog = log.append(if (tv == null) "返事がありませんでした" else "見つかりました").toString()
+            main.post { done(tv) }
         }
+    }
+
+    private fun ssdp(network: android.net.Network, ifName: String?, target: InetAddress, waitMs: Long): Set<String> {
+        val locations = LinkedHashSet<String>()
+        MulticastSocket().use { sock ->
+            network.bindSocket(sock)
+            ifName?.let { n -> runCatching { sock.networkInterface = java.net.NetworkInterface.getByName(n) } }
+            sock.timeToLive = 4
+            sock.soTimeout = 700
+            val sts = TARGETS + listOf("upnp:rootdevice", "ssdp:all")
+            repeat(2) {
+                for (st in sts) {
+                    val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $st\r\n\r\n"
+                    val b = msg.toByteArray()
+                    sock.send(DatagramPacket(b, b.size, target, 1900))
+                }
+                Thread.sleep(150)
+            }
+            val end = System.currentTimeMillis() + waitMs
+            val buf = ByteArray(4096)
+            while (System.currentTimeMillis() < end) {
+                val pk = DatagramPacket(buf, buf.size)
+                try { sock.receive(pk) } catch (e: SocketTimeoutException) { continue }
+                header(String(pk.data, 0, pk.length), "LOCATION")?.let { locations += it }
+            }
+        }
+        return locations
+    }
+
+    /** mDNS で Chromecast 内蔵・Google TV・AirPlay のテレビをさがす */
+    private fun nsd(c: Context, onFound: (Tv) -> Unit) {
+        val nsd = c.getSystemService(android.net.nsd.NsdManager::class.java) ?: return
+        val types = listOf("_googlecast._tcp.", "_androidtvremote2._tcp.", "_airplay._tcp.")
+        val pending = java.util.concurrent.LinkedBlockingQueue<android.net.nsd.NsdServiceInfo>()
+        val listeners = types.map { type ->
+            object : android.net.nsd.NsdManager.DiscoveryListener {
+                override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) { pending += info }
+                override fun onServiceLost(info: android.net.nsd.NsdServiceInfo) {}
+                override fun onDiscoveryStarted(t: String) {}
+                override fun onDiscoveryStopped(t: String) {}
+                override fun onStartDiscoveryFailed(t: String, e: Int) {}
+                override fun onStopDiscoveryFailed(t: String, e: Int) {}
+            }.also { runCatching { nsd.discoverServices(type, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, it) } }
+        }
+        val end = System.currentTimeMillis() + 5000
+        val seen = HashSet<String>()
+        while (System.currentTimeMillis() < end) {
+            val info = pending.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+            if (!seen.add(info.serviceType + info.serviceName)) continue
+            // 1つずつ調べる(同時に調べると失敗するスマホがある)
+            val latch = java.util.concurrent.CountDownLatch(1)
+            @Suppress("DEPRECATION")
+            nsd.resolveService(info, object : android.net.nsd.NsdManager.ResolveListener {
+                override fun onResolveFailed(i: android.net.nsd.NsdServiceInfo, e: Int) { latch.countDown() }
+                override fun onServiceResolved(i: android.net.nsd.NsdServiceInfo) {
+                    @Suppress("DEPRECATION")
+                    val host = i.host?.hostAddress
+                    if (host != null && i.host is java.net.Inet4Address) {
+                        val attr = i.attributes
+                        fun a(k: String) = attr[k]?.let { String(it) } ?: ""
+                        val cast = i.serviceType.contains("googlecast")
+                        onFound(Tv(host, a("fn").ifBlank { i.serviceName }, if (cast) "Chromecast 内蔵" else "", a("md").ifBlank { a("model") },
+                            "", if (cast) "http://$host:8008/apps" else null, null))
+                    }
+                    latch.countDown()
+                }
+            })
+            latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        listeners.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
     }
 
     private fun header(resp: String, name: String): String? =
@@ -101,8 +227,8 @@ object TvControl {
     private fun tag(xml: String, t: String) = Regex("<(?:\\w+:)?$t>([^<]*)</(?:\\w+:)?$t>").find(xml)?.groupValues?.get(1)?.trim() ?: ""
 
     /** 機器の説明(XML)を読んで、名前・メーカー・できることを調べる */
-    private fun describe(location: String): Tv {
-        val conn = URL(location).openConnection() as HttpURLConnection
+    private fun describe(network: android.net.Network?, location: String): Tv {
+        val conn = (network?.openConnection(URL(location)) ?: URL(location).openConnection()) as HttpURLConnection
         conn.connectTimeout = 3000; conn.readTimeout = 3000
         val xml = conn.inputStream.bufferedReader().use { it.readText() }
         val appUrl = conn.getHeaderField("Application-URL")
@@ -113,7 +239,7 @@ object TvControl {
             .firstOrNull { tag(it, "serviceType").contains("RenderingControl") }
             ?.let { URL(base, tag(it, "controlURL")).toString() }
         return Tv(base.host, unescape(tag(xml, "friendlyName")), unescape(tag(xml, "manufacturer")), unescape(tag(xml, "modelName")),
-            location, appUrl?.trimEnd('/'), rc)
+            location, appUrl?.trimEnd('/'), rc, tag(xml, "deviceType"))
     }
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")

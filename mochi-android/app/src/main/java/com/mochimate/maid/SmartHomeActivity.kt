@@ -67,7 +67,18 @@ class SmartHomeActivity : MochiActivity() {
             TvControl.discover(this) { found -> searching = false; tvs = found; render() }
         }, LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(10) })
         tvs?.let { found ->
-            if (found.isEmpty()) c.addView(sub("見つかりませんでした。テレビの電源が入っているか、スマホと同じWi-Fiかを確かめてね。"))
+            if (found.isEmpty()) {
+                c.addView(sub("見つかりませんでした。\n・テレビの電源が入っているか\n・スマホと同じWi-Fiか（「ゲスト用」のWi-Fiだと見つかりません）\n・ルーターの「プライバシーセパレーター」がオフか\nを確かめてね。\n\nテレビの設定の「ネットワーク」に出ている IP アドレス（例: 192.168.1.23）を入れて、直接さがすこともできます。"))
+                val ip = EditText(this).apply { hint = "テレビの IP アドレス"; inputType = InputType.TYPE_CLASS_TEXT; setSingleLine() }
+                c.addView(ip, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+                c.addView(button("この IP をさがす") {
+                    val v = ip.text.toString().trim()
+                    if (!Regex("\\d+\\.\\d+\\.\\d+\\.\\d+").matches(v)) { toast("IP アドレスの形で入れてね"); return@button }
+                    searching = true; render()
+                    TvControl.probe(this, v) { t -> searching = false; tvs = listOfNotNull(t); render() }
+                }, LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(8) })
+            }
+            if (TvControl.lastLog.isNotEmpty()) c.addView(sub("しらべた記録：\n" + TvControl.lastLog).apply { textSize = 11f })
             found.forEach { t ->
                 c.addView(TextView(this).apply {
                     text = "📺 ${t.label}\n" + listOfNotNull(if (t.appUrl != null) "YouTube○" else null, if (t.renderingControl != null) "音量○" else null).joinToString(" ") + "　→ タップでこのテレビにする"
