@@ -57,11 +57,20 @@ let hopStart = -10;
 let wobbleStart = -10, wobbleStrength = 0, wobbleH = true;
 let modelHeight = 1.5, modelCenterY = 0.75;
 
+let velX = 0, velY = 0;       // 画面の上を動いている速さ(Android から)
+let lastPoke = 0;             // 最後にさわられた・しゃべった時刻
+let action = null;            // いまやっている待機モーション
+let nextActionAt = 0;
+let debugAction = null;       // 確認用: { name, p }
+
 window.mochi = {
+  move(vx, vy) { velX = vx; velY = vy; if (Math.abs(vx) + Math.abs(vy) > 0.3) poke(); },
+  play(name) { if (ACTIONS[name]) startAction(name); },
+  debug(name, p) { debugAction = name ? { name, p } : null; },
   pause(p) { paused = !!p; if (!paused) { last = performance.now(); loop(); } },
-  speak(on) { speaking = !!on; },
+  speak(on) { speaking = !!on; if (on) poke(); },
   tilt(deg) { tiltDeg = deg; },
-  react() { happyUntil = now() + 1.6; hopStart = now(); },
+  react() { happyUntil = now() + 1.6; hopStart = now(); action = null; poke(); },
   bump(horizontal, strength) { wobbleH = !!horizontal; wobbleStrength = Math.min(1, Math.max(0, strength)); wobbleStart = now(); },
 };
 
@@ -98,10 +107,111 @@ loader.load('./lili.vrm', (gltf) => {
   modelCenterY = (box.max.y + box.min.y) / 2;
   resize();
   scheduleBlink();
+  lastPoke = now();
+  nextActionAt = now() + 5;
   last = performance.now();
   loop();
   requestAnimationFrame(() => bridge.ready());
 }, undefined, (e) => bridge.failed(String(e && e.message || e)));
+
+// ---- 待機モーション ----
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+function poke() { lastPoke = now(); if (sleeping) { sleeping = false; action = null; } nextActionAt = Math.max(nextActionAt, now() + 4); }
+let sleeping = false;
+
+// 腕を目標の角度へ寄せる(e=0 でふだん、1 で目標)
+function arm(side, e, z, x = 0, y = 0, lz = 0, ly = 0) {
+  const s = side === 'L' ? 1 : -1;
+  const ua = bone(side === 'L' ? 'leftUpperArm' : 'rightUpperArm');
+  const la = bone(side === 'L' ? 'leftLowerArm' : 'rightLowerArm');
+  if (ua) { ua.rotation.z = lerp(ua.rotation.z, s * z, e); ua.rotation.x = lerp(ua.rotation.x, x, e); ua.rotation.y = lerp(ua.rotation.y, s * y, e); }
+  if (la) { la.rotation.z = lerp(la.rotation.z, s * lz, e); la.rotation.y = lerp(la.rotation.y, s * ly, e); }
+}
+function rot(name, e, x, y, z) {
+  const b = bone(name); if (!b) return;
+  if (x !== undefined) b.rotation.x = lerp(b.rotation.x, x, e);
+  if (y !== undefined) b.rotation.y = lerp(b.rotation.y, y, e);
+  if (z !== undefined) b.rotation.z = lerp(b.rotation.z, z, e);
+}
+
+// 各モーション: dur 秒。fn(p=0..1 の進み, e=出入りのなめらかさ, t=秒) で骨を動かし、表情を返す
+const ACTIONS = {
+  wave: { dur: 2.8, fn(p, e, t) {          // 手をふる
+    arm('R', e, -0.75, -0.25, 0, 1.9 + Math.sin(t * 9) * 0.35 * smooth((p - 0.15) * 6), 0);
+    rot('head', e, 0, -0.08, -0.12);
+    return { happy: e };
+  } },
+  stretch: { dur: 3.4, fn(p, e, t) {       // のび〜
+    const up = smooth(p / 0.35) * smooth((1 - p) / 0.3);
+    arm('L', up, 1.35, 0, 0, 0.25); arm('R', up, 1.35, 0, 0, 0.25);
+    rot('spine', up, -0.12); rot('chest', up, -0.08); rot('head', up, -0.2);
+    return { relaxed: up, blink: up * 0.9 };
+  } },
+  look: { dur: 3.2, fn(p, e, t) {          // きょろきょろ
+    const k = Math.sin(p * Math.PI * 2) * 0.55 * e;
+    rot('head', 1, undefined, k); rot('neck', 1, undefined, k * 0.4);
+    return { surprised: e * 0.25 };
+  } },
+  hum: { dur: 4.0, fn(p, e, t) {           // ルンルン(左右にゆれる)
+    const s = Math.sin(p * Math.PI * 4) * e;
+    rot('spine', 1, undefined, undefined, s * 0.09); rot('head', 1, undefined, undefined, -s * 0.15);
+    rot('hips', 1, undefined, s * 0.12);
+    return { happy: e * 0.8 };
+  } },
+  behind: { dur: 4.5, fn(p, e, t) {        // 手を前でそろえる
+    arm('L', e, -1.25, -0.3, -0.6, 0, -1.25); arm('R', e, -1.25, -0.3, -0.6, 0, -1.25);
+    rot('chest', e, 0.04); rot('head', e, 0.06, undefined, 0.1);
+    return { relaxed: e * 0.4 };
+  } },
+  tilt: { dur: 2.4, fn(p, e, t) {          // くびをかしげる「？」
+    rot('head', e, 0.05, 0.1, 0.32); rot('neck', e, undefined, undefined, 0.08);
+    return { surprised: e * 0.35 };
+  } },
+  yawn: { dur: 3.6, fn(p, e, t) {          // あくび
+    const m = smooth(p / 0.3) * smooth((1 - p) / 0.35);
+    arm('R', m, -1.0, -0.9, -0.5, 0, -2.3);
+    rot('head', m, -0.18, 0, 0.06);
+    return { aa: m * 0.9, blink: m * 0.85 };
+  } },
+};
+const IDLE_LIST = ['wave', 'stretch', 'look', 'hum', 'behind', 'tilt', 'yawn'];
+
+function startAction(name) { action = { name, start: now() }; }
+
+function idleTick(t) {
+  const moving = Math.abs(velX) + Math.abs(velY) > 0.3;
+  if (moving || speaking || t < happyUntil) { if (moving) action = null; return; }
+  // 3分さわられないと、うとうと
+  if (!sleeping && t - lastPoke > 180) { sleeping = true; action = null; }
+  if (!action && !sleeping && t >= nextActionAt) {
+    let name;
+    do { name = IDLE_LIST[Math.floor(Math.random() * IDLE_LIST.length)]; } while (name === lastActionName && IDLE_LIST.length > 1);
+    lastActionName = name;
+    startAction(name);
+  }
+}
+let lastActionName = '';
+
+function applyAction(t) {
+  let face = {};
+  if (debugAction) {
+    const a = ACTIONS[debugAction.name]; const p = debugAction.p;
+    return a.fn(p, smooth(Math.min(p / 0.18, (1 - p) / 0.18)), t) || {};
+  }
+  if (sleeping) {
+    const nod = 0.25 + Math.sin(t * 0.9) * 0.08;
+    rot('head', 1, nod, undefined, 0.12); rot('neck', 1, 0.1);
+    face = { blink: 1, relaxed: 0.6 };
+    return face;
+  }
+  if (!action) return face;
+  const a = ACTIONS[action.name];
+  const p = (t - action.start) / a.dur;
+  if (p >= 1) { action = null; nextActionAt = t + 6 + Math.random() * 10; return face; }
+  const e = smooth(Math.min(p / 0.18, (1 - p) / 0.18));
+  return a.fn(p, e, t) || face;
+}
 
 // ---- 動き ----
 const bone = (n) => vrm && vrm.humanoid.getNormalizedBoneNode(n);
@@ -112,14 +222,16 @@ function restPose(t) {
   const sway = Math.sin(t * 0.9);
   const lua = bone('leftUpperArm'), rua = bone('rightUpperArm');
   const lla = bone('leftLowerArm'), rla = bone('rightLowerArm');
-  if (lua) { lua.rotation.z = -1.22 + breathe * 0.025; lua.rotation.x = 0.08; }
-  if (rua) { rua.rotation.z = 1.22 - breathe * 0.025; rua.rotation.x = 0.08; }
-  if (lla) lla.rotation.y = -0.25;
-  if (rla) rla.rotation.y = 0.25;
-  const spine = bone('spine'), chest = bone('chest'), neck = bone('neck'), head = bone('head');
-  if (spine) { spine.rotation.x = breathe * 0.012; spine.rotation.z = sway * 0.025; }
-  if (chest) chest.rotation.x = breathe * 0.018;
-  if (neck) neck.rotation.z = -sway * 0.03;
+  // 毎フレーム、ぜんぶの角度をふだんの形に戻してから動きを足す
+  if (lua) lua.rotation.set(0.08, 0, -1.22 + breathe * 0.025);
+  if (rua) rua.rotation.set(0.08, 0, 1.22 - breathe * 0.025);
+  if (lla) lla.rotation.set(0, -0.25, 0);
+  if (rla) rla.rotation.set(0, 0.25, 0);
+  const spine = bone('spine'), chest = bone('chest'), neck = bone('neck'), head = bone('head'), hips = bone('hips');
+  if (hips) hips.rotation.set(0, 0, 0);
+  if (spine) spine.rotation.set(breathe * 0.012, 0, sway * 0.025);
+  if (chest) chest.rotation.set(breathe * 0.018, 0, 0);
+  if (neck) neck.rotation.set(0, 0, -sway * 0.03);
   if (head) {
     const happy = t < happyUntil;
     head.rotation.z = happy ? 0.16 * Math.sin(Math.min(1, (happyUntil - t)) * Math.PI) : Math.sin(t * 0.6) * 0.04;
@@ -131,28 +243,37 @@ function restPose(t) {
 let blinkAt = 0, blinkStart = -10;
 function scheduleBlink() { blinkAt = now() + 2.5 + Math.random() * 3; }
 
-function expressions(t) {
+function expressions(t, face) {
   const em = vrm.expressionManager;
   if (!em) return;
+  face = face || {};
   // まばたき
   if (t >= blinkAt) { blinkStart = t; scheduleBlink(); }
   const bt = (t - blinkStart) / 0.18;
   const blink = bt >= 0 && bt <= 1 ? Math.sin(bt * Math.PI) : 0;
-  const happy = t < happyUntil ? 1 : 0;
+  const happy = t < happyUntil ? 1 : (face.happy || 0);
   em.setValue('happy', happy);
-  em.setValue('blink', happy ? 0 : blink);
+  em.setValue('relaxed', happy > 0.5 ? 0 : (face.relaxed || 0));
+  em.setValue('surprised', face.surprised || 0);
+  em.setValue('blink', happy > 0.5 ? 0 : Math.max(blink, face.blink || 0));
   // 口パク(声が出ている間だけ)
-  const mouth = speaking ? 0.15 + 0.6 * Math.abs(Math.sin(t * 13)) * (0.6 + 0.4 * Math.sin(t * 5.3)) : 0;
+  const mouth = speaking ? 0.15 + 0.6 * Math.abs(Math.sin(t * 13)) * (0.6 + 0.4 * Math.sin(t * 5.3)) : (face.aa || 0);
   em.setValue('aa', Math.max(0, mouth));
 }
 
+const sway = { x: 0, y: 0 };
 function rigMotion(t) {
   // プカプカ + ぴょん + 傾き + 壁で「むにっ」
   const float = Math.sin(t * 2 * Math.PI / 2.6) * modelHeight * 0.012;
   const hp = (t - hopStart) / 0.48;
   const hop = hp >= 0 && hp <= 1 ? Math.sin(hp * Math.PI) * modelHeight * 0.06 : 0;
-  rig.position.y = float + hop;
+  // 画面の上で動いている向きと逆に少しずらす → 髪やスカートがなびく
+  sway.x = lerp(sway.x, THREE.MathUtils.clamp(-velX * 0.04, -0.12, 0.12) * modelHeight, 0.15);
+  sway.y = lerp(sway.y, THREE.MathUtils.clamp(velY * 0.03, -0.08, 0.08) * modelHeight, 0.15);
+  rig.position.x = sway.x;
+  rig.position.y = float + hop + sway.y;
   rig.rotation.z = THREE.MathUtils.degToRad(-tiltDeg);
+  rig.rotation.y = lerp(rig.rotation.y, THREE.MathUtils.clamp(velX * 0.08, -0.35, 0.35), 0.1);
   const wt = t - wobbleStart;
   const w = wt >= 0 && wt < 0.55 ? wobbleStrength * Math.exp(-4.5 * wt) * Math.cos(6 * Math.PI * wt) : 0;
   const sx = 1 - (wobbleH ? w * 0.12 : -w * 0.06);
@@ -173,7 +294,9 @@ function loop() {
   last = p;
   const t = now();
   restPose(t);
-  expressions(t);
+  idleTick(t);
+  const face = applyAction(t);
+  expressions(t, face);
   rigMotion(t);
   vrm.update(dt);
   renderer.render(scene, camera);

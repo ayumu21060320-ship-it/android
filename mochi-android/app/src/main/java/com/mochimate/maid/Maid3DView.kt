@@ -60,6 +60,37 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
         main.postDelayed({ if (!ready) fail() }, 20_000)
     }
 
+    // 画面の上でどれくらいの速さで動いているかを 3D 側に伝える(髪・スカートのなびき用)
+    private val loc = IntArray(2)
+    private var lastX = Int.MIN_VALUE
+    private var lastY = 0
+    private var sentVX = 0f
+    private var sentVY = 0f
+    private val tracker = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow || visibility != View.VISIBLE) return
+            getLocationOnScreen(loc)
+            val d = resources.displayMetrics.density
+            var vx = 0f
+            var vy = 0f
+            if (lastX != Int.MIN_VALUE) {
+                vx = (loc[0] - lastX) / d / 1000f / (TRACK_MS / 1000f)
+                vy = (loc[1] - lastY) / d / 1000f / (TRACK_MS / 1000f)
+            }
+            lastX = loc[0]; lastY = loc[1]
+            if (kotlin.math.abs(vx - sentVX) > 0.05f || kotlin.math.abs(vy - sentVY) > 0.05f) {
+                sentVX = vx; sentVY = vy
+                js("mochi.move($vx, $vy)")
+            }
+            main.postDelayed(this, TRACK_MS)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        main.post(tracker)
+    }
+
     private inner class Bridge {
         @JavascriptInterface fun ready() { main.post { ready = true } }
         @JavascriptInterface fun failed(msg: String?) { main.post { fail() } }
@@ -85,6 +116,8 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         js("mochi.pause(${visibility != View.VISIBLE})")
+        main.removeCallbacks(tracker)
+        if (visibility == View.VISIBLE && isAttachedToWindow) { lastX = Int.MIN_VALUE; main.post(tracker) }
     }
 
     override fun onDetachedFromWindow() {
@@ -115,6 +148,7 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
 
     companion object {
         const val HOST = "mochi.local"
+        const val TRACK_MS = 66L
         const val WIDTH_DP = 110
         const val HEIGHT_DP = 190
     }
