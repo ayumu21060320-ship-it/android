@@ -275,19 +275,28 @@ object TvControl {
             MulticastSocket().use { sock ->
                 net?.bindSocket(sock)
                 sock.soTimeout = 700
-                val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: urn:dial-multiscreen-org:service:dial:1\r\n\r\n".toByteArray()
-                repeat(2) { sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName(tv.host), 1900)) }
+                // テレビに直接 + みんなに呼びかけ(直接だと返事をしないテレビがある)。返事はそのテレビからのものだけ使う
+                val sts = listOf("urn:dial-multiscreen-org:service:dial:1", "ssdp:all", "upnp:rootdevice")
+                repeat(2) {
+                    for (st in sts) {
+                        val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $st\r\n\r\n".toByteArray()
+                        sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName(tv.host), 1900))
+                        sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName("239.255.255.250"), 1900))
+                    }
+                }
                 val out = LinkedHashSet<String>()
-                val end = System.currentTimeMillis() + 2500
+                val end = System.currentTimeMillis() + 3500
                 val buf = ByteArray(4096)
                 while (System.currentTimeMillis() < end) {
                     val pk = DatagramPacket(buf, buf.size)
                     try { sock.receive(pk) } catch (e: SocketTimeoutException) { continue }
+                    if (pk.address?.hostAddress != tv.host) continue
                     header(String(pk.data, 0, pk.length), "LOCATION")?.let { out += it }
                 }
                 out
             }
         }.getOrDefault(emptySet()) + tv.location
+        val log = StringBuilder("YouTube の入口さがし: ${tv.host}\n窓口: ${locs.filter { it.isNotBlank() }.joinToString("\n") { "  $it" }}\n")
         for (l in locs) {
             if (l.isBlank()) continue
             val app = runCatching {
@@ -296,7 +305,7 @@ object TvControl {
                 conn.inputStream.close()
                 conn.getHeaderField("Application-URL").also { conn.disconnect() }
             }.getOrNull()
-            if (!app.isNullOrBlank()) return app.trimEnd('/')
+            if (!app.isNullOrBlank()) { lastLog = log.append("入口: $app").toString(); return app.trimEnd('/') }
         }
         // 2) メーカーごとによくある場所
         for (u in listOf("http://${tv.host}:8008/apps", "http://${tv.host}:8080/ws/apps", "http://${tv.host}:56789/apps", "http://${tv.host}:36866/apps")) {
@@ -305,8 +314,9 @@ object TvControl {
                 conn.connectTimeout = 1500; conn.readTimeout = 2000
                 (conn.responseCode in 200..299).also { conn.disconnect() }
             }.getOrDefault(false)
-            if (ok) return u
+            if (ok) { lastLog = log.append("入口: $u").toString(); return u }
         }
+        lastLog = log.append("入口が見つかりませんでした").toString()
         return null
     }
 

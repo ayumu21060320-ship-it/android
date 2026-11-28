@@ -45,7 +45,7 @@ class SmartHomeActivity : MochiActivity() {
         if (tv != null) {
             c.addView(sub("つながっているテレビ：${tv.label}"))
             c.addView(row(
-                "YouTubeを開く" to { TvControl.openYouTube(this, ::result) },
+                "YouTubeを開く" to { TvControl.openYouTube(this) { r -> result(r); render() } },
                 "音量−" to { TvControl.volume(this, -3) { r -> r.onSuccess { toast("音量 $it") }.onFailure { toast(it.message ?: "") } } },
                 "音量＋" to { TvControl.volume(this, 3) { r -> r.onSuccess { toast("音量 $it") }.onFailure { toast(it.message ?: "") } } },
             ).apply { setPadding(0, px(8), 0, 0) })
@@ -78,7 +78,7 @@ class SmartHomeActivity : MochiActivity() {
                     TvControl.probe(this, v) { t -> searching = false; tvs = listOfNotNull(t); render() }
                 }, LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(8) })
             }
-            if (TvControl.lastLog.isNotEmpty()) c.addView(sub("しらべた記録：\n" + TvControl.lastLog).apply { textSize = 11f })
+
             found.forEach { t ->
                 c.addView(TextView(this).apply {
                     text = "📺 ${t.label}\n" + listOfNotNull(if (t.appUrl != null) "YouTube○" else null, if (t.renderingControl != null) "音量○" else null).joinToString(" ") + "　→ タップでこのテレビにする"
@@ -94,6 +94,7 @@ class SmartHomeActivity : MochiActivity() {
     private fun render() {
         col.removeAllViews()
         renderTv()
+        if (TvControl.lastLog.isNotEmpty()) (col.getChildAt(0) as? LinearLayout)?.addView(sub("しらべた記録：\n" + TvControl.lastLog).apply { textSize = 11f })
         if (!SmartHome.linked(this)) { renderConnect(); return }
 
         // すぐ動かす
