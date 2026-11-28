@@ -6,6 +6,15 @@ interface MaidBody {
     fun bump(horizontal: Boolean, strength: Float)
     var tilt: Float
     fun setSpeaking(on: Boolean) {}
+    /** 歩く向き(-1 左 / 0 止まる / 1 右)。3D だけ */
+    fun walk(dir: Int) {}
+    /** 手前に歩いてくる / 背中を向けて戻っていく / すぐ元の立ち姿に戻る。3D だけ */
+    fun approach() {}
+    fun retreat() {}
+    fun stand() {}
+    /** 歩き回るタイプ(3D)なら true。2D はふわふわ漂う */
+    val walks: Boolean get() = false
+
     /** 大きさを変える(1.0 がふつう) */
     fun setBodyScale(s: Float)
 

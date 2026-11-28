@@ -255,6 +255,8 @@ class OverlayService : Service() {
         override fun onTouch(v: View, e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    lastTouchAt = System.currentTimeMillis()
+                    cancelApproach()
                     stopFling(save = false) // 飛んでいる途中ならキャッチ
                     tracker?.recycle()
                     tracker = VelocityTracker.obtain()
@@ -321,6 +323,8 @@ class OverlayService : Service() {
     /** 設定で 2D/3D を切り替えた時など、からだだけ作り直す(位置はそのまま) */
     private fun swapBody() {
         val old = mochi ?: return
+        cancelApproach()
+        walkDirSent = 0
         stopFling(save = true)
         runCatching { wm.removeView(old) }
         mochi = null
@@ -330,6 +334,7 @@ class OverlayService : Service() {
 
     private fun resize() {
         val m = mochi ?: return
+        cancelApproach()
         val wasMoving = moving
         if (wasMoving) stopFling(save = true)
         (m as MaidBody).setBodyScale(prefs.maidScale)
@@ -398,8 +403,10 @@ class OverlayService : Service() {
 
             // 速さを目指す速さに少しずつ近づける。
             // 投げられて速い時は空気でじわっと減速、ふだんはふんわり向きを変える。
+            val walker = (m as? MaidBody)?.walks == true
+            if (walker && approachAnim != null) { Choreographer.getInstance().postFrameCallback(this); return }
             val speed = hypot(vx, vy)
-            val rate = if (speed > 120 * dp) FRICTION else 0.7f
+            val rate = if (speed > 120 * dp) FRICTION else if (walker) 4f else 0.7f
             val k = 1f - exp(-rate * dt)
             vx += (targetVX - vx) * k
             vy += (targetVY - vy) * k
@@ -429,9 +436,10 @@ class OverlayService : Service() {
             }
 
             // 進む向きに少し傾く
-            val wantTilt = (vx / (60 * dp) * 6f).coerceIn(-14f, 14f)
+            val wantTilt = if (walker && speed < 120 * dp) 0f else (vx / (60 * dp) * 6f).coerceIn(-14f, 14f)
             tilt += (wantTilt - tilt) * (1f - exp(-5f * dt))
             (m as? MaidBody)?.tilt = tilt
+            if (walker) syncWalk()
 
             val nx = px.toInt()
             val ny = py.toInt()
@@ -454,6 +462,7 @@ class OverlayService : Service() {
         val now = System.currentTimeMillis()
         if (FocusService.running) { resting = true; targetVX = 0f; targetVY = 0f; return }
         if (now < nextMoodAt) return
+        if (body?.walks == true) { walkerMood(now); return }
         resting = if (resting) false else Random.nextInt(3) == 0
         if (resting) {
             targetVX = 0f; targetVY = 0f
@@ -468,6 +477,95 @@ class OverlayService : Service() {
             targetVY = (kotlin.math.sin(angle) * sp * 0.6f).toFloat()
             nextMoodAt = now + 3000 + Random.nextLong(5000)
         }
+    }
+
+    // ---------- 3D: ホーム画面を歩き回る ----------
+
+    private var walkDirSent = 0
+    private var approachAnim: android.animation.ValueAnimator? = null
+    private var lastTouchAt = System.currentTimeMillis()
+
+    /** 歩く / 立ち止まる / たまに手前まで来る、を切り替える */
+    private fun walkerMood(now: Long) {
+        if (approachAnim != null) return
+        // 3分さわられていない時は、その場でうとうと(歩かない)
+        if (now - lastTouchAt > 175_000) { resting = true; targetVX = 0f; targetVY = 0f; nextMoodAt = now + 10_000; return }
+        resting = if (resting) false else Random.nextInt(2) == 0
+        if (resting) {
+            targetVX = 0f; targetVY = 0f
+            nextMoodAt = now + 6000 + Random.nextLong(9000)
+            prefs.overlayX = mochiParams.x
+            prefs.overlayY = mochiParams.y
+            // ときどき、手前まで歩いてきて顔を見せてくれる
+            if (Random.nextInt(4) == 0 && !bubbleShown && rich == null && !hidden) {
+                nextMoodAt = now + 9500
+                startApproach()
+            }
+        } else {
+            // 左右に歩く。上下は少しだけ(奥・手前に歩いている感じ)
+            val dir = if (Random.nextBoolean()) 1 else -1
+            val sp = (38 + Random.nextInt(22)) * dp * prefs.maidScale
+            targetVX = dir * sp
+            targetVY = (Random.nextFloat() - 0.5f) * sp * 0.35f
+            nextMoodAt = now + 2500 + Random.nextLong(3500)
+        }
+    }
+
+    /** 立ち止まっている時に、手前へ歩いてくる(=大きくなる)→ 少しして戻っていく */
+    private fun startApproach() {
+        val m = mochi ?: return
+        val b = body ?: return
+        val base = prefs.maidScale
+        val w0 = m.width.takeIf { it > 0 } ?: return
+        val h0 = m.height.takeIf { it > 0 } ?: return
+        // 足もとの位置を固定して大きくする
+        val footX = mochiParams.x + w0 / 2f
+        val footY = mochiParams.y + h0 * b.contentBottom
+        b.approach()
+        fun animate(from: Float, to: Float, delay: Long, end: () -> Unit) =
+            android.animation.ValueAnimator.ofFloat(from, to).apply {
+                duration = 1600
+                startDelay = delay
+                addUpdateListener {
+                    val s = it.animatedValue as Float
+                    val k = s / base
+                    b.setBodyScale(s)
+                    mochiParams.x = (footX - w0 * k / 2f).toInt()
+                    mochiParams.y = (footY - h0 * k * b.contentBottom).toInt()
+                    runCatching { wm.updateViewLayout(m, mochiParams) }
+                    if (bubbleShown) positionBubble()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(a: android.animation.Animator) { end() }
+                })
+                start()
+            }
+        approachAnim = animate(base, base * 1.45f, 0) {
+            if (approachAnim == null) return@animate
+            approachAnim = animate(base * 1.45f, base, 4500) {
+                approachAnim = null
+                px = mochiParams.x.toFloat(); py = mochiParams.y.toFloat()
+            }
+            handler.postDelayed({ if (approachAnim != null) body?.retreat() }, 4500)
+        }
+    }
+
+    /** 手前に来ている途中でつかまれた時などは、すぐ元の大きさ・立ち姿に戻す */
+    private fun cancelApproach() {
+        val a = approachAnim ?: return
+        approachAnim = null
+        a.cancel()
+        body?.setBodyScale(prefs.maidScale)
+        body?.stand()
+        px = mochiParams.x.toFloat(); py = mochiParams.y.toFloat()
+    }
+
+    /** 歩く向きが変わったら 3D に伝える */
+    private fun syncWalk() {
+        val b = body ?: return
+        if (!b.walks) return
+        val dir = if (!resting && abs(targetVX) > 1f && approachAnim == null) (if (targetVX > 0) 1 else -1) else 0
+        if (dir != walkDirSent) { walkDirSent = dir; b.walk(dir) }
     }
 
     /** 動きのループを始める(投げた時はその勢いから) */
@@ -494,6 +592,7 @@ class OverlayService : Service() {
         if (!moving) return
         moving = false
         Choreographer.getInstance().removeFrameCallback(motionFrame)
+        if (walkDirSent != 0) { walkDirSent = 0; body?.walk(0) }
         if (save) {
             prefs.overlayX = mochiParams.x
             prefs.overlayY = mochiParams.y
@@ -766,6 +865,7 @@ class OverlayService : Service() {
 
     private fun talk(text: String) {
         if (hidden) return
+        lastTouchAt = System.currentTimeMillis()
         if (rich != null) dismissRich()
         val b = bubble ?: return
         b.text = text
@@ -867,6 +967,7 @@ class OverlayService : Service() {
         if (hide == hidden) return
         hidden = hide
         if (hide) {
+            cancelApproach()
             stopFling(save = true)
             setBubbleVisible(false)
             handler.removeCallbacks(hideBubble)

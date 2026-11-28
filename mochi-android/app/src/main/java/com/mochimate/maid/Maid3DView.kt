@@ -140,6 +140,11 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
             js("mochi.tilt($value)")
         }
     override fun setSpeaking(on: Boolean) = js("mochi.speak($on)")
+    override fun walk(dir: Int) = js("mochi.walk($dir)")
+    override fun approach() = js("mochi.approach()")
+    override fun retreat() = js("mochi.retreat()")
+    override fun stand() = js("mochi.stand()")
+    override val walks get() = true
 
     private var scale = 1f
     override fun setBodyScale(s: Float) {
