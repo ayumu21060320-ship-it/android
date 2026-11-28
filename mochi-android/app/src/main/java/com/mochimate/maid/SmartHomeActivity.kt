@@ -49,6 +49,15 @@ class SmartHomeActivity : MochiActivity() {
                 "音量−" to { TvControl.volume(this, -3) { r -> r.onSuccess { toast("音量 $it") }.onFailure { toast(it.message ?: "") } } },
                 "音量＋" to { TvControl.volume(this, 3) { r -> r.onSuccess { toast("音量 $it") }.onFailure { toast(it.message ?: "") } } },
             ).apply { setPadding(0, px(8), 0, 0) })
+            // 動画の URL を貼って再生
+            val url = EditText(this).apply { hint = "YouTube の URL を貼る"; inputType = InputType.TYPE_TEXT_VARIATION_URI; setSingleLine() }
+            c.addView(url, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+            c.addView(button("この動画をテレビで再生") {
+                val id = TvControl.videoIdFrom(url.text.toString())
+                if (id == null) { toast("YouTube の URL を貼ってね"); return@button }
+                TvControl.playVideo(this, id) { r -> result(r); render() }
+            }, LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(6) })
+            c.addView(sub("YouTube アプリで動画の「共有」→「もちもちメイド」でも、テレビで再生できます。"))
             c.addView(row(
                 "消音" to { TvControl.mute(this, true, ::result) },
                 "消音をやめる" to { TvControl.mute(this, false, ::result) },

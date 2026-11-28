@@ -247,7 +247,22 @@ object TvControl {
     // ---------- 動かす ----------
 
     /** テレビで YouTube を開く(DIAL)。テレビが寝ていると起きることもある */
-    fun openYouTube(c: Context, done: (Result<Unit>) -> Unit) {
+    fun openYouTube(c: Context, done: (Result<Unit>) -> Unit) = launchYouTube(c, null, done)
+
+    /** テレビで YouTube の動画を再生する(videoId は「dQw4w9WgXcQ」のような 11 文字) */
+    fun playVideo(c: Context, videoId: String, done: (Result<Unit>) -> Unit) = launchYouTube(c, videoId, done)
+
+    /** URL や共有された文から YouTube の動画 ID を取り出す */
+    fun videoIdFrom(text: String): String? {
+        val pats = listOf(
+            Regex("youtu\\.be/([A-Za-z0-9_-]{11})"),
+            Regex("[?&]v=([A-Za-z0-9_-]{11})"),
+            Regex("youtube\\.com/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})"),
+        )
+        return pats.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1) }
+    }
+
+    private fun launchYouTube(c: Context, videoId: String?, done: (Result<Unit>) -> Unit) {
         val tv = saved(c) ?: return done(Result.failure(IllegalStateException("テレビがまだ選ばれていません")))
         val app = c.applicationContext
         thread {
@@ -258,13 +273,14 @@ object TvControl {
                 // テレビによって「どこから来たか(Origin)」や中身の決まりがちがうので、順にためす
                 val net = wifiNetwork(app)?.first
                 val target = URL("${url.trimEnd('/')}/YouTube")
+                val v = videoId ?: ""
                 val tries = listOf(
-                    null to "",
-                    "package:com.google.android.youtube" to "",
-                    "https://www.youtube.com" to "",
-                    null to "v=&t=0",
-                    "package:com.google.android.youtube" to "pairingCode=&v=&t=0",
-                    "https://www.youtube.com" to "pairingCode=&v=&t=0",
+                    null to if (v.isEmpty()) "" else "v=$v&t=0",
+                    "package:com.google.android.youtube" to if (v.isEmpty()) "" else "v=$v&t=0",
+                    "https://www.youtube.com" to if (v.isEmpty()) "" else "v=$v&t=0",
+                    null to "v=$v&t=0",
+                    "package:com.google.android.youtube" to "pairingCode=&v=$v&t=0",
+                    "https://www.youtube.com" to "pairingCode=&v=$v&t=0",
                 )
                 val log = StringBuilder("YouTube を開く: $target\n")
                 var ok = false

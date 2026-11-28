@@ -211,5 +211,20 @@
             android:exported="false"
             android:label="🏠 おうちの家電" />
 
+        <!-- YouTube の「共有」→ テレビで再生 -->
+        <activity
+            android:name=".ShareToTvActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="テレビで再生（もちもちメイド）"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
     </application>
 </manifest>
