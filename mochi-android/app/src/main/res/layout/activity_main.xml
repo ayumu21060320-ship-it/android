@@ -103,6 +103,22 @@
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
 
+            <TextView
+                android:id="@+id/maidSizeLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:text="📏 メイドさんの大きさ"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+
+            <SeekBar
+                android:id="@+id/maidSize"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp" />
+
             <CheckBox
                 android:id="@+id/voiceOn"
                 android:layout_width="match_parent"

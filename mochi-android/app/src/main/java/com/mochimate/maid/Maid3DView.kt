@@ -106,7 +106,7 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
     override fun onInterceptTouchEvent(ev: MotionEvent?) = true
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val d = resources.displayMetrics.density
+        val d = resources.displayMetrics.density * scale
         setMeasuredDimension((WIDTH_DP * d).toInt(), (HEIGHT_DP * d).toInt())
         val w = MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY)
         val h = MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY)
@@ -140,6 +140,12 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
             js("mochi.tilt($value)")
         }
     override fun setSpeaking(on: Boolean) = js("mochi.speak($on)")
+
+    private var scale = 1f
+    override fun setBodyScale(s: Float) {
+        scale = s
+        requestLayout()
+    }
 
     override val contentLeft = 0.22f
     override val contentRight = 0.78f

@@ -188,6 +188,7 @@ class OverlayService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun showMochi() {
         val view: View = if (prefs.maid3d) Maid3DView(this) { fallbackTo2D() } else MochiView(this)
+        (view as MaidBody).setBodyScale(prefs.maidScale)
         val (sw, sh) = screenSize()
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val size = view.measuredWidth
@@ -325,6 +326,21 @@ class OverlayService : Service() {
         mochi = null
         showMochi()
         applyHiddenNow()
+    }
+
+    private fun resize() {
+        val m = mochi ?: return
+        val wasMoving = moving
+        if (wasMoving) stopFling(save = true)
+        (m as MaidBody).setBodyScale(prefs.maidScale)
+        m.post {
+            // 大きくなって画面からはみ出したら、中に戻す
+            val b = bounds()
+            mochiParams.x = mochiParams.x.coerceIn(b.minX, maxOf(b.minX, b.maxX))
+            mochiParams.y = mochiParams.y.coerceIn(b.minY, maxOf(b.minY, b.maxY))
+            runCatching { wm.updateViewLayout(m, mochiParams) }
+            if (wasMoving && !hidden) startFling(0f, 0f)
+        }
     }
 
     private fun applyHiddenNow() {
@@ -992,6 +1008,12 @@ class OverlayService : Service() {
         /** ほかのアプリが全画面(動画・ゲームなど)で表示中か */
         @Volatile
         private var otherFullscreen = false
+
+        /** 設定で大きさを変えた */
+        fun sizeChanged() {
+            val s = instance ?: return
+            s.handler.post { s.resize() }
+        }
 
         /** 設定で 2D/3D を切り替えた */
         fun bodyChanged() {

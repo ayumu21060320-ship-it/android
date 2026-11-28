@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /** 設定画面: 呼び方・お世話の種類を選んで、もちもちをホーム画面に呼ぶ。 */
 class MainActivity : Activity() {
@@ -77,6 +78,7 @@ class MainActivity : Activity() {
         home = HomeSettings(this, findViewById(R.id.homeCard)).also { it.build() }
         bindCheck(R.id.lockMaid, prefs.lockScreenMaid) { prefs.lockScreenMaid = it }
         bindCheck(R.id.maid3d, prefs.maid3d) { prefs.maid3d = it; OverlayService.bodyChanged() }
+        setupSizeSlider()
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }
         bindCheck(R.id.voicePhones, prefs.voiceOnlyHeadphones) { prefs.voiceOnlyHeadphones = it }
         findViewById<Button>(R.id.voiceTest).setOnClickListener {
@@ -406,6 +408,26 @@ class MainActivity : Activity() {
 
     private fun hideKeyboard(v: View) {
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
+    /** メイドさんの大きさ(60%〜180%、10%きざみ) */
+    private fun setupSizeSlider() {
+        val label = findViewById<TextView>(R.id.maidSizeLabel)
+        val bar = findViewById<android.widget.SeekBar>(R.id.maidSize)
+        fun show(v: Float) { label.text = "📏 メイドさんの大きさ：${(v * 100).roundToInt()}%" }
+        bar.max = ((Prefs.MAX_SCALE - Prefs.MIN_SCALE) * 10).roundToInt()
+        bar.progress = ((prefs.maidScale - Prefs.MIN_SCALE) * 10).roundToInt()
+        show(prefs.maidScale)
+        bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                prefs.maidScale = Prefs.MIN_SCALE + p / 10f
+                show(prefs.maidScale)
+                OverlayService.sizeChanged()
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+        })
     }
 
     private fun bindCheck(id: Int, initial: Boolean, onChange: (Boolean) -> Unit) {

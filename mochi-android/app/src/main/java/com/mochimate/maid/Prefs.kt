@@ -143,6 +143,11 @@ class Prefs(context: Context) {
         get() = sp.getString("diet_review", null)
         set(v) = sp.edit().putString("diet_review", v).apply()
 
+    /** ホーム画面のメイドさんの大きさ(1.0 がふつう、0.6〜1.8) */
+    var maidScale: Float
+        get() = sp.getFloat("maid_scale", 1f).coerceIn(MIN_SCALE, MAX_SCALE)
+        set(value) = sp.edit().putFloat("maid_scale", value.coerceIn(MIN_SCALE, MAX_SCALE)).apply()
+
     /** ホーム画面のメイドさんを 3D(VRM)で出すか */
     var maid3d: Boolean
         get() = sp.getBoolean("maid_3d", true) && !maid3dFailed
@@ -225,5 +230,7 @@ class Prefs(context: Context) {
     companion object {
         const val DEFAULT_NAME = "ご主人様"
         const val UNSET = Int.MIN_VALUE
+        const val MIN_SCALE = 0.6f
+        const val MAX_SCALE = 1.8f
     }
 }

@@ -31,6 +31,14 @@ class MochiView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs), MaidBody {
 
+    /** 表示の大きさ(ホーム画面では設定の値。ロック画面などでは 1) */
+    private var scale = 1f
+
+    override fun setBodyScale(s: Float) {
+        scale = s
+        requestLayout()
+    }
+
     override val contentLeft get() = CONTENT_LEFT
     override val contentRight get() = CONTENT_RIGHT
     override val contentTop get() = CONTENT_TOP
@@ -143,7 +151,7 @@ class MochiView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = (DEFAULT_WIDTH_DP * density).toInt()
+        val w = (DEFAULT_WIDTH_DP * density * scale).toInt()
         val h = (w * VIEW_H / VIEW_W).toInt()
         setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
     }
