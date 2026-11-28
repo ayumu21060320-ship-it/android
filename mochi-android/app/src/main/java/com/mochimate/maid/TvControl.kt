@@ -268,7 +268,11 @@ object TvControl {
                 )
                 val log = StringBuilder("YouTube を開く: $target\n")
                 var ok = false
-                for ((origin, body) in tries) {
+                // 前に通ったやり方を最初にためす
+                val best = sp(app).getInt("yt_try", -1)
+                val order = if (best in tries.indices) listOf(best) + tries.indices.filter { it != best } else tries.indices.toList()
+                for (idx in order) {
+                    val (origin, body) = tries[idx]
                     val code = runCatching {
                         val conn = (net?.openConnection(target) ?: target.openConnection()) as HttpURLConnection
                         conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 4000; conn.readTimeout = 8000
@@ -279,7 +283,7 @@ object TvControl {
                         conn.responseCode.also { conn.disconnect() }
                     }.getOrElse { -1 }
                     log.append("  Origin=${origin ?: "なし"} 中身=${body.ifEmpty { "なし" }} → $code\n")
-                    if (code in 200..299) { ok = true; break }
+                    if (code in 200..299) { ok = true; sp(app).edit().putInt("yt_try", idx).apply(); break }
                 }
                 lastLog = log.toString()
                 if (!ok) throw IllegalStateException("テレビが受けつけませんでした（くわしくは下の記録）")
