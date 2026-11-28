@@ -132,7 +132,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     private fun heroMaid(): View {
         heroView?.let { return it }
-        val v: View = if (Prefs(a).maid3dFailed) MochiView(a) else Maid3DView(a, card = true) {
+        val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(a, card = true) {
             // 3D が出せない時は、リリの絵に差し替える
             Prefs(a).maid3dFailed = true
             val old = heroView as? Maid3DView ?: return@Maid3DView

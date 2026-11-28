@@ -79,6 +79,7 @@ class OverlayService : Service() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs(this)
+        Maid3D.overlayStarted(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -188,7 +189,9 @@ class OverlayService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun showMochi() {
         // ホーム画面のメイドさんは 3D のリリ。3D が出せないスマホだけ、リリの絵(MochiView)で代わりに出す
-        val view: View = if (prefs.maid3dFailed) MochiView(this) else Maid3DView(this) { fallbackTo2D() }
+        // アプリを開いている間は 3D を片付けておく(アプリの中のリリとふたり分でメモリが足りなくならないように)
+        val use3d = !(hidden && appVisible) && Maid3D.allowed(this)
+        val view: View = if (use3d) Maid3DView(this) { fallbackTo2D() } else MochiView(this)
         (view as MaidBody).setBodyScale(prefs.maidScale)
         val (sw, sh) = screenSize()
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
@@ -981,8 +984,10 @@ class OverlayService : Service() {
             dismissRich(resume = false)
             card?.dismiss()
             m.visibility = View.GONE
+            if (appVisible && m is Maid3DView) swapBody()
         } else {
             m.visibility = View.VISIBLE
+            if (m !is Maid3DView && Maid3D.allowed(this)) swapBody()
             if (prefs.driftEnabled) startFling(0f, 0f)
         }
     }

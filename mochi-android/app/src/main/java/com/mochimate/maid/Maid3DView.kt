@@ -71,6 +71,7 @@ class Maid3DView(
             }
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        Maid3D.loadingStarted(context)
         web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card" else "")
         // 45秒たっても表示できなければあきらめて 2D に
         main.postDelayed({ if (!ready) fail() }, 45_000)
@@ -109,7 +110,7 @@ class Maid3DView(
     }
 
     private inner class Bridge {
-        @JavascriptInterface fun ready() { main.post { ready = true } }
+        @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context) } }
         @JavascriptInterface fun failed(msg: String?) { main.post { fail() } }
     }
 

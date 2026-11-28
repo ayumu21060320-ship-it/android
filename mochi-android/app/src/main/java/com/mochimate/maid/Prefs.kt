@@ -148,6 +148,21 @@ class Prefs(context: Context) {
         get() = sp.getFloat("maid_scale", 1f).coerceIn(MIN_SCALE, MAX_SCALE)
         set(value) = sp.edit().putFloat("maid_scale", value.coerceIn(MIN_SCALE, MAX_SCALE)).apply()
 
+    /** 3D を読み込み中に落ちた回数(2回で 3D をお休み) */
+    var maid3dStrikes: Int
+        get() = sp.getInt("maid_3d_strikes", 0)
+        set(value) = sp.edit().putInt("maid_3d_strikes", value).apply()
+
+    /** 3D を読み込み中(読み終わる前にアプリが落ちたら、次の起動で分かる) */
+    var maid3dLoading: Boolean
+        get() = sp.getBoolean("maid_3d_loading", false)
+        set(value) = sp.edit().putBoolean("maid_3d_loading", value).commit().let { }
+
+    /** ホーム画面のメイドさんが起動した時刻(短い間に何度も起動し直す=落ち続けている、を見分ける) */
+    var overlayStarts: String
+        get() = sp.getString("overlay_starts", "") ?: ""
+        set(value) = sp.edit().putString("overlay_starts", value).commit().let { }
+
     /** 3D が表示できなかった(このスマホでは 2D にしておく) */
     var maid3dFailed: Boolean
         get() = sp.getBoolean("maid_3d_failed", false)

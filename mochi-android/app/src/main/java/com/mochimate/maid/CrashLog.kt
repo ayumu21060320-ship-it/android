@@ -45,8 +45,7 @@ object CrashLog {
         val f = file(a)
         if (!f.exists()) return
         val text = runCatching { f.readText() }.getOrDefault("")
-        f.delete()
-        if (text.isBlank()) return
+        if (text.isBlank()) { f.delete(); return }
         val tv = TextView(a).apply {
             this.text = text
             textSize = 11f
@@ -57,6 +56,7 @@ object CrashLog {
         AlertDialog.Builder(a)
             .setTitle("前回、アプリが止まってしまいました")
             .setView(ScrollView(a).apply { addView(tv) })
+            .setOnDismissListener { f.delete() }
             .setPositiveButton("コピー") { _, _ ->
                 a.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("crash", text))
                 Toast.makeText(a, "コピーしました", Toast.LENGTH_SHORT).show()

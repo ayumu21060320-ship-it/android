@@ -111,6 +111,12 @@
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp" />
 
+            <Button
+                android:id="@+id/maid3dRetry"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="✨ 3Dのリリをもう一度読み込む（絵になってしまった時）" />
+
             <CheckBox
                 android:id="@+id/voiceOn"
                 android:layout_width="match_parent"

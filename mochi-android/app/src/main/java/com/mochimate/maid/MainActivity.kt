@@ -79,6 +79,11 @@ class MainActivity : Activity() {
         home = HomeSettings(this, findViewById(R.id.homeCard)).also { it.build() }
         bindCheck(R.id.lockMaid, prefs.lockScreenMaid) { prefs.lockScreenMaid = it }
         setupSizeSlider()
+        findViewById<Button>(R.id.maid3dRetry).setOnClickListener {
+            Maid3D.retry(this)
+            OverlayService.bodyChanged()
+            android.widget.Toast.makeText(this, "3Dのリリをもう一度読み込みます", android.widget.Toast.LENGTH_SHORT).show()
+        }
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }
         bindCheck(R.id.voicePhones, prefs.voiceOnlyHeadphones) { prefs.voiceOnlyHeadphones = it }
         findViewById<Button>(R.id.voiceTest).setOnClickListener {
