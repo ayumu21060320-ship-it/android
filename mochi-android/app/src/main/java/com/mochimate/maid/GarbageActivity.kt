@@ -12,7 +12,7 @@ import android.widget.TextView
 import java.time.LocalDate
 
 /** ゴミの日の設定 */
-class GarbageActivity : Activity() {
+class GarbageActivity : MochiActivity() {
 
     private lateinit var store: GarbageStore
     private lateinit var col: LinearLayout
@@ -29,7 +29,6 @@ class GarbageActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("🗑️ ゴミの日", 20f, bold = true))
 
         // 今日・明日
         val c = card()

@@ -73,15 +73,15 @@
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <TextView
+        <ImageView
             android:id="@+id/bell"
             android:layout_width="62dp"
             android:layout_height="62dp"
             android:background="@drawable/bell_bg"
             android:contentDescription="呼び鈴で記録をたのむ"
-            android:gravity="center"
-            android:text="🛎️"
-            android:textSize="28sp" />
+            android:padding="15dp"
+            android:src="@drawable/ic_ms_room_service"
+            android:tint="#F6CF6E" />
 
         <TextView
             android:id="@+id/bellLabel"

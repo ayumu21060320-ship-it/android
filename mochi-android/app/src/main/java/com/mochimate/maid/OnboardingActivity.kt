@@ -371,6 +371,7 @@ class OnboardingActivity : Activity() {
             fitsSystemWindows = true
         }
         setContentView(root)
+        Icons.watch(root)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(12), px(6), px(12), px(4)) }
         maid = MochiView(this)
         top.addView(maid, LinearLayout.LayoutParams(px(60), px(76)))

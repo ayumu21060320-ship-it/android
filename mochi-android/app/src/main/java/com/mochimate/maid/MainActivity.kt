@@ -43,6 +43,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_shell)
         prefs = Prefs(this)
         setupShell()
+        Icons.watch(window.decorView)
         // はじめての時は、リリが生活のことを聞いてお世話を提案する
         if (!prefs.onboarded) startActivity(Intent(this, OnboardingActivity::class.java))
 
@@ -220,7 +221,8 @@ class MainActivity : Activity() {
             val item = TextView(this).apply {
                 text = "$icon\n$label"
                 textSize = 12f
-                gravity = android.view.Gravity.CENTER
+                gravity = android.view.Gravity.CENTER_HORIZONTAL or android.view.Gravity.TOP
+                setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0)
                 setLineSpacing(0f, 1.1f)
                 setOnClickListener { showTab(i) }
             }
@@ -256,6 +258,7 @@ class MainActivity : Activity() {
             else -> "もちもちメイド"
         }
         refreshTab()
+        Icons.decorate(findViewById(R.id.bottomNav))
     }
 
     private fun refreshTab() {
@@ -333,14 +336,14 @@ class MainActivity : Activity() {
         buildRecordMenu() // 呼び方が変わっていても反映されるように
         findViewById<View>(R.id.dim).visibility = View.VISIBLE
         findViewById<View>(R.id.recordSheet).visibility = View.VISIBLE
-        findViewById<TextView>(R.id.bell).apply { text = "✕"; isSelected = true }
+        findViewById<android.widget.ImageView>(R.id.bell).apply { setImageResource(R.drawable.ic_ms_close); isSelected = true }
         findViewById<TextView>(R.id.bellLabel).setTextColor(getColor(R.color.accent))
     }
 
     private fun closeRecordMenu() {
         findViewById<View>(R.id.dim).visibility = View.GONE
         findViewById<View>(R.id.recordSheet).visibility = View.GONE
-        findViewById<TextView>(R.id.bell).apply { text = "🛎️"; isSelected = false }
+        findViewById<android.widget.ImageView>(R.id.bell).apply { setImageResource(R.drawable.ic_ms_room_service); isSelected = false }
         findViewById<TextView>(R.id.bellLabel).setTextColor(getColor(R.color.navy))
     }
 

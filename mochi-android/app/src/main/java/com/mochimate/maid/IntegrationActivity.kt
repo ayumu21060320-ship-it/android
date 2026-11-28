@@ -20,7 +20,7 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 /** ほかのアプリとの連携の設定(通知の読み取り・家計簿の自動記録・電池) */
-class IntegrationActivity : Activity() {
+class IntegrationActivity : MochiActivity() {
 
     private lateinit var prefs: Prefs
     private lateinit var root: LinearLayout

@@ -13,7 +13,7 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 /** 体重のグラフ・目標・記録の一覧 */
-class WeightActivity : Activity() {
+class WeightActivity : MochiActivity() {
 
     private lateinit var store: WeightStore
     private lateinit var chart: WeightChartView
@@ -35,9 +35,6 @@ class WeightActivity : Activity() {
             setBackgroundColor(getColor(R.color.bg))
             fitsSystemWindows = true
             addView(root)
-        })
-        root.addView(TextView(this).apply {
-            text = "⚖️ 体重"; textSize = 20f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
         })
 
         val card = card(root)

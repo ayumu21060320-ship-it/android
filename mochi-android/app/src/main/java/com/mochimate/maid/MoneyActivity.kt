@@ -17,7 +17,7 @@ import java.util.Date
 import java.util.Locale
 
 /** 家計簿の画面 */
-class MoneyActivity : Activity() {
+class MoneyActivity : MochiActivity() {
 
     private lateinit var store: MoneyStore
     private lateinit var prefs: Prefs

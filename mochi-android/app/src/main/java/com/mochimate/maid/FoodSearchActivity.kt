@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /** 食べたものを探して記録する画面(成分表から検索・最近食べたもの・マイ食品・手入力) */
-class FoodSearchActivity : Activity() {
+class FoodSearchActivity : MochiActivity() {
 
     private lateinit var store: CalorieStore
     private var meal = Meal.now()
@@ -46,16 +46,12 @@ class FoodSearchActivity : Activity() {
             addView(root)
         })
 
-        root.addView(TextView(this).apply {
-            text = "食べたものを追加"
-            textSize = 20f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
-        })
         mealChips = FlowLayout(this).apply { setPadding(0, px(8), 0, px(4)) }
         root.addView(mealChips)
         renderMealChips()
 
         val search = EditText(this).apply {
-            hint = "🔍 食べ物の名前（例: ごはん、鶏むね、バナナ）"
+            hint = "食べ物の名前（例: ごはん、鶏むね、バナナ）"
             textSize = 16f
             setTextColor(getColor(R.color.ink))
             inputType = InputType.TYPE_CLASS_TEXT

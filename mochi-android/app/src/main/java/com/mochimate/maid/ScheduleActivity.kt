@@ -17,7 +17,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** 予定(メイドアプリの中だけ) */
-class ScheduleActivity : Activity() {
+class ScheduleActivity : MochiActivity() {
 
     private lateinit var store: ScheduleStore
     private lateinit var col: LinearLayout
@@ -34,7 +34,6 @@ class ScheduleActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("📅 予定", 20f, bold = true))
         col.addView(button("＋ 予定を追加") { edit(null) }, LinearLayout.LayoutParams(-1, px(46)).apply { topMargin = px(10) })
 
         val upcoming = store.upcoming()

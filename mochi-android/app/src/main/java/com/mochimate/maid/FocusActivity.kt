@@ -12,7 +12,7 @@ import android.widget.TextView
 import java.time.LocalDate
 
 /** 集中タイマーの画面 */
-class FocusActivity : Activity() {
+class FocusActivity : MochiActivity() {
 
     private lateinit var store: FocusStore
     private lateinit var col: LinearLayout
@@ -50,7 +50,6 @@ class FocusActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("⏱️ 集中タイマー", 20f, bold = true))
 
         // タイマー
         val c = card()

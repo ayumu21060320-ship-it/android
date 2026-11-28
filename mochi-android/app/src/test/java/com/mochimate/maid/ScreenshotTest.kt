@@ -1,0 +1,70 @@
+package com.mochimate.maid
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * 画面の見た目を確認するためのスクショ(ふだんのテストでは動かない)。
+ *   ./gradlew testDebugUnitTest -Pshots --tests com.mochimate.maid.ScreenshotTest
+ * → app/build/shots に PNG が出る
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi", application = android.app.Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotTest {
+
+    private val out = File("build/shots").apply { mkdirs() }
+
+    private fun shoot(name: String, cls: Class<out Activity>, prep: (Activity) -> Unit = {}) {
+        val ctrl = runCatching { Robolectric.buildActivity(cls).setup() }.getOrElse {
+            File(out, "$name.error.txt").writeText(it.stackTraceToString()); return
+        }
+        val a = ctrl.get()
+        runCatching { prep(a) }
+        val root = a.window.decorView
+        val w = 1080
+        // 縦に長い画面は、スクロールの中身ぶんだけ高くして撮る
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, w, 2340)
+        val bmp = Bitmap.createBitmap(w, 2340, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bmp))
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        runCatching { ctrl.pause().stop().destroy() }
+    }
+
+    @Test fun screens() {
+        assumeTrue(System.getProperty("mochi.shots") == "1")
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs(c).apply { onboarded = true; masterName = "あゆむ"; maid3dFailed = true }
+        val screens = listOf(
+            "home" to MainActivity::class.java,
+            "calorie" to CalorieActivity::class.java,
+            "weight" to WeightActivity::class.java,
+            "money" to MoneyActivity::class.java,
+            "todo" to TodoActivity::class.java,
+            "schedule" to ScheduleActivity::class.java,
+            "focus" to FocusActivity::class.java,
+            "garbage" to GarbageActivity::class.java,
+            "screentime" to ScreenTimeActivity::class.java,
+            "routine" to RoutineActivity::class.java,
+            "history" to HistoryActivity::class.java,
+            "body" to BodySettingsActivity::class.java,
+            "foodsearch" to FoodSearchActivity::class.java,
+            "chat" to ChatActivity::class.java,
+            "integration" to IntegrationActivity::class.java,
+        )
+        val only = System.getProperty("mochi.only")?.split(',')?.toSet()
+        for ((n, cls) in screens) if (only == null || n in only) shoot(n, cls)
+    }
+}

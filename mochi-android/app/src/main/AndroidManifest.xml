@@ -58,13 +58,13 @@
         <activity
             android:name=".CalorieActivity"
             android:exported="false"
-            android:label="ごはん記録"
+            android:label="🍙 ごはん"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".BodySettingsActivity"
             android:exported="false"
-            android:label="からだの設定"
+            android:label="⚙️ からだの設定"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -76,23 +76,23 @@
         <activity
             android:name=".RoutineActivity"
             android:exported="false"
-            android:label="生活リズム" />
+            android:label="🕰️ 生活リズム" />
 
         <activity
             android:name=".TodoActivity"
             android:exported="false"
-            android:label="やること"
+            android:label="✅ やること"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ScheduleActivity"
             android:exported="false"
-            android:label="予定" />
+            android:label="📅 予定" />
 
         <activity
             android:name=".ScreenTimeActivity"
             android:exported="false"
-            android:label="スマホ時間" />
+            android:label="📱 スマホ時間" />
 
         <receiver
             android:name=".ScheduleReceiver"
@@ -101,12 +101,12 @@
         <activity
             android:name=".GarbageActivity"
             android:exported="false"
-            android:label="ゴミの日" />
+            android:label="🗑️ ゴミの日" />
 
         <activity
             android:name=".FocusActivity"
             android:exported="false"
-            android:label="集中タイマー"
+            android:label="⏱️ 集中タイマー"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize" />
 
@@ -132,18 +132,18 @@
         <activity
             android:name=".WeightActivity"
             android:exported="false"
-            android:label="体重" />
+            android:label="⚖️ 体重" />
 
         <activity
             android:name=".FoodSearchActivity"
             android:exported="false"
-            android:label="食べたものを追加"
+            android:label="🔍 食べたものを追加"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".MoneyActivity"
             android:exported="false"
-            android:label="家計簿"
+            android:label="💰 家計簿"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -159,12 +159,12 @@
         <activity
             android:name=".HistoryActivity"
             android:exported="false"
-            android:label="通知の履歴" />
+            android:label="🔔 通知の履歴" />
 
         <activity
             android:name=".IntegrationActivity"
             android:exported="false"
-            android:label="連携" />
+            android:label="🔗 通知とお金の連携" />
 
         <receiver
             android:name=".HomeGeofenceReceiver"

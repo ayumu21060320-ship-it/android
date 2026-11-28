@@ -10,7 +10,7 @@ import android.widget.TextView
 import kotlin.math.roundToInt
 
 /** からだの設定(目標カロリーと PFC の計算に使う情報) */
-class BodySettingsActivity : Activity() {
+class BodySettingsActivity : MochiActivity() {
 
     private lateinit var store: CalorieStore
 

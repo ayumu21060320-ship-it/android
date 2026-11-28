@@ -13,7 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** 今日のやることリスト */
-class TodoActivity : Activity() {
+class TodoActivity : MochiActivity() {
 
     private lateinit var store: TodoStore
     private lateinit var col: LinearLayout
@@ -32,7 +32,6 @@ class TodoActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("✅ 今日のやること", 20f, bold = true))
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8), 0, 0) }
         maid = MochiView(this)

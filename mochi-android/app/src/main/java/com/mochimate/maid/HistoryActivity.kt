@@ -14,7 +14,7 @@ import java.util.Date
 import java.util.Locale
 
 /** メイドさんが知らせた通知の履歴 */
-class HistoryActivity : Activity() {
+class HistoryActivity : MochiActivity() {
 
     private val d by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * d).toInt()
@@ -30,12 +30,6 @@ class HistoryActivity : Activity() {
             setBackgroundColor(getColor(R.color.bg))
             fitsSystemWindows = true
             addView(root)
-        })
-        root.addView(TextView(this).apply {
-            text = "通知の履歴"
-            textSize = 20f
-            setTextColor(getColor(R.color.ink))
-            paint.isFakeBoldText = true
         })
         root.addView(TextView(this).apply {
             text = "メイドさんが知らせた通知です（最新100件）。メッセージ系のアプリは、アプリ名と時間だけ残します。"

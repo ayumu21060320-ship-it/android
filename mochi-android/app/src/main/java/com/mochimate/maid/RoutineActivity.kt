@@ -13,7 +13,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** ふだんの生活リズム(24時間の円グラフ) */
-class RoutineActivity : Activity() {
+class RoutineActivity : MochiActivity() {
 
     private lateinit var col: LinearLayout
     private var weekend = Routine.isWeekend(java.time.LocalDate.now())
@@ -33,8 +33,7 @@ class RoutineActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("🕰️ 生活リズム", 20f, bold = true))
-        col.addView(text("スマホの記録から、リリがふだんの1日を読み取りました。記録はこのスマホの中だけで使います。", 13f, sub = true).apply { setPadding(0, px(4), 0, 0) })
+        col.addView(text("スマホの記録から、リリがふだんの1日を読み取りました。記録はこのスマホの中だけで使います。", 13f, sub = true))
 
         if (!ScreenTime.granted(this)) {
             val c = card()

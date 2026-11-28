@@ -44,6 +44,18 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // 画面の確認用スクショ(./gradlew testDebugUnitTest -Pshots で app/build/shots に出る)
+            it.systemProperty("mochi.shots", if (project.hasProperty("shots")) "1" else "0")
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.maxHeapSize = "2g"
+            // ふだんのテスト(CI)ではスクショは撮らない(重い部品を読み込まないように)
+            if (!project.hasProperty("shots")) it.exclude("**/ScreenshotTest*")
+        }
+    }
 }
 
 dependencies {
@@ -52,4 +64,6 @@ dependencies {
     // リリの会話(Claude API)
     implementation("com.anthropic:anthropic-java:3.3.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

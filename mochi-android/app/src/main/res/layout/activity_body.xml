@@ -12,17 +12,8 @@
         android:padding="20dp">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="⚙️ からだの設定"
-            android:textColor="@color/ink"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
             android:text="1日の目標カロリーと栄養バランスの計算に使います。体重は「⚖️ 体重」で記録した最新の値を使います。"
             android:textColor="@color/ink_sub"
             android:textSize="13sp" />

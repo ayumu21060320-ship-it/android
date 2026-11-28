@@ -13,7 +13,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** ごはんの記録画面: 今日のリングと PFC、朝・昼・夜・間食ごとの記録 */
-class CalorieActivity : Activity() {
+class CalorieActivity : MochiActivity() {
 
     private lateinit var store: CalorieStore
     private lateinit var prefs: Prefs

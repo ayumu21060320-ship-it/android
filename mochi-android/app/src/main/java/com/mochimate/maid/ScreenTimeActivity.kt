@@ -13,7 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /** スマホの使いすぎチェック */
-class ScreenTimeActivity : Activity() {
+class ScreenTimeActivity : MochiActivity() {
 
     private lateinit var col: LinearLayout
     private val d by lazy { resources.displayMetrics.density }
@@ -32,7 +32,6 @@ class ScreenTimeActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("📱 スマホの使いすぎチェック", 20f, bold = true))
 
         if (!ScreenTime.granted(this)) {
             val c = card()
