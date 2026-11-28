@@ -143,10 +143,10 @@ class Prefs(context: Context) {
         get() = sp.getString("diet_review", null)
         set(v) = sp.edit().putString("diet_review", v).apply()
 
-    /** Health Connect とつないだ(体重・歩数を読む) */
-    var healthLinked: Boolean
-        get() = sp.getBoolean("health_linked", false)
-        set(value) = sp.edit().putBoolean("health_linked", value).apply()
+    /** 歩数センサーの前回の値(スマホを起動してからの合計) */
+    var stepsSensorLast: Float
+        get() = sp.getFloat("steps_sensor_last", -1f)
+        set(value) = sp.edit().putFloat("steps_sensor_last", value).apply()
 
     var stepsToday: Long
         get() = sp.getLong("steps_today", 0L)

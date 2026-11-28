@@ -52,10 +52,6 @@ class WeightActivity : MochiActivity() {
             LinearLayout.LayoutParams(0, px(44), 1f).apply { marginStart = px(8) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
 
-        // 体重計アプリとつなぐ(Health Connect)。つないでいれば、乗るだけで自動で入る
-        link = card(root)
-        renderLink()
-
         val list = card(root)
         list.addView(TextView(this).apply {
             text = "記録（長押しで削除）"; textSize = 15f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
@@ -63,34 +59,6 @@ class WeightActivity : MochiActivity() {
         history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list.addView(history)
         refresh()
-    }
-
-    private lateinit var link: LinearLayout
-
-    private fun renderLink() {
-        link.removeAllViews()
-        val p = Prefs(this)
-        link.addView(TextView(this).apply {
-            text = "体重計アプリとつなぐ"; textSize = 15f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
-        })
-        link.addView(TextView(this).apply {
-            text = if (p.healthLinked) "つながっています。体重計のアプリ（タニタ・オムロン・Samsung Health など）で記録した体重が、自動でここに入ります。"
-            else "Health Connect とつなぐと、体重計のアプリで記録した体重が自動で入ります。手で入れなくてよくなります。"
-            textSize = 13f; setTextColor(getColor(R.color.ink_sub)); setPadding(0, px(4), 0, 0)
-        })
-        if (!p.healthLinked) link.addView(button("Health Connect とつなぐ") { HealthSync.request(this) },
-            LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(10) })
-    }
-
-    override fun onResume() {
-        super.onResume()
-        HealthSync.sync(this) { refresh() }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        if (HealthSync.onResult(this, requestCode, resultCode, data) { renderLink(); refresh() }) return
-        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun renderRanges() {

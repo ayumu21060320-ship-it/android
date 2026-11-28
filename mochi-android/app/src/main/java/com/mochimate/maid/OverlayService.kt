@@ -111,6 +111,7 @@ class OverlayService : Service() {
         MaidVoice.stop()
         MaidVoice.onSpeaking = null
         homeWifi?.stop()
+        StepCounter.stop(this)
         card?.dismiss()
         dismissRich(resume = false)
         stopFling(save = true)
@@ -224,6 +225,7 @@ class OverlayService : Service() {
         registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
         homeWifi = HomeWifiWatcher(this).also { it.start() }
+        StepCounter.start(this)
         handler.postDelayed(dietReview, 60_000)
 
         // 登場のあいさつ。天気のお世話を選んでいれば、続けて今日の天気も伝える。
@@ -1128,6 +1130,12 @@ class OverlayService : Service() {
         fun sizeChanged() {
             val s = instance ?: return
             s.handler.post { s.resize() }
+        }
+
+        /** 歩数を数える許可がもらえた */
+        fun startSteps() {
+            val s = instance ?: return
+            s.handler.post { StepCounter.start(s) }
         }
 
         /** 設定で 2D/3D を切り替えた */

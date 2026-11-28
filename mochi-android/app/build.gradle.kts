@@ -63,8 +63,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // リリの会話(Claude API)
     implementation("com.anthropic:anthropic-java:3.3.0")
-    // 体重計アプリ・歩数とつなぐ(Android の Health Connect。スマホの中だけでやりとり)
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")

@@ -175,13 +175,17 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == StepCounter.REQUEST) {
+            if (StepCounter.granted(this)) OverlayService.startSteps()
+            refreshTab()
+            return
+        }
         home.onPermissionResult(requestCode)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (voice.onResult(requestCode, resultCode, data)) return
-        if (HealthSync.onResult(this, requestCode, resultCode, data) { refreshTab() }) return
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
