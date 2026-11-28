@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.showIfAny(this)
         setContentView(R.layout.activity_shell)
         prefs = Prefs(this)
         setupShell()

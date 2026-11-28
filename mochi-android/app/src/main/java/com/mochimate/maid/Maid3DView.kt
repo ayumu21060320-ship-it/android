@@ -44,6 +44,17 @@ class Maid3DView(
         }
         web.addJavascriptInterface(Bridge(), "Android")
         web.webViewClient = object : WebViewClient() {
+            // 3D を描く裏のプロセスがメモリ不足などで落ちた時。何もしないとアプリごと落ちるので、
+            // ここで受け止めて、リリの絵に切り替える
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                android.util.Log.w("Maid3D", "render process gone (crash=${detail.didCrash()})")
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                runCatching { view.destroy() }
+                ready = false
+                main.post { fail() }
+                return true
+            }
+
             // assets をアプリの中だけのアドレス(https://mochi.local/)で配る。ネットには出ない
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 val u = req.url
@@ -140,6 +151,7 @@ class Maid3DView(
     fun release() {
         main.removeCallbacksAndMessages(null)
         ready = false
+        failed = true
         runCatching { web.destroy() }
     }
 

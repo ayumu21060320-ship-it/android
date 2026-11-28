@@ -14,6 +14,7 @@ class MochiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (activity is LockMaidActivity) return // ロック画面のメイドさんは別
