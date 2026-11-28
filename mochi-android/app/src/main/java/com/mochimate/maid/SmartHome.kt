@@ -157,14 +157,70 @@ object SmartHome {
         send(c, id, if (on) "turnOn" else "turnOff", done = done)
     }
 
+    // ---------- 生活リズム・場所に合わせて、言われる前に動かす ----------
+    private fun flag(c: Context, k: String, def: Boolean) = sp(c).getBoolean(k, def)
+    private fun setFlag(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+    /** 家の 1.5km 手前まで来たらエアコンをつける(暑い日・寒い日だけ) */
+    fun acOnNear(c: Context) = flag(c, "ac_near", true)
+    fun setAcOnNear(c: Context, v: Boolean) = setFlag(c, "ac_near", v)
+    /** 暗い時間(17時〜6時)に帰ったら照明をつける */
+    fun lightOnDarkArrive(c: Context) = flag(c, "light_arrive", true)
+    fun setLightOnDarkArrive(c: Context, v: Boolean) = setFlag(c, "light_arrive", v)
+    /** いつも起きる時間に照明をつける */
+    fun lightOnWake(c: Context) = flag(c, "light_wake", false)
+    fun setLightOnWake(c: Context, v: Boolean) = setFlag(c, "light_wake", v)
+    /** 寝落ちしたら(いつも寝る時間から30分すぎて画面が消えていたら)照明を消す */
+    fun lightOffAsleep(c: Context) = flag(c, "light_sleep", true)
+    fun setLightOffAsleep(c: Context, v: Boolean) = setFlag(c, "light_sleep", v)
+
+    private fun doneToday(c: Context, k: String) = sp(c).getString("done_$k", "") == java.time.LocalDate.now().toString()
+    private fun markDone(c: Context, k: String) = sp(c).edit().putString("done_$k", java.time.LocalDate.now().toString()).apply()
+
+    /** 家の近く(1.5km)まで帰ってきた */
+    fun onNear(c: Context) {
+        if (!linked(c) || !acOnNear(c) || role(c, "aircon") == null) return
+        if (Prefs(c).lastHomeEntered) return // もう家にいる(GPS のぶれ)
+        val (mode, temp) = comfortFor(c) ?: return
+        aircon(c, true, mode, temp) { r ->
+            if (r.isSuccess) { markDone(c, "ac_arrive"); OverlayService.say("もうすぐおうちですね！お部屋を${mode.label}${temp}℃にしておきますね♪") }
+        }
+    }
+
+    /** 10分ごとに(ホーム画面のメイドさんから)。いつもの時間に合わせて照明を動かす */
+    fun routineTick(c: Context, screenOn: Boolean) {
+        if (!linked(c) || role(c, "light") == null) return
+        val p = Prefs(c)
+        val atHome = !p.homeEnabled || p.lastHomeEntered
+        if (!atHome) return
+        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        val r = Routine.today(c)
+        r.wake?.let { w ->
+            if (lightOnWake(c) && !doneToday(c, "wake") && now - w in 0..20) {
+                markDone(c, "wake")
+                light(c, true) { res -> if (res.isSuccess) OverlayService.say("おはようございます、${p.masterName}！電気つけますね。") }
+            }
+        }
+        r.sleep?.let { s ->
+            val since = (now - s + 1440) % 1440
+            if (lightOffAsleep(c) && !screenOn && since in 30..240 && !doneToday(c, "sleep")) {
+                markDone(c, "sleep")
+                light(c, false)
+            }
+        }
+    }
+
     // ---------- 家を出た・帰った時(HomeGeofence から) ----------
     fun onHome(c: Context, entered: Boolean) {
         if (!linked(c)) return
         val name = Prefs(c).masterName
+        val hour = java.time.LocalTime.now().hour
+        if (entered && lightOnDarkArrive(c) && role(c, "light") != null && (hour >= 17 || hour < 6)) {
+            light(c, true)
+        }
         if (!entered && autoOffOnLeave(c) && role(c, "aircon") != null) {
             aircon(c, false) { r -> if (r.isSuccess) OverlayService.say("${name}がお出かけしたので、エアコンを消しておきました！") }
         }
-        if (entered && autoOnOnArrive(c) && role(c, "aircon") != null) {
+        if (entered && autoOnOnArrive(c) && role(c, "aircon") != null && !doneToday(c, "ac_arrive")) {
             val (mode, temp) = comfortFor(c) ?: return
             aircon(c, true, mode, temp) { r -> if (r.isSuccess) OverlayService.say("おかえりなさい！エアコン、${mode.label}${temp}℃でつけておきました。") }
         }

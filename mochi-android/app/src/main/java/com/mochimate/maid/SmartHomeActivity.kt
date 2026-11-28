@@ -64,9 +64,16 @@ class SmartHomeActivity : MochiActivity() {
         // おまかせ
         val auto = card()
         auto.addView(title("リリにおまかせ"))
-        auto.addView(check("家を出たら、エアコンを消す", SmartHome.autoOffOnLeave(this)) { SmartHome.setAutoOffOnLeave(this, it) })
-        auto.addView(check("家に帰ったら、暑い日・寒い日だけエアコンをつける", SmartHome.autoOnOnArrive(this)) { SmartHome.setAutoOnOnArrive(this, it) })
-        auto.addView(sub("※ 設定の「おうち」で家の場所かWi-Fiを登録しておくと動きます。"))
+        auto.addView(sub("場所と、いつもの生活リズムに合わせて、言われる前に動かします。暑い日・寒い日かどうかは、天気で判断します。"))
+        auto.addView(sub("エアコン").apply { setPadding(0, px(10), 0, 0); paint.isFakeBoldText = true })
+        auto.addView(check("帰り道、家の1.5km手前でつけておく", SmartHome.acOnNear(this)) { SmartHome.setAcOnNear(this, it) })
+        auto.addView(check("家に着いた時につける（まだついていなければ）", SmartHome.autoOnOnArrive(this)) { SmartHome.setAutoOnOnArrive(this, it) })
+        auto.addView(check("家を出たら消す", SmartHome.autoOffOnLeave(this)) { SmartHome.setAutoOffOnLeave(this, it) })
+        auto.addView(sub("照明").apply { setPadding(0, px(10), 0, 0); paint.isFakeBoldText = true })
+        auto.addView(check("暗い時間（17時〜6時）に帰ったらつける", SmartHome.lightOnDarkArrive(this)) { SmartHome.setLightOnDarkArrive(this, it) })
+        auto.addView(check("いつも起きる時間につける", SmartHome.lightOnWake(this)) { SmartHome.setLightOnWake(this, it) })
+        auto.addView(check("寝落ちしたら消す（いつも寝る時間から30分すぎて、スマホを触っていない時）", SmartHome.lightOffAsleep(this)) { SmartHome.setLightOffAsleep(this, it) })
+        auto.addView(sub("※ 場所で動くものは、設定の「おうち」で家の場所を登録しておくと動きます。時間で動くものは「生活リズム」の時刻を使います。"))
 
         // 家電の一覧
         val list = card()

@@ -771,6 +771,8 @@ class OverlayService : Service() {
             val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(now.time)
             val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
             if (FocusService.running) { handler.postDelayed(this, 10 * 60_000); return }
+            // 家電: いつも起きる時間に照明、寝落ちしたら消す
+            SmartHome.routineTick(this@OverlayService, getSystemService(android.os.PowerManager::class.java)?.isInteractive == true)
             // スマホの使いすぎ
             // (メイドさんが隠れている時は、通知で知らせる)
             ScreenTime.check(this@OverlayService)
