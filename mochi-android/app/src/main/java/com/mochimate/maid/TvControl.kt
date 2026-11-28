@@ -253,7 +253,7 @@ object TvControl {
         thread {
             val r = runCatching {
                 // 入口がまだわからなければ、テレビに直接たずね直す(見つけた時とちがう窓口に DIAL があることがある)
-                val url = tv.appUrl ?: findDial(app, tv)?.also { save(app, tv.copy(appUrl = it)) }
+                val url = tv.appUrl ?: findDial(app, tv)?.also { save(app, (saved(app) ?: tv).copy(appUrl = it)) }
                     ?: throw IllegalStateException("このテレビは YouTube を開く操作に対応していないみたいです")
                 val conn = URL("${url.trimEnd('/')}/YouTube").openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 4000; conn.readTimeout = 6000
@@ -297,24 +297,43 @@ object TvControl {
             }
         }.getOrDefault(emptySet()) + tv.location
         val log = StringBuilder("YouTube の入口さがし: ${tv.host}\n窓口: ${locs.filter { it.isNotBlank() }.joinToString("\n") { "  $it" }}\n")
+        var rc: String? = null
         for (l in locs) {
             if (l.isBlank()) continue
-            val app = runCatching {
+            val res = runCatching {
                 val conn = (net?.openConnection(URL(l)) ?: URL(l).openConnection()) as HttpURLConnection
-                conn.connectTimeout = 3000; conn.readTimeout = 3000
-                conn.inputStream.close()
-                conn.getHeaderField("Application-URL").also { conn.disconnect() }
-            }.getOrNull()
-            if (!app.isNullOrBlank()) { lastLog = log.append("入口: $app").toString(); return app.trimEnd('/') }
+                conn.connectTimeout = 3000; conn.readTimeout = 4000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) MochiMaid DIAL")
+                val code = conn.responseCode
+                val body = runCatching { (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } }.getOrNull() ?: ""
+                val appHdr = conn.getHeaderField("Application-URL") ?: conn.getHeaderField("application-url")
+                conn.disconnect()
+                Triple(code, appHdr, body)
+            }
+            res.onFailure { log.append("  $l → エラー ${it.javaClass.simpleName} ${it.message}\n") }
+            val (code, appHdr, body) = res.getOrNull() ?: continue
+            log.append("  $l → $code" + (appHdr?.let { " Application-URL=$it" } ?: "") + "\n")
+            if (rc == null) rc = Regex("<service>(.*?)</service>", RegexOption.DOT_MATCHES_ALL).findAll(body)
+                .map { it.groupValues[1] }.firstOrNull { tag(it, "serviceType").contains("RenderingControl") }
+                ?.let { URL(URL(l), tag(it, "controlURL")).toString() }
+            if (!appHdr.isNullOrBlank()) {
+                if (rc != null) save(c, tv.copy(renderingControl = rc))
+                lastLog = log.append("入口: $appHdr").toString(); return appHdr.trimEnd('/')
+            }
         }
-        // 2) メーカーごとによくある場所
-        for (u in listOf("http://${tv.host}:8008/apps", "http://${tv.host}:8080/ws/apps", "http://${tv.host}:56789/apps", "http://${tv.host}:36866/apps")) {
-            val ok = runCatching {
+        if (rc != null && tv.renderingControl == null) { save(c, tv.copy(renderingControl = rc)); log.append("音量の窓口も見つけました\n") }
+        // 2) 窓口と同じ番号(ポート)の /apps や、メーカーごとによくある場所
+        val ports = locs.mapNotNull { runCatching { URL(it).port.takeIf { p -> p > 0 } }.getOrNull() }.distinct()
+        val candidates = ports.flatMap { listOf("http://${tv.host}:$it/apps", "http://${tv.host}:$it/dial/apps", "http://${tv.host}:$it/ws/apps") } +
+            listOf("http://${tv.host}:8008/apps", "http://${tv.host}:8080/ws/apps", "http://${tv.host}:56789/apps", "http://${tv.host}:36866/apps", "http://${tv.host}:56790/apps")
+        for (u in candidates.distinct()) {
+            val code = runCatching {
                 val conn = (net?.openConnection(URL("$u/YouTube")) ?: URL("$u/YouTube").openConnection()) as HttpURLConnection
                 conn.connectTimeout = 1500; conn.readTimeout = 2000
-                (conn.responseCode in 200..299).also { conn.disconnect() }
-            }.getOrDefault(false)
-            if (ok) { lastLog = log.append("入口: $u").toString(); return u }
+                conn.responseCode.also { conn.disconnect() }
+            }.getOrNull()
+            log.append("  $u/YouTube → ${code ?: "×"}\n")
+            if (code != null && code in 200..299) { lastLog = log.append("入口: $u").toString(); return u }
         }
         lastLog = log.append("入口が見つかりませんでした").toString()
         return null
