@@ -249,10 +249,13 @@ object TvControl {
     /** テレビで YouTube を開く(DIAL)。テレビが寝ていると起きることもある */
     fun openYouTube(c: Context, done: (Result<Unit>) -> Unit) {
         val tv = saved(c) ?: return done(Result.failure(IllegalStateException("テレビがまだ選ばれていません")))
-        val url = tv.appUrl ?: return done(Result.failure(IllegalStateException("このテレビは YouTube を開く操作に対応していないみたいです")))
+        val app = c.applicationContext
         thread {
             val r = runCatching {
-                val conn = URL("$url/YouTube").openConnection() as HttpURLConnection
+                // 入口がまだわからなければ、テレビに直接たずね直す(見つけた時とちがう窓口に DIAL があることがある)
+                val url = tv.appUrl ?: findDial(app, tv)?.also { save(app, tv.copy(appUrl = it)) }
+                    ?: throw IllegalStateException("このテレビは YouTube を開く操作に対応していないみたいです")
+                val conn = URL("${url.trimEnd('/')}/YouTube").openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 4000; conn.readTimeout = 6000
                 conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
                 conn.outputStream.use { it.write(ByteArray(0)) }
@@ -262,6 +265,49 @@ object TvControl {
             }
             main.post { done(r) }
         }
+    }
+
+    /** テレビの IP に DIAL の窓口をたずねる。よくある場所も順にためす */
+    private fun findDial(c: Context, tv: Tv): String? {
+        val net = wifiNetwork(c)?.first
+        // 1) DIAL を名指しで、テレビに直接たずねる
+        val locs = runCatching {
+            MulticastSocket().use { sock ->
+                net?.bindSocket(sock)
+                sock.soTimeout = 700
+                val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: urn:dial-multiscreen-org:service:dial:1\r\n\r\n".toByteArray()
+                repeat(2) { sock.send(DatagramPacket(msg, msg.size, InetAddress.getByName(tv.host), 1900)) }
+                val out = LinkedHashSet<String>()
+                val end = System.currentTimeMillis() + 2500
+                val buf = ByteArray(4096)
+                while (System.currentTimeMillis() < end) {
+                    val pk = DatagramPacket(buf, buf.size)
+                    try { sock.receive(pk) } catch (e: SocketTimeoutException) { continue }
+                    header(String(pk.data, 0, pk.length), "LOCATION")?.let { out += it }
+                }
+                out
+            }
+        }.getOrDefault(emptySet()) + tv.location
+        for (l in locs) {
+            if (l.isBlank()) continue
+            val app = runCatching {
+                val conn = (net?.openConnection(URL(l)) ?: URL(l).openConnection()) as HttpURLConnection
+                conn.connectTimeout = 3000; conn.readTimeout = 3000
+                conn.inputStream.close()
+                conn.getHeaderField("Application-URL").also { conn.disconnect() }
+            }.getOrNull()
+            if (!app.isNullOrBlank()) return app.trimEnd('/')
+        }
+        // 2) メーカーごとによくある場所
+        for (u in listOf("http://${tv.host}:8008/apps", "http://${tv.host}:8080/ws/apps", "http://${tv.host}:56789/apps", "http://${tv.host}:36866/apps")) {
+            val ok = runCatching {
+                val conn = (net?.openConnection(URL("$u/YouTube")) ?: URL("$u/YouTube").openConnection()) as HttpURLConnection
+                conn.connectTimeout = 1500; conn.readTimeout = 2000
+                (conn.responseCode in 200..299).also { conn.disconnect() }
+            }.getOrDefault(false)
+            if (ok) return u
+        }
+        return null
     }
 
     private fun soap(url: String, action: String, args: String): String {
