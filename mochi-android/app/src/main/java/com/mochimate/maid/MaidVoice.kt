@@ -1,0 +1,86 @@
+package com.mochimate.maid
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+/**
+ * メイドさんの声。いまはスマホに入っている読み上げ機能を使う(無料・どんな文でも読める)。
+ * あとで VOICEVOX や声優さんの音声ファイルに差し替えるときも、呼ぶ側はこのままでいい。
+ */
+object MaidVoice {
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var pending: String? = null
+
+    private fun ensure(c: Context) {
+        if (tts != null) return
+        tts = TextToSpeech(c.applicationContext) { status ->
+            val t = tts ?: return@TextToSpeech
+            if (status != TextToSpeech.SUCCESS) return@TextToSpeech
+            t.setLanguage(Locale.JAPAN)
+            t.setPitch(1.5f)      // 高めの声でメイドさんっぽく
+            t.setSpeechRate(1.1f)
+            t.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+            )
+            ready = true
+            pending?.let { pending = null; t.speak(it, TextToSpeech.QUEUE_FLUSH, null, "maid") }
+        }
+    }
+
+    /** 声を出してよい状況か(設定・マナーモード・イヤホン) */
+    fun allowed(c: Context): Boolean {
+        val p = Prefs(c)
+        if (!p.voiceEnabled) return false
+        val am = c.getSystemService(AudioManager::class.java) ?: return false
+        val phones = headphones(am)
+        if (p.voiceOnlyHeadphones && !phones) return false
+        // マナーモード・サイレントの時は、イヤホンをしている時だけ
+        return phones || am.ringerMode == AudioManager.RINGER_MODE_NORMAL
+    }
+
+    private fun headphones(am: AudioManager) = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+        it.type in setOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
+        )
+    }
+
+    fun speak(c: Context, text: String, force: Boolean = false) {
+        if (!force && !allowed(c)) return
+        val line = clean(text)
+        if (line.isBlank()) return
+        ensure(c)
+        val t = tts
+        if (ready && t != null) t.speak(line, TextToSpeech.QUEUE_FLUSH, null, "maid") else pending = line
+    }
+
+    fun stop() {
+        tts?.stop()
+    }
+
+    /** 絵文字や記号は読まない。長すぎるセリフは最初の2文くらいまで */
+    fun clean(text: String): String {
+        val sb = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val skip = Character.charCount(cp) > 1 ||        // 絵文字(サロゲートペア)
+                cp in 0x2190..0x2BFF || cp in 0xFE00..0xFE0F || cp == 0x200D || cp == 0x20E3 || cp == '♪'.code
+            if (!skip) sb.appendCodePoint(cp)
+            i += Character.charCount(cp)
+        }
+        var s = sb.toString().replace("…", "、").replace("\n", "。").replace(Regex("[〜~]+"), "ー").replace(Regex("\\s+"), " ").trim()
+        if (s.length > 80) {
+            val cut = s.indexOfAny(charArrayOf('。', '！', '？', '!', '?'), 30)
+            s = if (cut in 30..100) s.substring(0, cut + 1) else s.take(80)
+        }
+        return s
+    }
+}

@@ -96,6 +96,28 @@
                 android:textSize="16sp" />
 
             <CheckBox
+                android:id="@+id/voiceOn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔊 メイドさんがしゃべる（マナーモード中はイヤホンの時だけ）"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+
+            <CheckBox
+                android:id="@+id/voicePhones"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🎧 イヤホンをしている時だけしゃべる"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/voiceTest"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="声を試す" />
+
+            <CheckBox
                 android:id="@+id/lockMaid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

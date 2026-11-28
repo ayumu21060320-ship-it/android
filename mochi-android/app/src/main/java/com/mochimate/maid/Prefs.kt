@@ -143,6 +143,16 @@ class Prefs(context: Context) {
         get() = sp.getString("diet_review", null)
         set(v) = sp.edit().putString("diet_review", v).apply()
 
+    /** メイドさんがしゃべるか */
+    var voiceEnabled: Boolean
+        get() = sp.getBoolean("voice_on", true)
+        set(value) = sp.edit().putBoolean("voice_on", value).apply()
+
+    /** イヤホンをしている時だけしゃべる */
+    var voiceOnlyHeadphones: Boolean
+        get() = sp.getBoolean("voice_phones", false)
+        set(value) = sp.edit().putBoolean("voice_phones", value).apply()
+
     /** ロック画面を見た時にもメイドさんが出てくるか */
     var lockScreenMaid: Boolean
         get() = sp.getBoolean("lock_maid", true)

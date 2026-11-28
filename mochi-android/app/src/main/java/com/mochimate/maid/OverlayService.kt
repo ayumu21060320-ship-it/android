@@ -102,6 +102,7 @@ class OverlayService : Service() {
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { unregisterReceiver(unlockReceiver) }
         stopFullscreenProbe()
+        MaidVoice.stop()
         homeWifi?.stop()
         card?.dismiss()
         dismissRich(resume = false)
@@ -720,6 +721,7 @@ class OverlayService : Service() {
         val b = bubble ?: return
         b.text = text
         setBubbleVisible(true)
+        MaidVoice.speak(this, text)
         handler.removeCallbacks(hideBubble)
         // 長いセリフほど長く出しておく(6〜15秒)
         handler.postDelayed(hideBubble, (3000L + text.length * 110L).coerceIn(6000L, 15000L))
@@ -837,6 +839,7 @@ class OverlayService : Service() {
         handler.removeCallbacks(hideBubble)
         // お知らせしている間は、その場で止まって待っている
         stopFling(save = true)
+        MaidVoice.speak(this, spec.header ?: spec.title)
 
         val (sw, _) = screenSize()
         val d = resources.displayMetrics.density
