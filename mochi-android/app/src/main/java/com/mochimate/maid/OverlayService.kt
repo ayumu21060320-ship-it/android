@@ -489,10 +489,16 @@ class OverlayService : Service() {
     /** 歩く / 立ち止まる / たまに手前まで来る、を切り替える */
     private fun walkerMood(now: Long) {
         if (approachAnim != null) return
-        resting = if (resting) false else Random.nextInt(2) == 0
+        // さわったり話したりしてから3分は、その場で待機モーションだけ。放置されたら歩き回る
+        if (now - lastTouchAt < IDLE_BEFORE_WALK_MS) {
+            resting = true; targetVX = 0f; targetVY = 0f
+            nextMoodAt = lastTouchAt + IDLE_BEFORE_WALK_MS
+            return
+        }
+        resting = !resting
         if (resting) {
             targetVX = 0f; targetVY = 0f
-            nextMoodAt = now + 6000 + Random.nextLong(9000)
+            nextMoodAt = now + 8000 + Random.nextLong(10000)
             prefs.overlayX = mochiParams.x
             prefs.overlayY = mochiParams.y
             // ときどき、手前まで歩いてきて顔を見せてくれる
@@ -503,10 +509,10 @@ class OverlayService : Service() {
         } else {
             // 左右に歩く。上下は少しだけ(奥・手前に歩いている感じ)
             val dir = if (Random.nextBoolean()) 1 else -1
-            val sp = (38 + Random.nextInt(22)) * dp * prefs.maidScale
+            val sp = (30 + Random.nextInt(12)) * dp * prefs.maidScale
             targetVX = dir * sp
-            targetVY = (Random.nextFloat() - 0.5f) * sp * 0.35f
-            nextMoodAt = now + 2500 + Random.nextLong(3500)
+            targetVY = (Random.nextFloat() - 0.5f) * sp * 0.2f
+            nextMoodAt = now + 3000 + Random.nextLong(3000)
         }
     }
 
@@ -564,7 +570,7 @@ class OverlayService : Service() {
         val b = body ?: return
         if (!b.walks) return
         val dir = if (!resting && abs(targetVX) > 1f && approachAnim == null) (if (targetVX > 0) 1 else -1) else 0
-        if (dir != walkDirSent) { walkDirSent = dir; b.walk(dir) }
+        if (dir != walkDirSent) { walkDirSent = dir; b.walk(dir, abs(targetVX) / dp) }
     }
 
     /** 動きのループを始める(投げた時はその勢いから) */
@@ -591,7 +597,7 @@ class OverlayService : Service() {
         if (!moving) return
         moving = false
         Choreographer.getInstance().removeFrameCallback(motionFrame)
-        if (walkDirSent != 0) { walkDirSent = 0; body?.walk(0) }
+        if (walkDirSent != 0) { walkDirSent = 0; body?.walk(0, 0f) }
         if (save) {
             prefs.overlayX = mochiParams.x
             prefs.overlayY = mochiParams.y
@@ -1046,6 +1052,8 @@ class OverlayService : Service() {
     }
 
     companion object {
+        /** 放置されてから歩き出すまで */
+        private const val IDLE_BEFORE_WALK_MS = 180_000L
         private const val CHANNEL_ID = "mochi_overlay"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.mochimate.maid.STOP"

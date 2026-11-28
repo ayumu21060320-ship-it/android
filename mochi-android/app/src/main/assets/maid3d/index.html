@@ -69,12 +69,17 @@ let mode = '';
 let modeStart = 0;
 let walkPhase = 0;
 let walkAmt = 0;              // 0..1 歩きのブレンド
+let walkSpeed = 40;           // dp/秒
+let legLen = 0.7;             // 足の長さ(m)。読み込み時に測る
+const STRIDE = 0.3;           // 太ももを振る角度
+const WALK_YAW = 0.8;         // 歩く時に横を向く角度(ななめ向きで顔も見える)
 let yaw = 0;                  // からだの向き
 let zoom = 0;                 // 0=全身 1=上半身アップ
 let zoomTarget = 0;
 
 window.mochi = {
-  walk(dir) { walkDir = Math.sign(dir); if (walkDir) { action = null; } },
+  // dir: -1/0/1、speed: 画面の上を進む速さ(dp/秒)。足の運びをこの速さに合わせる(すべって見えないように)
+  walk(dir, speed) { walkDir = Math.sign(dir); if (speed) walkSpeed = speed; if (walkDir) { action = null; } },
   approach() { mode = 'toward'; modeStart = now(); action = null; zoomTarget = 1; },
   retreat() { mode = 'away'; modeStart = now(); action = null; zoomTarget = 0; },
   stand() { mode = ''; zoomTarget = 0; zoom = 0; frameModel(); },
@@ -121,6 +126,11 @@ loader.load('./lili.vrm', (gltf) => {
 
   restPose(0);
   vrm.update(0);
+  {
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const ul = bone('leftUpperLeg'), ft = bone('leftFoot');
+    if (ul && ft) { ul.getWorldPosition(a); ft.getWorldPosition(b); legLen = Math.max(0.3, a.y - b.y); }
+  }
   const box = new THREE.Box3().setFromObject(vrm.scene);
   modelHeight = box.max.y - box.min.y;
   modelCenterY = (box.max.y + box.min.y) / 2;
@@ -238,25 +248,42 @@ function walkTick(t, dt) {
   if (mode === 'away' && t - modeStart > 1.6) { mode = ''; }
   const walking = walkDir !== 0 || mode === 'toward' || mode === 'away';
   walkAmt = lerp(walkAmt, walking ? 1 : 0, 1 - Math.exp(-8 * dt));
-  if (walking) walkPhase += dt * 6.0;
+  if (walking) {
+    // 1歩きサイクル(2歩)で進む距離 = 4 × 足の長さ × sin(振り角)。横から見える分だけ(sin(向き))
+    const mPerDp = modelHeight * 1.08 / Math.max(1, window.innerHeight);
+    const v = walkSpeed * mPerDp;
+    const cycle = 4 * legLen * Math.sin(STRIDE) * (walkDir ? Math.sin(WALK_YAW) : 0.6);
+    const w = mode ? 4.2 : THREE.MathUtils.clamp(2 * Math.PI * v / cycle, 2.6, 7);
+    walkPhase += dt * w;
+  }
   // 向き: 歩く方へ。遠ざかる時は背中を向ける
-  const want = mode === 'away' ? Math.PI : (mode === 'toward' || mode === 'near') ? 0 : walkDir * 1.15;
+  const want = mode === 'away' ? Math.PI : (mode === 'toward' || mode === 'near') ? 0 : walkDir * WALK_YAW;
   yaw = lerp(yaw, want, 1 - Math.exp(-6 * dt));
   zoom = lerp(zoom, zoomTarget, 1 - Math.exp(-2.6 * dt));
   if (Math.abs(zoom - zoomTarget) > 0.002) frameModel();
   if (walkAmt < 0.01) return;
   const a = walkAmt, s = Math.sin(walkPhase), c = Math.cos(walkPhase);
   const set = (n, x) => { const b = bone(n); if (b) b.rotation.x = lerp(b.rotation.x, x, a); };
-  set('leftUpperLeg', -s * 0.42);
-  set('rightUpperLeg', s * 0.42);
-  set('leftLowerLeg', 0.08 + Math.max(0, c) * 0.7);
-  set('rightLowerLeg', 0.08 + Math.max(0, -c) * 0.7);
-  set('leftFoot', -Math.max(0, c) * 0.2);
-  set('rightFoot', -Math.max(0, -c) * 0.2);
-  set('leftUpperArm', 0.08 + s * 0.35);
-  set('rightUpperArm', 0.08 - s * 0.35);
-  const hips = bone('hips'); if (hips) hips.rotation.y = lerp(hips.rotation.y, s * 0.08, a);
-  const spine = bone('spine'); if (spine) spine.rotation.y = lerp(spine.rotation.y, -s * 0.06, a);
+  // 足: 前に出す間だけひざを曲げる。着地の時は少しだけ曲げて衝撃をやわらげる。足首は床と平行に
+  const lUL = -s * STRIDE, rUL = s * STRIDE;
+  const lLL = 0.06 + Math.pow(Math.max(0, c), 1.5) * 0.65;
+  const rLL = 0.06 + Math.pow(Math.max(0, -c), 1.5) * 0.65;
+  set('leftUpperLeg', lUL - 0.04);
+  set('rightUpperLeg', rUL - 0.04);
+  set('leftLowerLeg', lLL);
+  set('rightLowerLeg', rLL);
+  set('leftFoot', -(lUL + lLL) * 0.55);
+  set('rightFoot', -(rUL + rLL) * 0.55);
+  // 腕: 足と反対に小さく振る。ひじは少し曲げる
+  set('leftUpperArm', 0.08 + s * 0.16);
+  set('rightUpperArm', 0.08 - s * 0.16);
+  const lla = bone('leftLowerArm'), rla = bone('rightLowerArm');
+  if (lla) lla.rotation.y = lerp(lla.rotation.y, -0.3, a);
+  if (rla) rla.rotation.y = lerp(rla.rotation.y, 0.3, a);
+  // 体: 少し前かがみ、腰と胸を逆にひねる、左右に少しゆれる
+  const hips = bone('hips'); if (hips) { hips.rotation.y = lerp(hips.rotation.y, s * 0.06, a); hips.rotation.z = lerp(hips.rotation.z, c * 0.025, a); }
+  const spine = bone('spine'); if (spine) { spine.rotation.y = lerp(spine.rotation.y, -s * 0.05, a); spine.rotation.x = lerp(spine.rotation.x, 0.04, a); }
+  const head = bone('head'); if (head) head.rotation.z = lerp(head.rotation.z, -c * 0.02, a);
 }
 
 // ---- 動き ----
@@ -312,7 +339,7 @@ const sway = { x: 0, y: 0 };
 function rigMotion(t) {
   // プカプカ + ぴょん + 傾き + 壁で「むにっ」
   const float = Math.sin(t * 2 * Math.PI / 2.6) * modelHeight * 0.006 * (1 - walkAmt)
-    + Math.abs(Math.cos(walkPhase)) * modelHeight * 0.012 * walkAmt;
+    + (Math.abs(Math.cos(walkPhase)) - 0.5) * modelHeight * 0.008 * walkAmt;
   const hp = (t - hopStart) / 0.48;
   const hop = hp >= 0 && hp <= 1 ? Math.sin(hp * Math.PI) * modelHeight * 0.06 : 0;
   // 画面の上で動いている向きと逆に少しずらす → 髪やスカートがなびく
