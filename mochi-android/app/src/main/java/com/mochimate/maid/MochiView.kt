@@ -29,7 +29,12 @@ import kotlin.random.Random
 class MochiView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-) : View(context, attrs) {
+) : View(context, attrs), MaidBody {
+
+    override val contentLeft get() = CONTENT_LEFT
+    override val contentRight get() = CONTENT_RIGHT
+    override val contentTop get() = CONTENT_TOP
+    override val contentBottom get() = CONTENT_BOTTOM
 
     private val density = resources.displayMetrics.density
 
@@ -54,7 +59,7 @@ class MochiView @JvmOverloads constructor(
     private var wobbleHorizontal = true
 
     /** 進む向きへの傾き(度)。止まっている時のゆらゆらは自分で足す。 */
-    var tilt = 0f
+    override var tilt = 0f
         set(value) { field = value; invalidate() }
 
     private val floatAnim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -87,7 +92,7 @@ class MochiView @JvmOverloads constructor(
     private val endDizzy = Runnable { dizzy = false; invalidate() }
 
     /** タップされた時のリアクション */
-    fun react() {
+    override fun react() {
         happy = true
         removeCallbacks(endHappy)
         postDelayed(endHappy, 1600)
@@ -100,7 +105,7 @@ class MochiView @JvmOverloads constructor(
      * @param horizontal 左右の壁なら true、上下の壁なら false
      * @param strength 0..1 ぶつかった強さ
      */
-    fun bump(horizontal: Boolean, strength: Float) {
+    override fun bump(horizontal: Boolean, strength: Float) {
         val st = strength.coerceIn(0f, 1f)
         wobbleHorizontal = horizontal
         wobbleAnim?.cancel()

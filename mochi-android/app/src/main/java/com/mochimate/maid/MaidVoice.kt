@@ -16,6 +16,9 @@ object MaidVoice {
     private var ready = false
     private var pending: String? = null
 
+    /** しゃべり始め/終わり(口パク用)。どのスレッドから呼ばれるかは決まっていない */
+    var onSpeaking: ((Boolean) -> Unit)? = null
+
     private fun ensure(c: Context) {
         if (tts != null) return
         tts = TextToSpeech(c.applicationContext) { status ->
@@ -29,6 +32,12 @@ object MaidVoice {
                     .setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
             )
+            t.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) { onSpeaking?.invoke(true) }
+                override fun onDone(id: String?) { onSpeaking?.invoke(false) }
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) { onSpeaking?.invoke(false) }
+                override fun onStop(id: String?, interrupted: Boolean) { onSpeaking?.invoke(false) }
+            })
             ready = true
             pending?.let { pending = null; t.speak(it, TextToSpeech.QUEUE_FLUSH, null, "maid") }
         }

@@ -1,0 +1,183 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./three.module.min.js", "three/addons/": "./jsm/" } }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from './three-vrm.module.min.js';
+
+const bridge = window.Android || { ready() {}, failed(m) { console.error(m); } };
+
+// ---- 画面 ----
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, premultipliedAlpha: true });
+renderer.setClearColor(0x000000, 0);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(18, 1, 0.1, 20);
+const light = new THREE.DirectionalLight(0xffffff, Math.PI);
+light.position.set(0.5, 1.5, 2).normalize();
+scene.add(light);
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+// からだ全体を傾けたり跳ねさせたりする入れ物
+const rig = new THREE.Group();
+scene.add(rig);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  frameModel();
+}
+window.addEventListener('resize', resize);
+
+// ---- 状態(Android 側から変える) ----
+let vrm = null;
+let paused = false;
+let speaking = false;
+let tiltDeg = 0;
+let happyUntil = 0;
+let hopStart = -10;
+let wobbleStart = -10, wobbleStrength = 0, wobbleH = true;
+let modelHeight = 1.5, modelCenterY = 0.75;
+
+window.mochi = {
+  pause(p) { paused = !!p; if (!paused) { last = performance.now(); loop(); } },
+  speak(on) { speaking = !!on; },
+  tilt(deg) { tiltDeg = deg; },
+  react() { happyUntil = now() + 1.6; hopStart = now(); },
+  bump(horizontal, strength) { wobbleH = !!horizontal; wobbleStrength = Math.min(1, Math.max(0, strength)); wobbleStart = now(); },
+};
+
+const now = () => performance.now() / 1000;
+
+function frameModel() {
+  // 全身がちょうど入るようにカメラを置く
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const fitH = (modelHeight * 1.08) / 2 / Math.tan(fov / 2);
+  const width = modelHeight * 0.55;
+  const fitW = width / 2 / (Math.tan(fov / 2) * camera.aspect);
+  const dist = Math.max(fitH, fitW);
+  camera.position.set(0, modelCenterY, dist);
+  camera.lookAt(0, modelCenterY, 0);
+}
+
+// ---- 読み込み ----
+const loader = new GLTFLoader();
+loader.register((parser) => new VRMLoaderPlugin(parser));
+loader.load('./lili.vrm', (gltf) => {
+  vrm = gltf.userData.vrm;
+  if (!vrm) { bridge.failed('no vrm'); return; }
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  if (VRMUtils.combineSkeletons) VRMUtils.combineSkeletons(gltf.scene);
+  if (vrm.meta && vrm.meta.metaVersion === '0') VRMUtils.rotateVRM0(vrm);
+  vrm.scene.traverse((o) => { o.frustumCulled = false; });
+  rig.add(vrm.scene);
+  if (vrm.lookAt) vrm.lookAt.target = camera;
+
+  restPose(0);
+  vrm.update(0);
+  const box = new THREE.Box3().setFromObject(vrm.scene);
+  modelHeight = box.max.y - box.min.y;
+  modelCenterY = (box.max.y + box.min.y) / 2;
+  resize();
+  scheduleBlink();
+  last = performance.now();
+  loop();
+  requestAnimationFrame(() => bridge.ready());
+}, undefined, (e) => bridge.failed(String(e && e.message || e)));
+
+// ---- 動き ----
+const bone = (n) => vrm && vrm.humanoid.getNormalizedBoneNode(n);
+
+function restPose(t) {
+  // T ポーズから腕をおろして、ゆったり呼吸・ゆらゆら
+  const breathe = Math.sin(t * 2.2);
+  const sway = Math.sin(t * 0.9);
+  const lua = bone('leftUpperArm'), rua = bone('rightUpperArm');
+  const lla = bone('leftLowerArm'), rla = bone('rightLowerArm');
+  if (lua) { lua.rotation.z = -1.22 + breathe * 0.025; lua.rotation.x = 0.08; }
+  if (rua) { rua.rotation.z = 1.22 - breathe * 0.025; rua.rotation.x = 0.08; }
+  if (lla) lla.rotation.y = -0.25;
+  if (rla) rla.rotation.y = 0.25;
+  const spine = bone('spine'), chest = bone('chest'), neck = bone('neck'), head = bone('head');
+  if (spine) { spine.rotation.x = breathe * 0.012; spine.rotation.z = sway * 0.025; }
+  if (chest) chest.rotation.x = breathe * 0.018;
+  if (neck) neck.rotation.z = -sway * 0.03;
+  if (head) {
+    const happy = t < happyUntil;
+    head.rotation.z = happy ? 0.16 * Math.sin(Math.min(1, (happyUntil - t)) * Math.PI) : Math.sin(t * 0.6) * 0.04;
+    head.rotation.y = Math.sin(t * 0.37) * 0.08;
+    head.rotation.x = Math.sin(t * 0.5) * 0.03;
+  }
+}
+
+let blinkAt = 0, blinkStart = -10;
+function scheduleBlink() { blinkAt = now() + 2.5 + Math.random() * 3; }
+
+function expressions(t) {
+  const em = vrm.expressionManager;
+  if (!em) return;
+  // まばたき
+  if (t >= blinkAt) { blinkStart = t; scheduleBlink(); }
+  const bt = (t - blinkStart) / 0.18;
+  const blink = bt >= 0 && bt <= 1 ? Math.sin(bt * Math.PI) : 0;
+  const happy = t < happyUntil ? 1 : 0;
+  em.setValue('happy', happy);
+  em.setValue('blink', happy ? 0 : blink);
+  // 口パク(声が出ている間だけ)
+  const mouth = speaking ? 0.15 + 0.6 * Math.abs(Math.sin(t * 13)) * (0.6 + 0.4 * Math.sin(t * 5.3)) : 0;
+  em.setValue('aa', Math.max(0, mouth));
+}
+
+function rigMotion(t) {
+  // プカプカ + ぴょん + 傾き + 壁で「むにっ」
+  const float = Math.sin(t * 2 * Math.PI / 2.6) * modelHeight * 0.012;
+  const hp = (t - hopStart) / 0.48;
+  const hop = hp >= 0 && hp <= 1 ? Math.sin(hp * Math.PI) * modelHeight * 0.06 : 0;
+  rig.position.y = float + hop;
+  rig.rotation.z = THREE.MathUtils.degToRad(-tiltDeg);
+  const wt = t - wobbleStart;
+  const w = wt >= 0 && wt < 0.55 ? wobbleStrength * Math.exp(-4.5 * wt) * Math.cos(6 * Math.PI * wt) : 0;
+  const sx = 1 - (wobbleH ? w * 0.12 : -w * 0.06);
+  const sy = 1 - (wobbleH ? -w * 0.06 : w * 0.12);
+  rig.scale.set(sx, sy, 1);
+}
+
+// ---- ループ(電池のため 30fps まで) ----
+let last = 0;
+let raf = 0;
+function loop() {
+  cancelAnimationFrame(raf);
+  if (paused || !vrm) return;
+  raf = requestAnimationFrame(loop);
+  const p = performance.now();
+  if (p - last < 31) return;
+  const dt = Math.min(0.1, (p - last) / 1000);
+  last = p;
+  const t = now();
+  restPose(t);
+  expressions(t);
+  rigMotion(t);
+  vrm.update(dt);
+  renderer.render(scene, camera);
+}
+</script>
+</body>
+</html>

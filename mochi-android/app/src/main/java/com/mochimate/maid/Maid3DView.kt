@@ -1,0 +1,121 @@
+package com.mochimate.maid
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+
+/**
+ * 3D のリリ(VRM)。assets/maid3d の中の three.js + three-vrm で描いている。
+ * 読み込めなかった時や WebGL が使えない時は onFailed を呼ぶ(→ 2D に戻す)。
+ */
+@SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
+class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayout(context), MaidBody {
+
+    private val main = Handler(Looper.getMainLooper())
+    private var ready = false
+    private var failed = false
+    private val web = WebView(context)
+
+    init {
+        web.setBackgroundColor(Color.TRANSPARENT)
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mediaPlaybackRequiresUserGesture = true
+        }
+        web.addJavascriptInterface(Bridge(), "Android")
+        web.webViewClient = object : WebViewClient() {
+            // assets をアプリの中だけのアドレス(https://mochi.local/)で配る。ネットには出ない
+            override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                val u = req.url
+                if (u.host != HOST) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null)
+                val path = u.path?.trimStart('/') ?: return null
+                if (!path.startsWith("maid3d/") || path.contains("..")) return null
+                val mime = when {
+                    path.endsWith(".html") -> "text/html"
+                    path.endsWith(".js") -> "text/javascript"
+                    path.endsWith(".vrm") -> "application/octet-stream"
+                    else -> "application/octet-stream"
+                }
+                return runCatching { WebResourceResponse(mime, "utf-8", context.assets.open(path)) }.getOrNull()
+            }
+        }
+        addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        web.loadUrl("https://$HOST/maid3d/index.html")
+        // 20秒たっても表示できなければあきらめて 2D に
+        main.postDelayed({ if (!ready) fail() }, 20_000)
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface fun ready() { main.post { ready = true } }
+        @JavascriptInterface fun failed(msg: String?) { main.post { fail() } }
+    }
+
+    private fun fail() {
+        if (failed) return
+        failed = true
+        onFailed()
+    }
+
+    // 触られた時はぜんぶ自分(ドラッグ・タップ)で受け取る。WebView には渡さない
+    override fun onInterceptTouchEvent(ev: MotionEvent?) = true
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val d = resources.displayMetrics.density
+        setMeasuredDimension((WIDTH_DP * d).toInt(), (HEIGHT_DP * d).toInt())
+        val w = MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY)
+        val h = MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY)
+        measureChildren(w, h)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        js("mochi.pause(${visibility != View.VISIBLE})")
+    }
+
+    override fun onDetachedFromWindow() {
+        main.removeCallbacksAndMessages(null)
+        runCatching { web.destroy() }
+        super.onDetachedFromWindow()
+    }
+
+    private fun js(code: String) {
+        if (!ready) return
+        web.evaluateJavascript("window.mochi && $code", null)
+    }
+
+    override fun react() = js("mochi.react()")
+    override fun bump(horizontal: Boolean, strength: Float) = js("mochi.bump($horizontal, $strength)")
+    override var tilt: Float = 0f
+        set(value) {
+            if (kotlin.math.abs(value - field) < 0.5f) return
+            field = value
+            js("mochi.tilt($value)")
+        }
+    override fun setSpeaking(on: Boolean) = js("mochi.speak($on)")
+
+    override val contentLeft = 0.22f
+    override val contentRight = 0.78f
+    override val contentTop = 0.04f
+    override val contentBottom = 0.97f
+
+    companion object {
+        const val HOST = "mochi.local"
+        const val WIDTH_DP = 110
+        const val HEIGHT_DP = 190
+    }
+}

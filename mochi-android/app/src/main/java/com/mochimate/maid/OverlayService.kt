@@ -44,7 +44,12 @@ class OverlayService : Service() {
     private lateinit var prefs: Prefs
     private val handler = Handler(Looper.getMainLooper())
 
-    private var mochi: MochiView? = null
+    private var mochi: View? = null
+    private val body get() = mochi as? MaidBody
+    private val cL get() = body?.contentLeft ?: MochiView.CONTENT_LEFT
+    private val cR get() = body?.contentRight ?: MochiView.CONTENT_RIGHT
+    private val cT get() = body?.contentTop ?: MochiView.CONTENT_TOP
+    private val cB get() = body?.contentBottom ?: MochiView.CONTENT_BOTTOM
     private lateinit var mochiParams: WindowManager.LayoutParams
     private var bubble: BubbleView? = null
     private lateinit var bubbleParams: WindowManager.LayoutParams
@@ -63,7 +68,7 @@ class OverlayService : Service() {
     private val alarmNudge = object : Runnable {
         override fun run() {
             if (rich == null) return
-            mochi?.react()
+            body?.react()
             handler.postDelayed(this, 2500)
         }
     }
@@ -103,6 +108,7 @@ class OverlayService : Service() {
         runCatching { unregisterReceiver(unlockReceiver) }
         stopFullscreenProbe()
         MaidVoice.stop()
+        MaidVoice.onSpeaking = null
         homeWifi?.stop()
         card?.dismiss()
         dismissRich(resume = false)
@@ -174,27 +180,31 @@ class OverlayService : Service() {
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
             (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
         PixelFormat.TRANSLUCENT,
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showMochi() {
-        val view = MochiView(this)
+        val view: View = if (prefs.maid3d) Maid3DView(this) { fallbackTo2D() } else MochiView(this)
         val (sw, sh) = screenSize()
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val size = view.measuredWidth
         val sizeH = view.measuredHeight
+        val body = view as MaidBody
 
         mochiParams = baseParams(touchable = true).apply {
             x = if (prefs.overlayX != Prefs.UNSET) prefs.overlayX else sw - size - (16 * resources.displayMetrics.density).toInt()
             y = if (prefs.overlayY != Prefs.UNSET) prefs.overlayY else (sh * 0.55f).toInt()
-            x = x.coerceIn(-(size * MochiView.CONTENT_LEFT).toInt(), sw - (size * MochiView.CONTENT_RIGHT).toInt())
-            y = y.coerceIn(-(sizeH * MochiView.CONTENT_TOP).toInt(), sh - (sizeH * MochiView.CONTENT_BOTTOM).toInt())
+            x = x.coerceIn(-(size * body.contentLeft).toInt(), sw - (size * body.contentRight).toInt())
+            y = y.coerceIn(-(sizeH * body.contentTop).toInt(), sh - (sizeH * body.contentBottom).toInt())
         }
         view.setOnTouchListener(DragTouchListener())
         wm.addView(view, mochiParams)
         mochi = view
+        MaidVoice.onSpeaking = { on -> handler.post { this.body?.setSpeaking(on) } }
+        if (bubble != null) return  // 2D/3D の入れ替えの時は、ここから先(登録・あいさつ)は済んでいる
 
         bubble = BubbleView(this)
         bubbleParams = baseParams(touchable = false)
@@ -299,6 +309,29 @@ class OverlayService : Service() {
         }
     }
 
+    /** 3D が出せなかった時は、2D の絵のメイドさんに入れ替える */
+    private fun fallbackTo2D() {
+        if (mochi !is Maid3DView) return
+        android.util.Log.w("MochiOverlay", "3D maid failed; falling back to 2D")
+        prefs.maid3dFailed = true
+        swapBody()
+    }
+
+    /** 設定で 2D/3D を切り替えた時など、からだだけ作り直す(位置はそのまま) */
+    private fun swapBody() {
+        val old = mochi ?: return
+        stopFling(save = true)
+        runCatching { wm.removeView(old) }
+        mochi = null
+        showMochi()
+        applyHiddenNow()
+    }
+
+    private fun applyHiddenNow() {
+        if (hidden) mochi?.visibility = View.GONE
+        else if (prefs.driftEnabled) handler.postDelayed({ if (mochi != null && !hidden) startFling(0f, 0f) }, 800)
+    }
+
     // ---------- ぶん投げ & 壁でバウンド ----------
 
     private data class Bounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
@@ -313,10 +346,10 @@ class OverlayService : Service() {
         val w = m?.width?.takeIf { it > 0 } ?: m?.measuredWidth ?: 0
         val h = m?.height?.takeIf { it > 0 } ?: m?.measuredHeight ?: 0
         return Bounds(
-            minX = -(w * MochiView.CONTENT_LEFT).toInt(),
-            maxX = sw - (w * MochiView.CONTENT_RIGHT).toInt(),
-            minY = -(h * MochiView.CONTENT_TOP).toInt(),
-            maxY = sh - (h * MochiView.CONTENT_BOTTOM).toInt(),
+            minX = -(w * cL).toInt(),
+            maxX = sw - (w * cR).toInt(),
+            minY = -(h * cT).toInt(),
+            maxY = sh - (h * cB).toInt(),
         )
     }
 
@@ -369,20 +402,20 @@ class OverlayService : Service() {
             val hit = maxOf(hitH, hitV)
             if (hit > 150 * dp) {
                 val strength = hit / (2500 * dp)
-                m.bump(horizontal = hitH >= hitV, strength = strength)
+                (m as? MaidBody)?.bump(horizontal = hitH >= hitV, strength = strength)
                 val now = System.currentTimeMillis()
                 if (strength > 0.6f && now - lastOuchAt > 2500 && Random.nextInt(3) == 0) {
                     lastOuchAt = now
                     talk(MochiLines.ouch(prefs.masterName))
                 }
             } else if (hit > 10 * dp) {
-                m.bump(horizontal = hitH >= hitV, strength = 0.12f) // ふわっと当たった時も少しだけむにっ
+                (m as? MaidBody)?.bump(horizontal = hitH >= hitV, strength = 0.12f) // ふわっと当たった時も少しだけむにっ
             }
 
             // 進む向きに少し傾く
             val wantTilt = (vx / (60 * dp) * 6f).coerceIn(-14f, 14f)
             tilt += (wantTilt - tilt) * (1f - exp(-5f * dt))
-            m.tilt = tilt
+            (m as? MaidBody)?.tilt = tilt
 
             val nx = px.toInt()
             val ny = py.toInt()
@@ -454,7 +487,7 @@ class OverlayService : Service() {
     private fun onTapped() {
         // お知らせの吹き出しが出ている時は、タップで閉じる
         if (rich != null) { dismissRich(); return }
-        mochi?.react()
+        body?.react()
         val name = prefs.masterName
         if (FocusService.running) {
             val m = (FocusService.remainingMs() / 60_000L + 1)
@@ -538,7 +571,7 @@ class OverlayService : Service() {
 
     /** 長押し: リリとのチャットを開く */
     private fun openSettings() {
-        mochi?.react()
+        body?.react()
         startActivity(
             Intent(this, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
@@ -645,7 +678,7 @@ class OverlayService : Service() {
             }
             if (prefs.careCalorie && hour >= 21 && prefs.lastDietReview != today && rich == null) {
                 prefs.lastDietReview = today
-                mochi?.react()
+                body?.react()
                 talkWith(DietScore.review(CalorieStore(this@OverlayService), prefs.masterName), BubbleVisuals::calorie)
             }
             handler.postDelayed(this, 10 * 60_000)
@@ -755,7 +788,7 @@ class OverlayService : Service() {
         val bw = b.measuredWidth
         val bh = b.measuredHeight
 
-        var y = mochiParams.y - bh + (mochiH * (MochiView.CONTENT_TOP - 0.02f)).toInt()
+        var y = mochiParams.y - bh + (mochiH * (cT - 0.02f)).toInt()
         if (y < 0) {
             b.tailOnTop = true
             y = mochiParams.y + mochiH - (mochiH * 0.05f).toInt()
@@ -850,7 +883,7 @@ class OverlayService : Service() {
         richSpec = spec
         positionRich()
         wm.addView(frame, richParams)
-        mochi?.react()
+        body?.react()
         keepRich()
         if (spec.sticky) handler.postDelayed(alarmNudge, 2500)
     }
@@ -885,7 +918,7 @@ class OverlayService : Service() {
         )
         val bw = f.measuredWidth
         val bh = f.measuredHeight
-        var y = mochiParams.y - bh + (mochiH * (MochiView.CONTENT_TOP - 0.02f)).toInt()
+        var y = mochiParams.y - bh + (mochiH * (cT - 0.02f)).toInt()
         if (y < 0) {
             f.tailOnTop = true
             y = mochiParams.y + mochiH - (mochiH * 0.05f).toInt()
@@ -922,7 +955,7 @@ class OverlayService : Service() {
                 if (s.prefs.cardAtTop) {
                     val c = s.card ?: NotifyCard(s, s.wm).also { s.card = it }
                     c.show(spec.copy(header = null))
-                    spec.header?.let { s.mochi?.react(); s.talk(it) }
+                    spec.header?.let { s.body?.react(); s.talk(it) }
                 } else {
                     s.showRich(spec)
                 }
@@ -960,6 +993,12 @@ class OverlayService : Service() {
         @Volatile
         private var otherFullscreen = false
 
+        /** 設定で 2D/3D を切り替えた */
+        fun bodyChanged() {
+            val s = instance ?: return
+            s.handler.post { s.swapBody() }
+        }
+
         fun setAppVisible(visible: Boolean) {
             appVisible = visible
             val s = instance ?: return
@@ -979,7 +1018,7 @@ class OverlayService : Service() {
         fun say(text: String) {
             val s = instance ?: return
             s.handler.post {
-                s.mochi?.react()
+                s.body?.react()
                 s.talk(text)
             }
         }

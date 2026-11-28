@@ -143,6 +143,16 @@ class Prefs(context: Context) {
         get() = sp.getString("diet_review", null)
         set(v) = sp.edit().putString("diet_review", v).apply()
 
+    /** ホーム画面のメイドさんを 3D(VRM)で出すか */
+    var maid3d: Boolean
+        get() = sp.getBoolean("maid_3d", true) && !maid3dFailed
+        set(value) { sp.edit().putBoolean("maid_3d", value).apply(); if (value) maid3dFailed = false }
+
+    /** 3D が表示できなかった(このスマホでは 2D にしておく) */
+    var maid3dFailed: Boolean
+        get() = sp.getBoolean("maid_3d_failed", false)
+        set(value) = sp.edit().putBoolean("maid_3d_failed", value).apply()
+
     /** メイドさんがしゃべるか */
     var voiceEnabled: Boolean
         get() = sp.getBoolean("voice_on", true)
