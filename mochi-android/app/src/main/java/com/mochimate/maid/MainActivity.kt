@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
 class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
+    private val voice by lazy { VoiceRecord(this) { refreshTab() } }
     private lateinit var hello: TextView
     private lateinit var permissionCard: View
     private lateinit var toggle: Button
@@ -177,6 +178,12 @@ class MainActivity : Activity() {
         home.onPermissionResult(requestCode)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (voice.onResult(requestCode, resultCode, data)) return
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
         if (::homeTab.isInitialized) homeTab.release()
         super.onDestroy()
@@ -232,6 +239,8 @@ class MainActivity : Activity() {
         // 右の呼び鈴とかぶらないよう、タブを少し左に寄せる
         nav.addView(View(this), LinearLayout.LayoutParams((84 * resources.displayMetrics.density).toInt(), -1))
 
+        // 呼び鈴を長押し → すぐ声で記録
+        findViewById<View>(R.id.bell).setOnLongClickListener { closeRecordMenu(); voice.start(); true }
         findViewById<View>(R.id.bell).setOnClickListener {
             if (findViewById<View>(R.id.recordSheet).visibility == View.VISIBLE) closeRecordMenu() else openRecordMenu()
         }
@@ -296,6 +305,29 @@ class MainActivity : Activity() {
             setPadding(px(12), px(10), px(12), px(10))
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(6) })
         sheet.addView(head)
+
+        // いちばん上に「声で記録」(しゃべるだけで、お金・ごはん・予定・体重・やることを記録)
+        sheet.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.button_bg)
+            setPadding(px(16), px(12), px(16), px(12))
+            setOnClickListener { closeRecordMenu(); voice.start() }
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_ms_mic_fill)
+                setColorFilter(android.graphics.Color.WHITE)
+            }, LinearLayout.LayoutParams(px(30), px(30)))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(10), 0, 0, 0)
+                addView(TextView(this@MainActivity).apply {
+                    text = "声で記録"; textSize = 17f; setTextColor(android.graphics.Color.WHITE); paint.isFakeBoldText = true
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "「コンビニで500円」「お昼にラーメン食べた」"; textSize = 12f; setTextColor(0xEEFFFFFF.toInt())
+                })
+            })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
 
         val options = listOf(
             Triple("🍙", "ごはん", "食べたもの") to { startActivity(Intent(this, FoodSearchActivity::class.java)) },
