@@ -318,6 +318,7 @@ class OverlayService : Service() {
         android.util.Log.w("MochiOverlay", "3D maid failed; falling back to 2D")
         prefs.maid3dFailed = true
         swapBody()
+        handler.postDelayed({ talk("ごめんなさい、このスマホだと3Dのわたしがうまく出せなかったみたいです…いまは2Dで出ていますね。") }, 1200)
     }
 
     /** 設定で 2D/3D を切り替えた時など、からだだけ作り直す(位置はそのまま) */
@@ -488,8 +489,6 @@ class OverlayService : Service() {
     /** 歩く / 立ち止まる / たまに手前まで来る、を切り替える */
     private fun walkerMood(now: Long) {
         if (approachAnim != null) return
-        // 3分さわられていない時は、その場でうとうと(歩かない)
-        if (now - lastTouchAt > 175_000) { resting = true; targetVX = 0f; targetVY = 0f; nextMoodAt = now + 10_000; return }
         resting = if (resting) false else Random.nextInt(2) == 0
         if (resting) {
             targetVX = 0f; targetVY = 0f

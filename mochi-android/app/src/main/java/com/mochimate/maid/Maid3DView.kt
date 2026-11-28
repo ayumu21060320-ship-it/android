@@ -56,8 +56,8 @@ class Maid3DView(context: Context, private val onFailed: () -> Unit) : FrameLayo
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         web.loadUrl("https://$HOST/maid3d/index.html")
-        // 20秒たっても表示できなければあきらめて 2D に
-        main.postDelayed({ if (!ready) fail() }, 20_000)
+        // 45秒たっても表示できなければあきらめて 2D に
+        main.postDelayed({ if (!ready) fail() }, 45_000)
     }
 
     // 画面の上でどれくらいの速さで動いているかを 3D 側に伝える(髪・スカートのなびき用)

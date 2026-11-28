@@ -202,8 +202,6 @@ function idleTick(t) {
   const moving = Math.abs(velX) + Math.abs(velY) > 0.3;
   if (walkDir || (mode && mode !== 'near')) { action = null; return; }
   if (moving || speaking || t < happyUntil) { if (moving) action = null; return; }
-  // 3分さわられないと、うとうと
-  if (!sleeping && t - lastPoke > 180) { sleeping = true; action = null; }
   if (!action && !sleeping && t >= nextActionAt) {
     let name;
     do { name = IDLE_LIST[Math.floor(Math.random() * IDLE_LIST.length)]; } while (name === lastActionName && IDLE_LIST.length > 1);
