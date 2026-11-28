@@ -68,6 +68,7 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
                 done("「${r.text}」、やることに入れました！")
             }
             is VoiceParser.Result.Unknown -> unknown(heard)
+            is VoiceParser.Result.Home -> home(r)
         }
     }
 
@@ -128,6 +129,30 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
             .setNeutralButton("話しなおす") { _, _ -> start() }
             .setNegativeButton("やめる", null)
             .show()
+    }
+
+    private fun home(r: VoiceParser.Result.Home) {
+        if (!SmartHome.linked(a)) {
+            AlertDialog.Builder(a).setMessage("家電はまだつながっていません。SwitchBot とつなぐと、声で動かせますよ。")
+                .setPositiveButton("つなぐ") { _, _ -> a.startActivity(Intent(a, SmartHomeActivity::class.java)) }
+                .setNegativeButton("やめる", null).show()
+            return
+        }
+        val report: (Result<Unit>) -> Unit = { res ->
+            res.onSuccess { toast(if (r.device == "aircon") (if (r.on) "エアコン、つけました！" else "エアコン、消しました！") else (if (r.on) "電気、つけました！" else "電気、消しました！")) }
+                .onFailure { toast(it.message ?: "うまくいきませんでした…") }
+        }
+        if (r.device == "light") { SmartHome.light(a, r.on, report); return }
+        if (!r.on) { SmartHome.aircon(a, false, done = report); return }
+        val auto = SmartHome.comfortFor(a)
+        val mode = when (r.mode) {
+            "cool" -> SmartHome.AcMode.COOL
+            "heat" -> SmartHome.AcMode.HEAT
+            "dry" -> SmartHome.AcMode.DRY
+            else -> auto?.first ?: SmartHome.AcMode.AUTO
+        }
+        val temp = r.temp ?: when (mode) { SmartHome.AcMode.COOL -> 26; SmartHome.AcMode.HEAT -> 22; else -> auto?.second ?: 25 }
+        SmartHome.aircon(a, true, mode, temp, report)
     }
 
     private fun unknown(heard: String) {

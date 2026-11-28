@@ -139,6 +139,7 @@ class MainActivity : Activity() {
             }
         })
         findViewById<Button>(R.id.openChat).setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
+        findViewById<Button>(R.id.openSmartHome).setOnClickListener { startActivity(Intent(this, SmartHomeActivity::class.java)) }
         findViewById<Button>(R.id.openIntegration).setOnClickListener {
             startActivity(Intent(this, IntegrationActivity::class.java))
         }

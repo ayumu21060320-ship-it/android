@@ -104,6 +104,7 @@ object HomeGeofence {
             p.lastHomeEventAt = now
             p.lastHomeSource = source
             Routine.logHome(c, entered)
+            SmartHome.onHome(c, entered)
         }
         if (!entered && !p.homeSayGoodbye) return
 

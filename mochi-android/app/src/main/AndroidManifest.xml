@@ -203,5 +203,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows a desktop-mascot character floating over the home screen" />
         </service>
+        <activity
+            android:name=".SmartHomeActivity"
+            android:exported="false"
+            android:label="🏠 おうちの家電" />
+
     </application>
 </manifest>

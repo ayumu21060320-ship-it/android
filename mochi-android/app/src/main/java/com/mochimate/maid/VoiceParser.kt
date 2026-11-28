@@ -20,10 +20,13 @@ object VoiceParser {
         data class Plan(val date: LocalDate, val time: LocalTime?, val title: String) : Result()
         data class Todo(val text: String) : Result()
         data class Unknown(val text: String) : Result()
+        /** 家電: device = "aircon" / "light"。mode は冷房・暖房の指定があれば */
+        data class Home(val device: String, val on: Boolean, val mode: String?, val temp: Int?) : Result()
     }
 
     fun parse(raw: String, today: LocalDate = LocalDate.now(), now: LocalTime = LocalTime.now()): Result {
         val t = normalize(raw)
+        home(t)?.let { return it }
         weight(t)?.let { return it }
         money(t)?.let { return it }
         plan(t, today)?.let { return it }
@@ -50,6 +53,28 @@ object VoiceParser {
             (m.groupValues[1].ifEmpty { "1" }.toInt() * 1000 + m.groupValues[2].ifEmpty { "0" }.toInt()).toString()
         }
         return t
+    }
+
+    // ---------- 家電 ----------
+    private fun home(t: String): Result? {
+        val dev = when {
+            Regex("エアコン|クーラー|冷房|暖房|だんぼう|れいぼう").containsMatchIn(t) -> "aircon"
+            Regex("電気|でんき|照明|ライト|明かり|あかり").containsMatchIn(t) -> "light"
+            else -> return null
+        }
+        val on = when {
+            Regex("消して|けして|消す|オフ|止めて|とめて|切って|きって").containsMatchIn(t) -> false
+            Regex("つけて|付けて|点けて|入れて|いれて|オン|つける|ON", RegexOption.IGNORE_CASE).containsMatchIn(t) -> true
+            else -> return null
+        }
+        val mode = when {
+            t.contains("冷房") || t.contains("れいぼう") || t.contains("クーラー") -> "cool"
+            t.contains("暖房") || t.contains("だんぼう") -> "heat"
+            t.contains("除湿") -> "dry"
+            else -> null
+        }
+        val temp = Regex("(\\d{2})度").find(t)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 16..31 }
+        return Result.Home(dev, on, mode, temp)
     }
 
     // ---------- 体重 ----------
