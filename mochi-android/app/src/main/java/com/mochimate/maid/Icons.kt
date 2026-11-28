@@ -17,6 +17,7 @@ import android.widget.TextView
  */
 object Icons {
     private val NAMES: Map<String, String> = mapOf(
+        "👟" to "directions_walk",
         "💰" to "account_balance_wallet",
         "☀️" to "sunny",
         "☀" to "sunny",
@@ -80,6 +81,7 @@ object Icons {
     )
     /** アイコン名 → (アイコンの色, 丸の色) */
     private val COLORS: Map<String, Pair<Int, Int>> = mapOf(
+        "directions_walk" to (0xFF1E9C8C.toInt() to 0xFFD3F0EB.toInt()),
         "sunny" to (0xFFF08C2A.toInt() to 0xFFFFEBD3.toInt()),
         "restaurant" to (0xFFEF6C57.toInt() to 0xFFFDE2DC.toInt()),
         "monitor_weight" to (0xFF3F86D4.toInt() to 0xFFDCEAFA.toInt()),

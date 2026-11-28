@@ -143,6 +143,29 @@ class Prefs(context: Context) {
         get() = sp.getString("diet_review", null)
         set(v) = sp.edit().putString("diet_review", v).apply()
 
+    /** Health Connect とつないだ(体重・歩数を読む) */
+    var healthLinked: Boolean
+        get() = sp.getBoolean("health_linked", false)
+        set(value) = sp.edit().putBoolean("health_linked", value).apply()
+
+    var stepsToday: Long
+        get() = sp.getLong("steps_today", 0L)
+        set(value) = sp.edit().putLong("steps_today", value).apply()
+
+    var stepsDate: String?
+        get() = sp.getString("steps_date", null)
+        set(value) = sp.edit().putString("steps_date", value).apply()
+
+    /** 1日の歩数の目標 */
+    var stepsGoal: Int
+        get() = sp.getInt("steps_goal", 8000)
+        set(value) = sp.edit().putInt("steps_goal", value).apply()
+
+    /** 歩数のお世話(ホームのカード) */
+    var careSteps: Boolean
+        get() = sp.getBoolean("care_steps", true)
+        set(value) = sp.edit().putBoolean("care_steps", value).apply()
+
     /** ホーム画面のメイドさんの大きさ(1.0 がふつう、0.6〜1.8) */
     var maidScale: Float
         get() = sp.getFloat("maid_scale", 1f).coerceIn(MIN_SCALE, MAX_SCALE)

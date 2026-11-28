@@ -89,6 +89,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
+        maybeSync()
         col.removeAllViews()
         hero()
         grid()
@@ -180,6 +181,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             if (prefs.careWeather) add(::weatherTile)
             if (prefs.careCalorie) { add(::calorieTile); add(::scoreTile) }
             if (prefs.careWeight) add(::weightTile)
+            if (prefs.careSteps && (HealthSync.available(a) || prefs.healthLinked)) add(::stepsTile)
             if (prefs.careCondition) add(::conditionTile)
             if (prefs.careMoney) add(::moneyTile)
             if (prefs.careSchedule) add(::scheduleTile)
@@ -262,6 +264,34 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             else -> "▲${"%.1f".format(diff)}kg 前回より"
         }, 12f, if (diff != null && diff <= 0) Color.parseColor("#2EA36B") else sub, bold = diff != null))
         c.addView(SparkView(a).apply { set(ws.all().takeLast(7).map { it.second }) }, LinearLayout.LayoutParams(-1, px(40)).apply { topMargin = px(6) })
+    }
+
+    private var lastSync = 0L
+
+    /** 体重・歩数を Health Connect から読む(1分に1回まで。変わった時だけ描き直す) */
+    private fun maybeSync() {
+        val now = System.currentTimeMillis()
+        if (now - lastSync < 60_000) return
+        lastSync = now
+        HealthSync.sync(a) { refresh() }
+    }
+
+    private fun stepsTile(c: LinearLayout) {
+        header(c, "👟 歩数", "›")
+        val steps = HealthSync.todaySteps(a)
+        if (!prefs.healthLinked) {
+            c.setOnClickListener { HealthSync.request(a) }
+            c.addView(text("つなぐと、歩いた歩数が自動で入ります", 13f, sub).apply { setPadding(0, px(6), 0, 0) })
+            c.addView(text("Health Connect とつなぐ ›", 13f, a.getColor(R.color.accent), bold = true).apply { setPadding(0, px(8), 0, 0) })
+            return
+        }
+        c.setOnClickListener { HealthSync.sync(a) { refresh() } }
+        val goal = prefs.stepsGoal
+        val n = steps ?: 0L
+        c.addView(big("%,d".format(n), "歩"))
+        c.addView(bar(n.toDouble() / goal, "#1E9C8C"), LinearLayout.LayoutParams(-1, px(8)).apply { topMargin = px(6) })
+        c.addView(text(if (n >= goal) "目標 ${"%,d".format(goal)}歩 達成！" else "目標まであと ${"%,d".format(goal - n)}歩", 12f,
+            if (n >= goal) Color.parseColor("#2EA36B") else sub, bold = n >= goal).apply { setPadding(0, px(6), 0, 0) })
     }
 
     private fun conditionTile(c: LinearLayout) {
@@ -410,6 +440,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             Triple("☀️ 天気", prefs.careWeather) { prefs.careWeather = !prefs.careWeather; refresh() },
             Triple("🍙 カロリー", prefs.careCalorie) { prefs.careCalorie = !prefs.careCalorie; refresh() },
             Triple("⚖️ 体重", prefs.careWeight) { prefs.careWeight = !prefs.careWeight; refresh() },
+            Triple("👟 歩数", prefs.careSteps) { prefs.careSteps = !prefs.careSteps; refresh() },
             Triple("😊 調子", prefs.careCondition) { prefs.careCondition = !prefs.careCondition; refresh() },
             Triple("💰 お金", prefs.careMoney) { prefs.careMoney = !prefs.careMoney; refresh() },
             Triple("🗑️ ゴミの日", prefs.careGarbage) { prefs.careGarbage = !prefs.careGarbage; GarbageAlarm.schedule(a); refresh() },
