@@ -167,7 +167,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🔔 は支払い通知から自動で記録したものです"
+                android:text="「（自動）」は支払い通知から自動で記録したものです"
                 android:textColor="@color/ink_sub"
                 android:textSize="13sp" />
 

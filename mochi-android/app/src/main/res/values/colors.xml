@@ -2,8 +2,8 @@
 <resources>
     <color name="bg">#FFF7F2</color>
     <color name="card">#FFFFFF</color>
-    <color name="ink">#3B3245</color>
-    <color name="ink_sub">#857A8C</color>
+    <color name="ink">#2E2638</color>
+    <color name="ink_sub">#6B6072</color>
     <color name="accent">#E8738C</color>
     <color name="navy">#2E3A66</color>
     <color name="icon_bg">#FBD9E0</color>

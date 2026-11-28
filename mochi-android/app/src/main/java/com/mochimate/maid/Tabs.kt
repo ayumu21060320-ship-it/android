@@ -47,8 +47,8 @@ open class TabUi(protected val a: Activity) {
     /** カードの見出し(左にタイトル、右に「○○ ›」) */
     protected fun header(parent: LinearLayout, title: String, link: String? = null): LinearLayout {
         val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        r.addView(text(title, 14f, sub, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        link?.let { r.addView(text(it, 13f, a.getColor(R.color.accent), bold = true)) }
+        r.addView(text(title, 16f, ink, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        link?.let { r.addView(text(it, 18f, a.getColor(R.color.accent), bold = true)) }
         parent.addView(r)
         return r
     }
@@ -61,7 +61,7 @@ open class TabUi(protected val a: Activity) {
     protected fun big(value: String, unit: String, color: Int = ink) = TextView(a).apply {
         val s = android.text.SpannableString("$value $unit")
         s.setSpan(android.text.style.RelativeSizeSpan(0.5f), value.length, s.length, 0)
-        text = s; textSize = 26f; setTextColor(color); paint.isFakeBoldText = true
+        text = s; textSize = 30f; setTextColor(color); paint.isFakeBoldText = true
     }
 
     protected fun bar(ratio: Double, color: String) = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -267,7 +267,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val s = ConditionStore(a)
         val t = s.get()
         c.setOnClickListener { ConditionStore.dialog(a) { refresh() } }
-        header(c, "😊 きょうの調子", "›")
+        header(c, "😊 調子", "›")
         if (t.body == null && t.mood == null) {
             c.addView(text("まだ記録していません", 13f, sub).apply { setPadding(0, px(6), 0, 0) })
             c.addView(text("タップして記録 ›", 13f, a.getColor(R.color.accent), bold = true).apply { setPadding(0, px(8), 0, 0) })

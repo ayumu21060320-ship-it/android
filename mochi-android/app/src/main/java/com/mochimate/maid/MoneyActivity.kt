@@ -137,7 +137,7 @@ class MoneyActivity : MochiActivity() {
                 minWidth = (70 * d).toInt()
             })
             row.addView(TextView(this).apply {
-                text = (if (e.autoFrom != null) "🔔 " else "") + e.category + (if (e.memo.isNotBlank()) "・${e.memo}" else "")
+                text = e.category + (if (e.memo.isNotBlank()) "・${e.memo}" else "") + (if (e.autoFrom != null) "（自動）" else "")
                 setTextColor(getColor(R.color.ink))
                 textSize = 14f
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
