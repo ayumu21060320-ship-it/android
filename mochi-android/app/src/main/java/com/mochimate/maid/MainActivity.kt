@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         val keyStatus = findViewById<TextView>(R.id.apiKeyStatus)
         fun showKeyStatus() {
             val k = prefs.anthropicKey
-            keyStatus.text = if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）"
+            keyStatus.text = if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
         }
         showKeyStatus()
         findViewById<EditText>(R.id.apiKey).addTextChangedListener(object : TextWatcher {
@@ -200,8 +200,16 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    /** 設定の API キー欄の下: 設定済みか、AI の使用量(目安) */
+    private fun refreshAiUsage() {
+        val k = prefs.anthropicKey
+        findViewById<TextView>(R.id.apiKeyStatus)?.text =
+            if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (::prefs.isInitialized) refreshAiUsage()
         if (::home.isInitialized) {
             home.refresh()
             HomeGeofence.register(this) // 「常に許可」にして戻ってきた時に見守りを始める

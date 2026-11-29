@@ -79,6 +79,7 @@ object LiliBrain {
                     .apply { history(store, Prefs(context).anthropicKeyAt).forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
                     .build()
                 val res = client(key).messages().create(params)
+                AiUsage.record(context, res.usage())
                 if (res.stopReason().orElse(null) == StopReason.REFUSAL) {
                     listOf("うーん…その話は、わたしからはちょっとやめておきますね。", "ほかのお話ししましょ？")
                 } else {
@@ -152,6 +153,7 @@ object LiliBrain {
                     )
                     .build()
                 val res = client(key).messages().create(params)
+                AiUsage.record(context, res.usage())
                 if (res.stopReason().orElse(null) == StopReason.REFUSAL) null
                 else res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n").trim()
                     .removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 }
@@ -233,6 +235,7 @@ object LiliBrain {
                 .addUserMessage("今日は${java.time.LocalDate.now()}です。\n\n【今のノート】\n${store.notebook.ifBlank { "（空）" }}\n\n【最近の会話】\n$convo\n\n新しいノートを書いてください。")
                 .build()
             val res = client(key).messages().create(params)
+                AiUsage.record(context, res.usage())
             val text = res.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("\n").trim()
             if (text.isNotBlank() && res.stopReason().orElse(null) != StopReason.REFUSAL) store.notebook = text
         }
