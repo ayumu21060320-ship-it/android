@@ -92,7 +92,7 @@ class MainActivity : Activity() {
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }
         bindCheck(R.id.voicePhones, prefs.voiceOnlyHeadphones) { prefs.voiceOnlyHeadphones = it }
         findViewById<Button>(R.id.voiceTest).setOnClickListener {
-            MaidVoice.speak(this, "おかえりなさいませ、${prefs.masterName}！今日もおつかれさまでした♪", force = true)
+            MaidVoice.speak(this, "なにか手伝えることないですか？なんでも言ってください、まかせてください！", force = true)
         }
         findViewById<Button>(R.id.lockDiag).setOnClickListener {
             val needFsi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&

@@ -173,6 +173,14 @@
                 android:layout_height="wrap_content"
                 android:text="声を試す" />
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="4dp"
+                android:text="リリの声（決まったセリフ）：VOICEVOX:春日部つむぎ"
+                android:textColor="@color/ink_sub"
+                android:textSize="12sp" />
+
             <CheckBox
                 android:id="@+id/lockMaid"
                 android:layout_width="match_parent"

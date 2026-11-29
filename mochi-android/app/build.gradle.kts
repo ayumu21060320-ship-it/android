@@ -32,6 +32,11 @@ android {
         }
     }
 
+    androidResources {
+        // リリの声(ogg)はそのまま読めるように圧縮しない
+        noCompress += "ogg"
+    }
+
     packaging {
         // 部品どうしで同じ名前の説明ファイルがぶつかるのをよける
         resources.excludes += setOf("META-INF/*.version", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.kotlin_module")

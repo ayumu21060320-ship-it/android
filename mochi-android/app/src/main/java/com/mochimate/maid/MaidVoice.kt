@@ -63,8 +63,11 @@ object MaidVoice {
 
     fun speak(c: Context, text: String, force: Boolean = false) {
         if (!force && !allowed(c)) return
+        // 決まったセリフは、VOICEVOX(春日部つむぎ)で作った声で
+        clipFor(c, text)?.let { playClip(c, it); return }
         val line = clean(text)
         if (line.isBlank()) return
+        stopClip()
         ensure(c)
         val t = tts
         if (ready && t != null) {
@@ -87,7 +90,52 @@ object MaidVoice {
         t.setSpeechRate(rate)
     }
 
+    // ---------- VOICEVOX の声(assets/voice/NNN.ogg と lines.json) ----------
+    // 音声: VOICEVOX:春日部つむぎ
+
+    @Volatile private var clips: Map<String, Int>? = null
+    private var player: android.media.MediaPlayer? = null
+
+    /** くらべやすくする: 記号・絵文字・空白をとる */
+    fun key(s: String): String = clean(s).replace(Regex("[\\s、。！？!?…ー〜・「」]"), "")
+
+    private fun clipFor(c: Context, text: String): Int? {
+        val map = clips ?: runCatching {
+            val arr = org.json.JSONArray(c.assets.open("voice/lines.json").bufferedReader().use { it.readText() })
+            (0 until arr.length()).associate { key(arr.getString(it)) to it }
+        }.getOrDefault(emptyMap()).also { clips = it }
+        return map[key(text)]
+    }
+
+    private fun playClip(c: Context, index: Int) {
+        tts?.stop()
+        stopClip()
+        runCatching {
+            val afd = c.assets.openFd("voice/%03d.ogg".format(index))
+            player = android.media.MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                )
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                setOnCompletionListener { onSpeaking?.invoke(false); it.release(); if (player === it) player = null }
+                setOnErrorListener { mp, _, _ -> onSpeaking?.invoke(false); mp.release(); if (player === mp) player = null; true }
+                prepare()
+                start()
+            }
+            onSpeaking?.invoke(true)
+        }.onFailure { android.util.Log.w("MaidVoice", "clip $index failed", it) }
+    }
+
+    private fun stopClip() {
+        player?.let { runCatching { it.stop(); it.release() } }
+        if (player != null) onSpeaking?.invoke(false)
+        player = null
+    }
+
     fun stop() {
+        stopClip()
         tts?.stop()
     }
 
