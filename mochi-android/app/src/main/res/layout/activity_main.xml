@@ -121,9 +121,27 @@
                 android:id="@+id/autoAway"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="10分さわらないと、呼び鈴を残して画面の外でお休みする"
+                android:text="しばらくさわらないと、呼び鈴を残して画面の外でお休みする"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/awayLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="32dp"
+                android:paddingTop="4dp"
+                android:text="お休みするまで"
+                android:textColor="@color/ink"
+                android:textSize="15sp" />
+
+            <SeekBar
+                android:id="@+id/awayMinutes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="32dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp" />
 
             <CheckBox
                 android:id="@+id/voiceOn"

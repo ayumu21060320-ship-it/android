@@ -86,7 +86,8 @@ class MainActivity : Activity() {
             OverlayService.bodyChanged()
             android.widget.Toast.makeText(this, "3Dのリリをもう一度読み込みます", android.widget.Toast.LENGTH_SHORT).show()
         }
-        bindCheck(R.id.autoAway, prefs.autoAway) { prefs.autoAway = it }
+        bindCheck(R.id.autoAway, prefs.autoAway) { prefs.autoAway = it; setupAwaySlider() }
+        setupAwaySlider()
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }
         bindCheck(R.id.voicePhones, prefs.voiceOnlyHeadphones) { prefs.voiceOnlyHeadphones = it }
         findViewById<Button>(R.id.voiceTest).setOnClickListener {
@@ -459,6 +460,29 @@ class MainActivity : Activity() {
 
     private fun hideKeyboard(v: View) {
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
+    /** お休みするまでの時間(1分〜60分) */
+    private fun setupAwaySlider() {
+        val steps = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
+        val label = findViewById<TextView>(R.id.awayLabel)
+        val bar = findViewById<android.widget.SeekBar>(R.id.awayMinutes)
+        fun show(m: Int) { label.text = "お休みするまで：${m}分さわらなかったら" }
+        bar.max = steps.size - 1
+        bar.progress = steps.indexOfFirst { it >= prefs.awayMinutes }.let { if (it < 0) steps.size - 1 else it }
+        show(prefs.awayMinutes)
+        val on = prefs.autoAway
+        label.alpha = if (on) 1f else 0.4f
+        bar.isEnabled = on
+        bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                prefs.awayMinutes = steps[p]
+                show(steps[p])
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+        })
     }
 
     /** メイドさんの大きさ(60%〜180%、10%きざみ) */
