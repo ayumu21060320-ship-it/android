@@ -38,7 +38,9 @@ object Maid3D {
         val now = System.currentTimeMillis()
         val recent = p.overlayStarts.split(',').mapNotNull { it.toLongOrNull() }.filter { now - it < 120_000 } + now
         p.overlayStarts = recent.takeLast(5).joinToString(",")
-        if (recent.size >= 3) p.maid3dFailed = true
+        // 更新や入れ直しでも起動し直すので、それだけでは 3D をやめない。
+        // 3D の読み込み中に何度も落ちている時(読み込み中の印が残っている)だけ、お休みにする
+        if (recent.size >= 4 && p.maid3dLoading) p.maid3dFailed = true
     }
 
     /** 設定の「もう一度ためす」 */

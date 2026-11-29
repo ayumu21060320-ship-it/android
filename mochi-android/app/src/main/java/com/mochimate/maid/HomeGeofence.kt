@@ -184,6 +184,8 @@ class HomeBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // アプリを更新したら、3D をもう一度ためす(前のバージョンで出なかっただけかもしれない)
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Maid3D.retry(context)
                 HomeGeofence.register(context)
                 GarbageAlarm.schedule(context)
                 ScheduleAlarm.schedule(context)
