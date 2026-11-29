@@ -2,7 +2,12 @@ package com.mochimate.maid
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -23,6 +28,15 @@ class ChatActivity : Activity() {
     private lateinit var typing: TextView
     private lateinit var maid: MochiView
     private var waiting = false
+
+    // ---- 声で会話 ----
+    private lateinit var mic: android.widget.ImageView
+    private lateinit var convBtn: TextView
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    /** 会話モード: リリがしゃべり終わったら、また自動で聞く */
+    private var conversation = false
+    private var misses = 0
     private val d by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * d).toInt()
 
@@ -54,6 +68,16 @@ class ChatActivity : Activity() {
             typing = TextView(this@ChatActivity).apply { textSize = 12f; setTextColor(getColor(R.color.ink_sub)) }
             addView(typing)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        convBtn = TextView(this).apply {
+            text = "会話モード"
+            textSize = 14f
+            setTextColor(getColor(R.color.accent))
+            paint.isFakeBoldText = true
+            setBackgroundResource(R.drawable.button_sub_bg)
+            setPadding(px(12), px(6), px(12), px(6))
+            setOnClickListener { if (conversation) stopConversation(true) else startConversation() }
+        }
+        top.addView(convBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(6) })
         top.addView(TextView(this).apply {
             text = "📒 ノート"
             textSize = 14f
@@ -80,8 +104,17 @@ class ChatActivity : Activity() {
             setBackgroundColor(getColor(R.color.card))
             setPadding(px(10), px(8), px(10), px(8))
         }
+        mic = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_ms_mic_fill)
+            setColorFilter(getColor(R.color.accent))
+            setBackgroundResource(R.drawable.button_sub_bg)
+            val p = px(9); setPadding(p, p, p, p)
+            contentDescription = "声で話しかける"
+            setOnClickListener { if (listening) stopListening() else listen() }
+        }
+        bar.addView(mic, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
         input = EditText(this).apply {
-            hint = "リリに話しかける…"
+            hint = "リリに話しかける…（マイクで声でもOK）"
             textSize = 16f
             setTextColor(getColor(R.color.ink))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -107,6 +140,129 @@ class ChatActivity : Activity() {
             addBubble(ChatMessage(false, "あっ、話しかけてくれるんですか？えへへ、うれしいです！", System.currentTimeMillis()), save = true)
         }
         typing.text = if (Prefs(this).anthropicKey.isNullOrBlank()) "API キーが未設定です（設定タブ）" else "オンライン"
+        if (intent?.getBooleanExtra(EXTRA_VOICE, false) == true) list.post { startConversation() }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stopConversation(false)
+        stopListening()
+        MaidVoice.stop()
+    }
+
+    override fun onDestroy() {
+        recognizer?.destroy()
+        recognizer = null
+        super.onDestroy()
+    }
+
+    // ---------- 声で会話 ----------
+
+    private fun hasMic() = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC && hasMic()) { if (pendingConversation) startConversation() else listen() }
+        else if (requestCode == REQ_MIC) typing.text = "マイクの許可がないと、声で話せません…"
+    }
+
+    private var pendingConversation = false
+
+    private fun startConversation() {
+        if (!hasMic()) { pendingConversation = true; requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC); return }
+        pendingConversation = false
+        conversation = true
+        misses = 0
+        convBtn.text = "会話をやめる"
+        listen()
+    }
+
+    private fun stopConversation(say: Boolean) {
+        if (!conversation) return
+        conversation = false
+        convBtn.text = "会話モード"
+        stopListening()
+        if (say) typing.text = "会話モードをやめました"
+    }
+
+    private fun listen() {
+        if (waiting) return
+        if (!hasMic()) { pendingConversation = false; requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { typing.text = "このスマホでは音声入力が使えないみたいです…"; stopConversation(false); return }
+        MaidVoice.stop()
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { typing.text = "🎙 聞いてます…どうぞ！" }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {
+                val k = 1f + (rmsdB.coerceIn(0f, 10f) / 10f) * 0.25f
+                mic.scaleX = k; mic.scaleY = k
+            }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { typing.text = "考えてます…" }
+            override fun onError(error: Int) {
+                setListening(false)
+                val noSpeech = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                if (conversation && noSpeech && ++misses < 2) { listen(); return }
+                if (conversation) {
+                    stopConversation(false)
+                    if (noSpeech) {
+                        val bye = "聞こえなかったので、いったんおしまいにしますね。また話しかけてください！"
+                        addBubble(ChatMessage(false, bye, System.currentTimeMillis()), save = false); scrollDown()
+                        MaidVoice.speak(this@ChatActivity, bye, force = true)
+                    }
+                }
+                typing.text = if (noSpeech) "聞き取れませんでした…" else "音声入力でエラーがありました（$error）"
+            }
+            override fun onResults(results: Bundle?) {
+                setListening(false)
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                if (text.isEmpty()) { onError(SpeechRecognizer.ERROR_NO_MATCH); return }
+                misses = 0
+                input.setText(text)
+                sendMessage()
+            }
+            override fun onPartialResults(partial: Bundle?) {
+                partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { input.setText(it) }
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        setListening(true)
+        r.startListening(i)
+    }
+
+    private fun stopListening() {
+        if (!listening) return
+        recognizer?.cancel()
+        setListening(false)
+    }
+
+    private fun setListening(on: Boolean) {
+        listening = on
+        mic.setColorFilter(if (on) 0xFFFFFFFF.toInt() else getColor(R.color.accent))
+        mic.setBackgroundResource(if (on) R.drawable.button_bg else R.drawable.button_sub_bg)
+        if (!on) { mic.scaleX = 1f; mic.scaleY = 1f }
+    }
+
+    /** リリの返事を声で言う。会話モードなら、言い終わったらまた聞く */
+    private fun speakReply(lines: List<String>) {
+        val text = lines.joinToString("\n")
+        var next = false
+        val goOn = {
+            if (!next) {
+                next = true
+                if (conversation && !isFinishing) list.postDelayed({ if (conversation) listen() }, 400)
+            }
+        }
+        MaidVoice.speakThen(this, text, goOn)
+        // 読み上げがうまく動かなかった時のための保険
+        list.postDelayed({ goOn() }, 6000L + text.length * 250L)
     }
 
     private fun render() {
@@ -160,6 +316,7 @@ class ChatActivity : Activity() {
 
     /** 人がチャットするみたいに、少し間をあけて1行ずつ出す */
     private fun showLines(lines: List<String>) {
+        speakReply(lines)
         var delay = 300L
         val now = System.currentTimeMillis()
         lines.forEachIndexed { i, line ->
@@ -171,7 +328,7 @@ class ChatActivity : Activity() {
                 if (i == lines.lastIndex) {
                     waiting = false
                     send.isEnabled = true
-                    typing.text = "オンライン"
+                    typing.text = if (conversation) "🔊 リリが話しています…" else "オンライン"
                 }
             }, delay)
             delay += 500L + line.length * 35L
@@ -200,4 +357,11 @@ class ChatActivity : Activity() {
             .setNegativeButton("閉じる", null)
             .show()
     }
+
+    companion object {
+        /** true なら、開いたらすぐ声で会話を始める */
+        const val EXTRA_VOICE = "voice"
+        private const val REQ_MIC = 7304
+    }
+
 }

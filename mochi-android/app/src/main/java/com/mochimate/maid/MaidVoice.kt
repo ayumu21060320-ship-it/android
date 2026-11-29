@@ -34,8 +34,8 @@ object MaidVoice {
             )
             t.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                 override fun onStart(id: String?) { onSpeaking?.invoke(true) }
-                override fun onDone(id: String?) { onSpeaking?.invoke(false) }
-                @Deprecated("Deprecated in Java") override fun onError(id: String?) { onSpeaking?.invoke(false) }
+                override fun onDone(id: String?) { onSpeaking?.invoke(false); fireDone() }
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) { onSpeaking?.invoke(false); fireDone() }
                 override fun onStop(id: String?, interrupted: Boolean) { onSpeaking?.invoke(false) }
             })
             ready = true
@@ -59,6 +59,23 @@ object MaidVoice {
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
         )
+    }
+
+    // しゃべり終わった時に一度だけ呼ぶ(声で会話する時に、次の聞き取りを始めるため)
+    private var doneCb: (() -> Unit)? = null
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private fun fireDone() {
+        val cb = doneCb ?: return
+        doneCb = null
+        mainHandler.post(cb)
+    }
+
+    /** しゃべって、終わったら onDone を呼ぶ(しゃべれない時はすぐ呼ぶ) */
+    fun speakThen(c: Context, text: String, onDone: () -> Unit) {
+        doneCb = null
+        if (clean(text).isBlank()) { onDone(); return }
+        doneCb = onDone
+        speak(c, text, force = true)
     }
 
     fun speak(c: Context, text: String, force: Boolean = false) {
@@ -119,8 +136,8 @@ object MaidVoice {
                 )
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 afd.close()
-                setOnCompletionListener { onSpeaking?.invoke(false); it.release(); if (player === it) player = null }
-                setOnErrorListener { mp, _, _ -> onSpeaking?.invoke(false); mp.release(); if (player === mp) player = null; true }
+                setOnCompletionListener { onSpeaking?.invoke(false); it.release(); if (player === it) player = null; fireDone() }
+                setOnErrorListener { mp, _, _ -> onSpeaking?.invoke(false); mp.release(); if (player === mp) player = null; fireDone(); true }
                 prepare()
                 start()
             }

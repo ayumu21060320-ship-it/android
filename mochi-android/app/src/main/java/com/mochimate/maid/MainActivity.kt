@@ -345,6 +345,7 @@ class MainActivity : Activity() {
             Triple("😊", "調子", "体調・気分") to { ConditionStore.dialog(this) { msg -> refreshTab(); toast(msg) } },
             Triple("✅", "やること", "今日のToDo") to { startActivity(Intent(this, TodoActivity::class.java)) },
             Triple("📅", "予定", "予定を入れる") to { startActivity(Intent(this, ScheduleActivity::class.java)) },
+            Triple("💬", "おしゃべり", "リリと声で話す") to { startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_VOICE, true)) },
         )
         var row: LinearLayout? = null
         options.forEachIndexed { i, (labels, action) ->

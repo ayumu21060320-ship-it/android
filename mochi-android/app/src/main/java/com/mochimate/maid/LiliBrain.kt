@@ -54,7 +54,8 @@ object LiliBrain {
         val key = prefs.anthropicKey
         store.add(ChatMessage(true, userText, System.currentTimeMillis()))
         if (key.isNullOrBlank()) {
-            finish(store, listOf("あっ…わたし、まだお話しする準備ができてないみたいです。", "設定の「リリと話す」で API キーを入れてもらえますか？"), callback)
+            // AI がまだない時は、かんたんな練習の返事(声で会話する流れを試せるように)
+            finish(store, LiliOffline.reply(userText, prefs.masterName), callback)
             return
         }
         if (store.todayCount() > ChatStore.DAILY_LIMIT) {
