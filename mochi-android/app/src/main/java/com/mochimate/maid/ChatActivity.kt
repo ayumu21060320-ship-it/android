@@ -139,7 +139,7 @@ class ChatActivity : Activity() {
         if (store.messages().isEmpty()) {
             addBubble(ChatMessage(false, "あっ、話しかけてくれるんですか？えへへ、うれしいです！", System.currentTimeMillis()), save = true)
         }
-        typing.text = if (Prefs(this).anthropicKey.isNullOrBlank()) "API キーが未設定です（設定タブ）" else "オンライン"
+        typing.text = statusText()
         if (intent?.getBooleanExtra(EXTRA_VOICE, false) == true) list.post { startConversation() }
     }
 
@@ -328,7 +328,7 @@ class ChatActivity : Activity() {
                 if (i == lines.lastIndex) {
                     waiting = false
                     send.isEnabled = true
-                    typing.text = if (conversation) "🔊 リリが話しています…" else "オンライン"
+                    typing.text = if (conversation) "🔊 リリが話しています…" else statusText()
                 }
             }, delay)
             delay += 500L + line.length * 35L
@@ -356,6 +356,15 @@ class ChatActivity : Activity() {
             }
             .setNegativeButton("閉じる", null)
             .show()
+    }
+
+    private fun statusText(): String {
+        val p = Prefs(this)
+        return when {
+            p.anthropicKey.isNullOrBlank() -> "AIなし（決まった返事）・APIキーは設定タブで"
+            !p.aiChat -> "AIオフ（決まった返事・0円）"
+            else -> "オンライン（AI）"
+        }
     }
 
     companion object {

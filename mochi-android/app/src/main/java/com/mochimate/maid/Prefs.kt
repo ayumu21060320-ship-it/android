@@ -201,10 +201,19 @@ class Prefs(context: Context) {
         get() = sp.getInt("away_minutes", 10)
         set(value) = sp.edit().putInt("away_minutes", value).apply()
 
-    /** ホーム画面のリリのセリフも AI で言い直す(API キーがある時だけ) */
-    var aiHomeTalk: Boolean
-        get() = sp.getBoolean("ai_home_talk", true)
-        set(value) = sp.edit().putBoolean("ai_home_talk", value).apply()
+    /**
+     * AI(お金がかかる)をどこで使うか。
+     * 0 = 使わない(無料・決まった返事) / 1 = チャットだけ / 2 = ぜんぶ(ホーム画面の吹き出しも)
+     */
+    var aiMode: Int
+        get() = sp.getInt("ai_mode", AI_CHAT)
+        set(value) = sp.edit().putInt("ai_mode", value).apply()
+
+    /** チャットで AI を使うか(キーがあって、モードが「使わない」でない) */
+    val aiChat: Boolean get() = !anthropicKey.isNullOrBlank() && aiMode >= AI_CHAT
+
+    /** ホーム画面の吹き出しも AI で言い直すか */
+    val aiHomeTalk: Boolean get() = !anthropicKey.isNullOrBlank() && aiMode >= AI_ALL
 
     /** リリから話しかける(話題をふる・あなたのことを聞いて覚える) */
     var liliTalk: Boolean
@@ -291,6 +300,9 @@ class Prefs(context: Context) {
     companion object {
         const val DEFAULT_NAME = "ご主人様"
         const val UNSET = Int.MIN_VALUE
+        const val AI_OFF = 0
+        const val AI_CHAT = 1
+        const val AI_ALL = 2
         const val MIN_SCALE = 0.6f
         const val MAX_SCALE = 1.8f
     }

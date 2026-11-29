@@ -87,7 +87,12 @@ class MainActivity : Activity() {
             android.widget.Toast.makeText(this, "3Dのリリをもう一度読み込みます", android.widget.Toast.LENGTH_SHORT).show()
         }
         bindCheck(R.id.liliTalk, prefs.liliTalk) { prefs.liliTalk = it }
-        bindCheck(R.id.aiHomeTalk, prefs.aiHomeTalk) { prefs.aiHomeTalk = it }
+        findViewById<android.widget.RadioGroup>(R.id.aiMode).apply {
+            check(when (prefs.aiMode) { Prefs.AI_OFF -> R.id.aiOff; Prefs.AI_ALL -> R.id.aiAll; else -> R.id.aiChatOnly })
+            setOnCheckedChangeListener { _, id ->
+                prefs.aiMode = when (id) { R.id.aiOff -> Prefs.AI_OFF; R.id.aiAll -> Prefs.AI_ALL; else -> Prefs.AI_CHAT }
+            }
+        }
         bindCheck(R.id.autoAway, prefs.autoAway) { prefs.autoAway = it; setupAwaySlider() }
         setupAwaySlider()
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }

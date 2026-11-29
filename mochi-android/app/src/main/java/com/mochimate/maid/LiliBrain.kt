@@ -53,8 +53,8 @@ object LiliBrain {
         val store = ChatStore(context)
         val key = prefs.anthropicKey
         store.add(ChatMessage(true, userText, System.currentTimeMillis()))
-        if (key.isNullOrBlank()) {
-            // AI がまだない時は、かんたんな練習の返事(声で会話する流れを試せるように)
+        if (key.isNullOrBlank() || !prefs.aiChat) {
+            // AI がない時・「AI を使わない」にしている時は、かんたんな決まった返事(お金はかからない)
             finish(store, LiliOffline.reply(userText, prefs.masterName), callback)
             return
         }

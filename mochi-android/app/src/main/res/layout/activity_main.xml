@@ -125,13 +125,44 @@
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
 
-            <CheckBox
-                android:id="@+id/aiHomeTalk"
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="ホーム画面のセリフも、AIでリリらしく言い直す（APIキーがある時）"
+                android:paddingTop="10dp"
+                android:text="AIを使うところ（AIは使った分だけお金がかかります）"
                 android:textColor="@color/ink"
-                android:textSize="16sp" />
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/aiMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <RadioButton
+                    android:id="@+id/aiOff"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="AIを使わない（0円・決まった返事とセリフ）"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+
+                <RadioButton
+                    android:id="@+id/aiChatOnly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="チャットだけAI（ホーム画面の吹き出しは決まったセリフ）"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+
+                <RadioButton
+                    android:id="@+id/aiAll"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="ぜんぶAI（ホーム画面の吹き出しもリリらしく言い直す・いちばんお金がかかる）"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+            </RadioGroup>
 
             <CheckBox
                 android:id="@+id/autoAway"
