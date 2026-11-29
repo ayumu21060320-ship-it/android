@@ -76,7 +76,7 @@ object LiliBrain {
                             TextBlockParam.builder().text(situation(context, store)).build(),
                         ),
                     )
-                    .apply { history(store).forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
+                    .apply { history(store, Prefs(context).anthropicKeyAt).forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
                     .build()
                 val res = client(key).messages().create(params)
                 if (res.stopReason().orElse(null) == StopReason.REFUSAL) {
@@ -122,9 +122,11 @@ object LiliBrain {
             .ifEmpty { listOf("…えへへ") }
 
     /** 最近の会話(最大24件)。ご主人様から始まり、交互になるようにまとめる */
-    private fun history(store: ChatStore): List<Pair<Boolean, String>> {
+    private fun history(store: ChatStore, since: Long = 0L): List<Pair<Boolean, String>> {
         val out = ArrayList<Pair<Boolean, String>>()
-        for (m in store.messages().takeLast(24)) {
+        // AI とつなぐ前(練習の返事・「API キーを入れて」)の会話は読ませない。リリが「まだ話せない」と勘違いするため
+        val offline = Regex("API ?キー|お話しする準備|練習の返事")
+        for (m in store.messages().filter { it.time >= since && !(!it.fromUser && offline.containsMatchIn(it.text)) }.takeLast(24)) {
             if (out.isNotEmpty() && out.last().first == m.fromUser) {
                 out[out.size - 1] = m.fromUser to (out.last().second + "\n" + m.text)
             } else out += m.fromUser to m.text
@@ -139,6 +141,7 @@ object LiliBrain {
         val now = SimpleDateFormat("yyyy年M月d日(E) H時m分", Locale.JAPAN).format(Date())
         val b = StringBuilder()
         b.append("【いま】$now\n")
+        b.append("【あなたの状態】AI とつながっていて、ふつうに考えて話せる状態です。API キーや設定の話はしないでください。\n")
         b.append("【呼び方の初期値】${prefs.masterName}（ノートに呼び方があればそちらを優先）\n")
         b.append("【これまでに話した日数】${store.talkDays()}日\n")
         if (prefs.careCalorie) {

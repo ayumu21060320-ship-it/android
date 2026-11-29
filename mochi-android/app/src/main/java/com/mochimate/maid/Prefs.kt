@@ -224,7 +224,15 @@ class Prefs(context: Context) {
     /** リリと話すための Anthropic の API キー(スマホの中だけに保存) */
     var anthropicKey: String?
         get() = sp.getString("anthropic_key", null)
-        set(v) = sp.edit().putString("anthropic_key", v?.trim()).apply()
+        set(v) {
+            val changed = v?.trim() != sp.getString("anthropic_key", null)
+            val e = sp.edit().putString("anthropic_key", v?.trim())
+            // キーを入れた時刻。それより前(AI なしの練習の返事)の会話は、AI に読ませない
+            if (changed) e.putLong("anthropic_key_at", System.currentTimeMillis())
+            e.apply()
+        }
+
+    val anthropicKeyAt: Long get() = sp.getLong("anthropic_key_at", 0L)
 
     /** ほかのアプリが全画面の時は隠れるか */
     var hideInFullscreen: Boolean
