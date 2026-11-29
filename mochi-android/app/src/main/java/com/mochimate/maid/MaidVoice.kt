@@ -67,7 +67,24 @@ object MaidVoice {
         if (line.isBlank()) return
         ensure(c)
         val t = tts
-        if (ready && t != null) t.speak(line, TextToSpeech.QUEUE_FLUSH, null, "maid") else pending = line
+        if (ready && t != null) {
+            tone(t, text)
+            t.speak(line, TextToSpeech.QUEUE_FLUSH, null, "maid")
+        } else pending = line
+    }
+
+    /** セリフの気分で声を変える: うれしい→高め・速め、しょんぼり→低め・ゆっくり、びっくり→高め */
+    fun mood(text: String): Pair<Float, Float> = when {
+        Regex("ごめん|そっか|うぅ|つかれ|しょんぼり|残念|…{2,}|眠").containsMatchIn(text) -> 1.35f to 0.95f
+        Regex("[！!]{1}.*[？?]|えっ|わっ|ほんと").containsMatchIn(text) -> 1.7f to 1.15f
+        Regex("♪|えへへ|やった|うれし|いいですね|すごい|！").containsMatchIn(text) -> 1.6f to 1.12f
+        else -> 1.5f to 1.05f
+    }
+
+    private fun tone(t: TextToSpeech, text: String) {
+        val (pitch, rate) = mood(text)
+        t.setPitch(pitch)
+        t.setSpeechRate(rate)
     }
 
     fun stop() {

@@ -118,6 +118,14 @@
                 android:text="✨ 3Dのリリをもう一度読み込む（絵になってしまった時）" />
 
             <CheckBox
+                android:id="@+id/liliTalk"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="リリから話しかけてくる（話題をふる・あなたのことを覚える）"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+
+            <CheckBox
                 android:id="@+id/autoAway"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

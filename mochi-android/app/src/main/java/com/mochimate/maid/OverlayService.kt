@@ -490,6 +490,44 @@ class OverlayService : Service() {
         }
     }
 
+    // ---------- リリから話しかける ----------
+
+    /** 話題をふって、返事のボタンを出す。選ばれたら答えて、覚えておく */
+    private fun startLiliTalk(t: LiliTalk.Talk) {
+        LiliTalk.markShown(this, t)
+        showRich(CardSpec(
+            icon = null, appLabel = "", title = "", body = null,
+            header = t.line,
+            chips = t.replies.map { it.label },
+            onChip = { label ->
+                val r = t.replies.firstOrNull { it.label == label }
+                handler.post {
+                    dismissRich()
+                    if (r != null) {
+                        r.remember?.let { (k, v) -> LiliTalk.remember(this, k, v, NOTE_LABELS[k] ?: k) }
+                        body?.react()
+                        talk(r.answer)
+                    }
+                }
+            },
+            timeoutMs = 25_000,
+            tag = "lili_talk",
+        ))
+    }
+
+    /** 10分ごとの見回りから: そっとしておくべき時以外は、ときどき自分から話しかける */
+    private fun maybeLiliTalk(hour: Int) {
+        if (!prefs.liliTalk || hidden || away || rich != null || bubbleShown || FocusService.running) return
+        if (hour !in 8..22) return
+        if (LiliTalk.countToday(this) >= 6) return
+        val now = System.currentTimeMillis()
+        if (now - LiliTalk.lastAt(this) < 60 * 60_000L) return
+        if (now - lastTouchAt < 2 * 60_000L) return // 今さわっている最中は話しかけない
+        if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
+        if (Random.nextInt(2) == 0) return
+        LiliTalk.next(this, prefs.masterName)?.let { startLiliTalk(it) }
+    }
+
     // ---------- お休み(しばらくさわらないと画面の外へ。呼び鈴で呼ぶと出てくる) ----------
 
     private var away = false
@@ -732,6 +770,10 @@ class OverlayService : Service() {
             return
         }
         talkCount++
+        // 3回に1回くらいは、リリから話題をふる
+        if (prefs.liliTalk && talkCount % 3 == 0) {
+            LiliTalk.next(this, name)?.let { startLiliTalk(it); return }
+        }
         // あいさつ → (天気) → (カロリー) → ふつうのおしゃべり、の順にくり返す
         // おまかせされている項目だけを話題にする。カロリー・体重・お金は吹き出しに小さなグラフをつける
         val topics = buildList<() -> Unit> {
@@ -881,6 +923,8 @@ class OverlayService : Service() {
             val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(now.time)
             val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
             if (FocusService.running) { handler.postDelayed(this, 10 * 60_000); return }
+            // リリから話しかける
+            maybeLiliTalk(hour)
             // 家電: いつも起きる時間に照明、寝落ちしたら消す
             SmartHome.routineTick(this@OverlayService, getSystemService(android.os.PowerManager::class.java)?.isInteractive == true)
             // スマホの使いすぎ
@@ -1178,6 +1222,12 @@ class OverlayService : Service() {
         f.tailX = (mochiParams.x + mochiW / 2 - richParams.x).toFloat()
         if (f.isAttachedToWindow) wm.updateViewLayout(f, richParams)
     }
+
+    private val NOTE_LABELS = mapOf(
+        "food" to "好きな食べもの", "pet" to "犬派か猫派か", "holiday" to "休みの日", "chrono" to "朝型か夜型か",
+        "drink" to "よく飲むもの", "stress" to "リフレッシュ方法", "season" to "好きな季節",
+        "good_food" to "最近おいしかったもの", "cafe" to "カフェで飲むもの",
+    )
 
     companion object {
         /** 放置されてから歩き出すまで */
