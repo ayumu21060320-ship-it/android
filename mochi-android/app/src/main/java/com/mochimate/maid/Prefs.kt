@@ -191,6 +191,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("maid_3d_failed", false)
         set(value) = sp.edit().putBoolean("maid_3d_failed", value).apply()
 
+    /** しばらくさわらないと、呼び鈴を残して画面の外でお休みする */
+    var autoAway: Boolean
+        get() = sp.getBoolean("auto_away", true)
+        set(value) = sp.edit().putBoolean("auto_away", value).apply()
+
+    /** 何分さわらないとお休みするか */
+    var awayMinutes: Int
+        get() = sp.getInt("away_minutes", 10)
+        set(value) = sp.edit().putInt("away_minutes", value).apply()
+
     /** メイドさんがしゃべるか */
     var voiceEnabled: Boolean
         get() = sp.getBoolean("voice_on", true)

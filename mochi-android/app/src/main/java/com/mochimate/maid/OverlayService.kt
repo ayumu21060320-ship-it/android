@@ -118,6 +118,8 @@ class OverlayService : Service() {
         handler.removeCallbacksAndMessages(null)
         bubble?.let { if (bubbleShown) runCatching { wm.removeView(it) } }
         mochi?.let { runCatching { wm.removeView(it) }; (it as? Maid3DView)?.release() }
+        bell?.let { runCatching { wm.removeView(it) } }
+        moveAnim?.cancel()
         bubble = null
         mochi = null
         super.onDestroy()
@@ -227,6 +229,7 @@ class OverlayService : Service() {
         homeWifi = HomeWifiWatcher(this).also { it.start() }
         StepCounter.start(this)
         handler.postDelayed(dietReview, 60_000)
+        handler.postDelayed(awayCheck, 30_000)
 
         // 登場のあいさつ。天気のお世話を選んでいれば、続けて今日の天気も伝える。
         handler.postDelayed({ talk(MochiLines.greeting(prefs.masterName)) }, 400)
@@ -357,7 +360,7 @@ class OverlayService : Service() {
     }
 
     private fun applyHiddenNow() {
-        if (hidden) mochi?.visibility = View.GONE
+        if (hidden || away) mochi?.visibility = View.GONE
         else if (prefs.driftEnabled) handler.postDelayed({ if (mochi != null && !hidden) startFling(0f, 0f) }, 800)
     }
 
@@ -487,6 +490,112 @@ class OverlayService : Service() {
         }
     }
 
+    // ---------- お休み(しばらくさわらないと画面の外へ。呼び鈴で呼ぶと出てくる) ----------
+
+    private var away = false
+    private var bell: View? = null
+    private var bellParams: WindowManager.LayoutParams? = null
+    private var awaySideLeft = false
+    private var moveAnim: android.animation.ValueAnimator? = null
+
+    private val awayCheck = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 30_000)
+            if (!prefs.autoAway || away || hidden || mochi == null) return
+            if (rich != null || bubbleShown || FocusService.running || approachAnim != null) return
+            if (System.currentTimeMillis() - lastTouchAt < prefs.awayMinutes * 60_000L) return
+            goAway()
+        }
+    }
+
+    /** 近いほうの画面の端まで歩いていって、外へ出る。あとに呼び鈴を残す */
+    private fun goAway() {
+        val m = mochi ?: return
+        val b = body
+        cancelApproach()
+        stopFling(save = true)
+        val (sw, sh) = screenSize()
+        val w = m.width.takeIf { it > 0 } ?: m.measuredWidth
+        awaySideLeft = mochiParams.x + w / 2 < sw / 2
+        val target = if (awaySideLeft) -w else sw
+        b?.walk(if (awaySideLeft) -1 else 1, 60f)
+        away = true
+        slideTo(target, 1600) {
+            m.visibility = View.GONE
+            b?.walk(0, 0f)
+            showBell(sw, sh)
+        }
+    }
+
+    private fun slideTo(x: Int, ms: Long, end: () -> Unit) {
+        val m = mochi ?: return
+        moveAnim?.cancel()
+        moveAnim = android.animation.ValueAnimator.ofInt(mochiParams.x, x).apply {
+            duration = ms
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                mochiParams.x = it.animatedValue as Int
+                runCatching { wm.updateViewLayout(m, mochiParams) }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { end() }
+            })
+            start()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showBell(sw: Int, sh: Int) {
+        val size = (44 * dp).toInt()
+        val v = bell ?: android.widget.ImageView(this).apply {
+            setBackgroundResource(R.drawable.bell_bg)
+            setImageResource(R.drawable.ic_ms_room_service)
+            setColorFilter(0xFFF6CF6E.toInt())
+            val p = (10 * dp).toInt(); setPadding(p, p, p, p)
+            alpha = 0.85f
+            contentDescription = "リリを呼ぶ"
+            setOnClickListener { comeBack(greet = true) }
+        }.also { bell = it }
+        val p = bellParams ?: baseParams(touchable = true).apply { width = size; height = size }.also { bellParams = it }
+        val h = mochi?.height?.takeIf { it > 0 } ?: size
+        p.x = if (awaySideLeft) (4 * dp).toInt() else sw - size - (4 * dp).toInt()
+        p.y = (mochiParams.y + h / 2 - size / 2).coerceIn((60 * dp).toInt(), sh - size - (80 * dp).toInt())
+        if (v.parent == null) runCatching { wm.addView(v, p) } else runCatching { wm.updateViewLayout(v, p) }
+        v.visibility = if (hidden) View.GONE else View.VISIBLE
+    }
+
+    /** 呼び鈴で呼ばれた / 伝えることがある時: 端からひょっこりのぞいて、出てくる */
+    private fun comeBack(greet: Boolean, then: (() -> Unit)? = null) {
+        val m = mochi ?: return
+        if (!away) { then?.invoke(); return }
+        away = false
+        lastTouchAt = System.currentTimeMillis()
+        bell?.let { runCatching { wm.removeView(it) } }
+        bell = null
+        val (sw, _) = screenSize()
+        val w = m.width.takeIf { it > 0 } ?: m.measuredWidth
+        val b = bounds()
+        mochiParams.x = if (awaySideLeft) -w else sw
+        runCatching { wm.updateViewLayout(m, mochiParams) }
+        m.visibility = View.VISIBLE
+        // まず半分だけのぞく → ちょっと止まって → 出てくる
+        val peek = if (awaySideLeft) -(w * 0.55f).toInt() else sw - (w * 0.45f).toInt()
+        val inside = if (awaySideLeft) b.minX + (16 * dp).toInt() else b.maxX - (16 * dp).toInt()
+        slideTo(peek, 500) {
+            body?.react()
+            handler.postDelayed({
+                body?.walk(if (awaySideLeft) 1 else -1, 60f)
+                slideTo(inside, 700) {
+                    body?.walk(0, 0f)
+                    px = mochiParams.x.toFloat(); py = mochiParams.y.toFloat()
+                    if (greet) talk(MochiLines.called(prefs.masterName))
+                    then?.invoke()
+                    if (prefs.driftEnabled) handler.postDelayed({ if (!away) startFling(0f, 0f) }, 4000)
+                }
+            }, 600)
+        }
+    }
+
     // ---------- 3D: ホーム画面を歩き回る ----------
 
     private var walkDirSent = 0
@@ -582,6 +691,7 @@ class OverlayService : Service() {
 
     /** 動きのループを始める(投げた時はその勢いから) */
     private fun startFling(vx0: Float, vy0: Float) {
+        if (away) return
         val max = 7000 * dp
         val speed = hypot(vx0, vy0)
         val k = if (speed > max) max / speed else 1f
@@ -879,6 +989,8 @@ class OverlayService : Service() {
 
     private fun talk(text: String) {
         if (hidden) return
+        // お休み中なら、まず出てきてから話す
+        if (away) { comeBack(greet = false) { talk(text) }; return }
         lastTouchAt = System.currentTimeMillis()
         if (rich != null) dismissRich()
         val b = bubble ?: return
@@ -988,8 +1100,11 @@ class OverlayService : Service() {
             dismissRich(resume = false)
             card?.dismiss()
             m.visibility = View.GONE
+            bell?.visibility = View.GONE
             if (appVisible && m is Maid3DView) swapBody()
         } else {
+            // お休み中は、呼び鈴だけ出す
+            if (away) { bell?.visibility = View.VISIBLE; if (m !is Maid3DView && Maid3D.allowed(this)) swapBody(); return }
             m.visibility = View.VISIBLE
             if (m !is Maid3DView && Maid3D.allowed(this)) swapBody()
             if (prefs.driftEnabled) startFling(0f, 0f)
@@ -1000,6 +1115,8 @@ class OverlayService : Service() {
 
     private fun showRich(spec: CardSpec) {
         if (mochi == null || hidden) return
+        if (away) { comeBack(greet = false) { showRich(spec) }; return }
+        lastTouchAt = System.currentTimeMillis()
         dismissRich(resume = false)
         setBubbleVisible(false)
         handler.removeCallbacks(hideBubble)

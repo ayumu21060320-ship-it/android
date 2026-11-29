@@ -118,6 +118,14 @@
                 android:text="✨ 3Dのリリをもう一度読み込む（絵になってしまった時）" />
 
             <CheckBox
+                android:id="@+id/autoAway"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="10分さわらないと、呼び鈴を残して画面の外でお休みする"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+
+            <CheckBox
                 android:id="@+id/voiceOn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

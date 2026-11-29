@@ -36,6 +36,14 @@ object MochiLines {
         }
     }
 
+    /** 呼び鈴で呼ばれた時 */
+    fun called(name: String): String = pick(
+        "はーい、呼びましたか？${name}！",
+        "${name}、お呼びですか？",
+        "ひょこっ…なにかご用ですか？",
+        "おまたせしました、${name}！",
+    )
+
     fun random(name: String): String = pick(
         "${name}、お水飲んでますか？",
         "えへへ、呼びましたか？",

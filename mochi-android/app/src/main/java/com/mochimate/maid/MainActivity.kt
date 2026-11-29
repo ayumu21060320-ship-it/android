@@ -86,6 +86,7 @@ class MainActivity : Activity() {
             OverlayService.bodyChanged()
             android.widget.Toast.makeText(this, "3Dのリリをもう一度読み込みます", android.widget.Toast.LENGTH_SHORT).show()
         }
+        bindCheck(R.id.autoAway, prefs.autoAway) { prefs.autoAway = it }
         bindCheck(R.id.voiceOn, prefs.voiceEnabled) { prefs.voiceEnabled = it }
         bindCheck(R.id.voicePhones, prefs.voiceOnlyHeadphones) { prefs.voiceOnlyHeadphones = it }
         findViewById<Button>(R.id.voiceTest).setOnClickListener {
