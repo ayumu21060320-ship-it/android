@@ -18,6 +18,7 @@ import android.widget.TextView
 object Icons {
     private val NAMES: Map<String, String> = mapOf(
         "👟" to "directions_walk",
+        "🎙️" to "mic", "🎙" to "mic",
         "💰" to "account_balance_wallet",
         "☀️" to "sunny",
         "☀" to "sunny",

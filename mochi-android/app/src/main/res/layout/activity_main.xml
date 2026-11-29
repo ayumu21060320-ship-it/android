@@ -433,6 +433,16 @@
                 android:text="おうちの家電（SwitchBot）"
                 android:textColor="@color/accent"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/openRecordVoice"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/button_sub_bg"
+                android:text="リリの声を録音する（声のAI用）"
+                android:textColor="@color/accent"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- 権限 -->

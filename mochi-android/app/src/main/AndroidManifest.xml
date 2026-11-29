@@ -228,5 +228,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".RecordVoiceActivity"
+            android:exported="false"
+            android:label="🎙 リリの声を録音"
+            android:screenOrientation="portrait" />
+
     </application>
 </manifest>
