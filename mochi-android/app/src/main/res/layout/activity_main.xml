@@ -126,6 +126,14 @@
                 android:textSize="16sp" />
 
             <CheckBox
+                android:id="@+id/aiHomeTalk"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ホーム画面のセリフも、AIでリリらしく言い直す（APIキーがある時）"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+
+            <CheckBox
                 android:id="@+id/autoAway"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

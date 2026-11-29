@@ -232,7 +232,7 @@ class OverlayService : Service() {
         handler.postDelayed(awayCheck, 30_000)
 
         // 登場のあいさつ。天気のお世話を選んでいれば、続けて今日の天気も伝える。
-        handler.postDelayed({ talk(MochiLines.greeting(prefs.masterName)) }, 400)
+        handler.postDelayed({ talkLili(MochiLines.greeting(prefs.masterName)) }, 400)
         if (prefs.careWeather) {
             talkCount = 2 // あいさつと天気は済んだので、次のタップはその続きから
             handler.postDelayed({ if (mochi != null) talkWeather() }, 4500)
@@ -626,7 +626,7 @@ class OverlayService : Service() {
                 slideTo(inside, 700) {
                     body?.walk(0, 0f)
                     px = mochiParams.x.toFloat(); py = mochiParams.y.toFloat()
-                    if (greet) talk(MochiLines.called(prefs.masterName))
+                    if (greet) talkLili(MochiLines.called(prefs.masterName))
                     then?.invoke()
                     if (prefs.driftEnabled) handler.postDelayed({ if (!away) startFling(0f, 0f) }, 4000)
                 }
@@ -777,32 +777,32 @@ class OverlayService : Service() {
         // あいさつ → (天気) → (カロリー) → ふつうのおしゃべり、の順にくり返す
         // おまかせされている項目だけを話題にする。カロリー・体重・お金は吹き出しに小さなグラフをつける
         val topics = buildList<() -> Unit> {
-            add { talk(MochiLines.greeting(name)) }
+            add { talkLili(MochiLines.greeting(name)) }
             if (prefs.careWeather) add { talkWeather() }
             if (prefs.careGarbage) {
                 val today = GarbageStore(this@OverlayService).on(java.time.LocalDate.now())
                 val tomorrow = GarbageStore(this@OverlayService).on(java.time.LocalDate.now().plusDays(1))
                 val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                if (today.isNotEmpty() && hour < 12) add { talk("今日は${GarbageStore.names(today)}の日ですよ！出しましたか？") }
-                else if (tomorrow.isNotEmpty() && hour >= 17) add { talk("明日は${GarbageStore.names(tomorrow)}の日です。忘れないでくださいね！") }
+                if (today.isNotEmpty() && hour < 12) add { talkLili("今日は${GarbageStore.names(today)}の日ですよ！出しましたか？") }
+                else if (tomorrow.isNotEmpty() && hour >= 17) add { talkLili("明日は${GarbageStore.names(tomorrow)}の日です。忘れないでくださいね！") }
             }
-            if (prefs.careCalorie) add { talkWith(CalorieStore(this@OverlayService).line(name), BubbleVisuals::calorie) }
-            if (prefs.careWeight) add { talkWith(WeightStore(this@OverlayService).line(name), BubbleVisuals::weight) }
+            if (prefs.careCalorie) add { talkWithLili(CalorieStore(this@OverlayService).line(name), BubbleVisuals::calorie) }
+            if (prefs.careWeight) add { talkWithLili(WeightStore(this@OverlayService).line(name), BubbleVisuals::weight) }
             if (prefs.careCondition) add { talkCondition() }
-            if (prefs.careMoney) add { talkWith(MoneyStore(this@OverlayService).line(name), BubbleVisuals::money) }
+            if (prefs.careMoney) add { talkWithLili(MoneyStore(this@OverlayService).line(name), BubbleVisuals::money) }
             if (prefs.careSchedule) {
                 val next = ScheduleStore(this@OverlayService).upcoming().firstOrNull { it.date == java.time.LocalDate.now() }
-                if (next != null) add { talk("今日は${next.timeText()}から「${next.title}」がありますよ！") }
+                if (next != null) add { talkLili("今日は${next.timeText()}から「${next.title}」がありますよ！") }
             }
             if (prefs.careTodo) {
                 val left = TodoStore(this@OverlayService).today().filter { !it.done }
-                if (left.isNotEmpty()) add { talk("今日のやること、あと${left.size}つです。「${left.first().text}」からいきましょ！") }
+                if (left.isNotEmpty()) add { talkLili("今日のやること、あと${left.size}つです。「${left.first().text}」からいきましょ！") }
             }
         }
         val i = (talkCount - 1) % (topics.size + 1)
         when {
             i < topics.size -> topics[i]()
-            else -> talk(MochiLines.random(name))
+            else -> talkLili(MochiLines.random(name))
         }
     }
 
@@ -844,7 +844,7 @@ class OverlayService : Service() {
     private fun talkWeather() {
         talk("お天気を調べてきますね…")
         WeatherRepository.today(prefs) { w ->
-            if (mochi != null) talk(WeatherRepository.line(w, prefs))
+            if (mochi != null) talkLili(WeatherRepository.line(w, prefs))
         }
     }
 
@@ -939,7 +939,7 @@ class OverlayService : Service() {
                 if (since in 0..90) {
                     Routine.markBedNudged(this@OverlayService)
                     val wake = Routine.usual(this@OverlayService, Routine.isWeekend(java.time.LocalDate.now().plusDays(if (hour >= 12) 1 else 0))).wake
-                    talk("${prefs.masterName}、いつも寝てる時間ですよ…" + (wake?.let { "明日も${Routine.hhmm(it)}ごろ起きるなら、そろそろ寝ませんか？" } ?: "そろそろ寝ませんか？"))
+                    talkLili("${prefs.masterName}、いつも寝てる時間ですよ…" + (wake?.let { "明日も${Routine.hhmm(it)}ごろ起きるなら、そろそろ寝ませんか？" } ?: "そろそろ寝ませんか？"))
                 }
             }
             // 夜8時をすぎてやることが残っていたら、1日1回だけ声をかける
@@ -949,7 +949,7 @@ class OverlayService : Service() {
                 val left = todo.today().filter { !it.done }
                 if (left.isNotEmpty()) {
                     todo.lastNudge = todayStr
-                    talk("${prefs.masterName}、今日のやること、まだ${left.size}つ残ってますよ〜\n「${left.first().text}」とか…できそうですか？")
+                    talkLili("${prefs.masterName}、今日のやること、まだ${left.size}つ残ってますよ〜\n「${left.first().text}」とか…できそうですか？")
                 }
             }
             // 朝(6〜11時)に1回、今日の調子を聞く
@@ -962,7 +962,7 @@ class OverlayService : Service() {
             if (prefs.careCalorie && hour >= 21 && prefs.lastDietReview != today && rich == null) {
                 prefs.lastDietReview = today
                 body?.react()
-                talkWith(DietScore.review(CalorieStore(this@OverlayService), prefs.masterName), BubbleVisuals::calorie)
+                talkWithLili(DietScore.review(CalorieStore(this@OverlayService), prefs.masterName), BubbleVisuals::calorie)
             }
             handler.postDelayed(this, 10 * 60_000)
         }
@@ -976,7 +976,7 @@ class OverlayService : Service() {
             val hour = java.time.LocalTime.now().hour
             if (!prefs.careRoutine || hour !in 4..11 || Routine.greetedToday(this@OverlayService)) return
             Routine.markGreeted(this@OverlayService)
-            handler.postDelayed({ talk(morningLine()) }, 1500)
+            handler.postDelayed({ talkLili(morningLine()) }, 1500)
         }
     }
 
@@ -1030,6 +1030,17 @@ class OverlayService : Service() {
     }
 
     // ---------- 吹き出し ----------
+
+    /** リリの言葉で言い直してから話す(AI がない時はそのまま) */
+    private fun talkLili(text: String) {
+        if (hidden) return
+        body?.react()
+        LiliBrain.phrase(this, text) { talk(it) }
+    }
+
+    private fun talkWithLili(text: String, visual: (Context) -> View) {
+        LiliBrain.phrase(this, text) { talkWith(it, visual) }
+    }
 
     private fun talk(text: String) {
         if (hidden) return
@@ -1331,10 +1342,7 @@ class OverlayService : Service() {
         /** ほかの場所(通知の読み取りなど)から、メイドさんにしゃべってもらう */
         fun say(text: String) {
             val s = instance ?: return
-            s.handler.post {
-                s.body?.react()
-                s.talk(text)
-            }
+            s.handler.post { s.talkLili(text) }
         }
 
         fun start(context: Context) {

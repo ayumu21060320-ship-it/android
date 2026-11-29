@@ -201,6 +201,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("away_minutes", 10)
         set(value) = sp.edit().putInt("away_minutes", value).apply()
 
+    /** ホーム画面のリリのセリフも AI で言い直す(API キーがある時だけ) */
+    var aiHomeTalk: Boolean
+        get() = sp.getBoolean("ai_home_talk", true)
+        set(value) = sp.edit().putBoolean("ai_home_talk", value).apply()
+
     /** リリから話しかける(話題をふる・あなたのことを聞いて覚える) */
     var liliTalk: Boolean
         get() = sp.getBoolean("lili_talk", true)

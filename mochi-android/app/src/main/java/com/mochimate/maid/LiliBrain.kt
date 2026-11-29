@@ -108,6 +108,58 @@ object LiliBrain {
         }
     }
 
+    // ---------- ホーム画面の吹き出しを、リリの言葉で言い直す ----------
+
+    private const val PHRASE_DAILY_LIMIT = 60
+
+    /**
+     * 決まった文(天気・あいさつ・予定など)を、リリらしい一言に言い直す。
+     * API キーがない時・回数の上限・うまくいかない時は、もとの文のまま返す。必ず1回だけ done を呼ぶ。
+     */
+    fun phrase(context: Context, content: String, done: (String) -> Unit) {
+        val prefs = Prefs(context)
+        val key = prefs.anthropicKey
+        val sp = context.getSharedPreferences("mochi_phrase", Context.MODE_PRIVATE)
+        val today = java.time.LocalDate.now().toString()
+        val count = if (sp.getString("date", "") == today) sp.getInt("n", 0) else 0
+        if (key.isNullOrBlank() || !prefs.aiHomeTalk || count >= PHRASE_DAILY_LIMIT) { done(content); return }
+        sp.edit().putString("date", today).putInt("n", count + 1).apply()
+        var finished = false
+        fun once(s: String) = main.post { if (!finished) { finished = true; done(s) } }
+        // 6秒で返ってこなければ、もとの文で話す
+        main.postDelayed({ once(content) }, 6000)
+        val store = ChatStore(context)
+        io.execute {
+            val out = runCatching {
+                val params = MessageCreateParams.builder()
+                    .model(MODEL)
+                    .maxTokens(200L)
+                    .thinking(ThinkingConfigDisabled.builder().build())
+                    .systemOfTextBlockParams(
+                        listOf(
+                            TextBlockParam.builder().text(LiliPersona.SYSTEM)
+                                .cacheControl(CacheControlEphemeral.builder().build()).build(),
+                            TextBlockParam.builder().text(situation(context, store)).build(),
+                        ),
+                    )
+                    .addUserMessage(
+                        "【ホーム画面の吹き出し】あなた(リリ)が、ホーム画面からご主人様に自分から話しかける一言を書いてください。\n" +
+                            "伝えたい内容は下のとおりです。\n" +
+                            "- 友達に話しかけるみたいに、リリの口調で。天気予報やアナウンスみたいに数字を全部並べない。大事なことを1つか2つだけ。\n" +
+                            "- 数字・日時・予定の名前などの事実は、変えたり作ったりしない。\n" +
+                            "- 1〜2文、60文字くらいまで。吹き出し1つ分だけを出力（かぎかっこや説明はつけない）。\n\n" +
+                            "伝えたい内容：\n$content",
+                    )
+                    .build()
+                val res = client(key).messages().create(params)
+                if (res.stopReason().orElse(null) == StopReason.REFUSAL) null
+                else res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n").trim()
+                    .removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 }
+            }.getOrNull()
+            once(out ?: content)
+        }
+    }
+
     private fun finish(store: ChatStore, lines: List<String>, callback: (List<String>) -> Unit) {
         val now = System.currentTimeMillis()
         lines.forEachIndexed { i, l -> store.add(ChatMessage(false, l, now + i)) }
