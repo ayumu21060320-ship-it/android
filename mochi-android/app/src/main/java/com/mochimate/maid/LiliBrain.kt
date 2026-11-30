@@ -212,6 +212,13 @@ object LiliBrain {
             val m = MoneyStore(context)
             b.append("【今月使ったお金】${MoneyStore.yen(m.monthTotal())} / 予算${MoneyStore.yen(m.monthlyBudget)}\n")
         }
+        runCatching { Routine.history(context, 2)[java.time.LocalDate.now()] }.getOrNull()?.let { r ->
+            r.sleepMinutes?.let { b.append("【ゆうべの睡眠】${it / 60}時間${it % 60}分くらい（画面が消えていた時間から）\n") }
+            r.back?.let { b.append("【今日帰ってきた時間】${Routine.hhmm(it)}\n") }
+        }
+        runCatching { ScreenTime.today(context).sumOf { it.second } }.getOrNull()?.takeIf { it > 0 }?.let {
+            b.append("【今日スマホを見た時間】${ScreenTime.hm(it)}\n")
+        }
         WeatherRepository.cachedToday(prefs)?.let { b.append("【今日の天気】${it.label} ${it.temp.roundToInt()}℃\n") }
         if (prefs.homeEnabled) b.append("【いまおうちにいる？】${if (prefs.lastHomeEntered) "たぶんいる" else "たぶん外"}\n")
         val note = store.notebook

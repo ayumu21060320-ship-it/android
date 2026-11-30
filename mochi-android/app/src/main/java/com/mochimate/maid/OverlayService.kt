@@ -495,15 +495,29 @@ class OverlayService : Service() {
     /** 話題をふって、返事のボタンを出す。選ばれたら答えて、覚えておく */
     private fun startLiliTalk(t: LiliTalk.Talk) {
         LiliTalk.markShown(this, t)
+        val care = t.id.startsWith("care_")
+        // 気づかいは、AI がつながっていれば今日の様子やノートをふまえて言いかえる
+        if (care) LiliBrain.phrase(this, t.line) { said -> showLiliTalk(t, said, care) } else showLiliTalk(t, t.line, care)
+    }
+
+    private fun showLiliTalk(t: LiliTalk.Talk, line: String, care: Boolean) {
+        if (rich != null || hidden) return
+        val talkChip = "話を聞いて"
         showRich(CardSpec(
             icon = null, appLabel = "", title = "", body = null,
-            header = t.line,
-            chips = t.replies.map { it.label },
+            header = line,
+            chips = t.replies.map { it.label } + (if (care && t.replies.none { it.label == talkChip }) listOf(talkChip) else emptyList()),
             onChip = { label ->
                 val r = t.replies.firstOrNull { it.label == label }
                 handler.post {
                     dismissRich()
-                    if (r != null) {
+                    if (care && (label == talkChip || r?.label == talkChip)) {
+                        // チャットで続きを話す(AI につながっていれば自由に会話)
+                        startActivity(Intent(this, ChatActivity::class.java)
+                            .putExtra(ChatActivity.EXTRA_CARE, line)
+                            .putExtra(ChatActivity.EXTRA_CARE_ANSWER, "ちょっと話を聞いてほしいな")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } else if (r != null) {
                         r.remember?.let { (k, v) -> LiliTalk.remember(this, k, v, NOTE_LABELS[k] ?: k) }
                         body?.react()
                         talk(r.answer)
@@ -545,12 +559,15 @@ class OverlayService : Service() {
     /** 10分ごとの見回りから: そっとしておくべき時以外は、ときどき自分から話しかける */
     private fun maybeLiliTalk(hour: Int) {
         if (!prefs.liliTalk || hidden || away || rich != null || bubbleShown || FocusService.running) return
-        if (hour !in 8..22) return
+        // 夜中は、夜ふかしの気づかいだけ
+        val night = hour !in 8..22
+        if (night && hour !in 0..3) return
         if (LiliTalk.countToday(this) >= 6) return
         val now = System.currentTimeMillis()
         if (now - LiliTalk.lastAt(this) < 60 * 60_000L) return
         if (now - lastTouchAt < 2 * 60_000L) return // 今さわっている最中は話しかけない
         if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
+        if (night) { LiliTalk.cares(this, prefs.masterName).firstOrNull { it.id.startsWith("care_late") }?.let { if (!LiliTalk.shownToday(this, it.id)) startLiliTalk(it) }; return }
         if (Random.nextInt(2) == 0) return
         LiliTalk.next(this, prefs.masterName)?.let { startLiliTalk(it) }
     }

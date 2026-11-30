@@ -141,6 +141,12 @@ class ChatActivity : Activity() {
         }
         typing.text = statusText()
         if (intent?.getBooleanExtra(EXTRA_VOICE, false) == true) list.post { startConversation() }
+        // ホーム画面の気づかいから「話を聞いて」で来た時: リリの声かけを会話に残して、続きを AI が話す
+        intent?.getStringExtra(EXTRA_CARE)?.let { care ->
+            intent.removeExtra(EXTRA_CARE)
+            addBubble(ChatMessage(false, care, System.currentTimeMillis()), save = true)
+            list.post { sendText(intent.getStringExtra(EXTRA_CARE_ANSWER) ?: "ちょっと話を聞いてほしい") }
+        }
     }
 
     override fun onPause() {
@@ -305,6 +311,10 @@ class ChatActivity : Activity() {
         val text = input.text.toString().trim()
         if (text.isEmpty() || waiting) return
         input.setText("")
+        sendText(text)
+    }
+
+    private fun sendText(text: String) {
         // 自分の吹き出しは保存せずに表示だけ(保存は LiliBrain がする)
         addBubble(ChatMessage(true, text, System.currentTimeMillis()), save = false)
         scrollDown()
@@ -370,6 +380,8 @@ class ChatActivity : Activity() {
     companion object {
         /** true なら、開いたらすぐ声で会話を始める */
         const val EXTRA_VOICE = "voice"
+        const val EXTRA_CARE = "care"
+        const val EXTRA_CARE_ANSWER = "care_answer"
         private const val REQ_MIC = 7304
     }
 

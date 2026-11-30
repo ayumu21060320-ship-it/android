@@ -32,6 +32,7 @@ object LiliTalk {
 
     private fun used(c: Context, id: String) = sp(c).contains("t_$id")
     private fun markUsed(c: Context, id: String) = sp(c).edit().putString("t_$id", LocalDate.now().toString()).apply()
+    fun shownToday(c: Context, id: String) = used(c, id)
     private fun usedToday(c: Context, id: String) = sp(c).getString("t_$id", null) == LocalDate.now().toString()
 
     /** 今日リリから話しかけた回数 */
@@ -48,12 +49,119 @@ object LiliTalk {
 
     // ---------- 話題をえらぶ ----------
     fun next(c: Context, name: String): Talk? {
+        cares(c, name).firstOrNull { !used(c, it.id) }?.let { return it }
         followUps(c).firstOrNull { !used(c, it.id) }?.let { return it }
         if (Random.nextInt(3) == 0) callbacks(c, name).firstOrNull { !usedToday(c, it.id) }?.let { return it }
         // あなたのことを聞くのは 1 日 2 つまで
         val askedToday = QUESTIONS.count { usedToday(c, it.id) }
         if (askedToday < 2) QUESTIONS.firstOrNull { !used(c, it.id) }?.let { return it }
         return LILI_STORIES.filter { !usedToday(c, it.id) }.randomOrNull()
+    }
+
+    /**
+     * 気づかい: 寝不足・夜ふかし・スマホの見すぎ・帰りがおそい・調子が悪い・寒い/雨・お金・ごはん抜き…
+     * アプリが知っていることから「あれ？」に気づいて、先に声をかける。どれも1日1回まで。
+     */
+    fun cares(c: Context, name: String): List<Talk> {
+        val out = ArrayList<Talk>()
+        val prefs = Prefs(c)
+        val today = LocalDate.now()
+        val now = LocalTime.now()
+        val hour = now.hour
+        val rhythm = runCatching { Routine.history(c, 2)[today] }.getOrNull()
+
+        // 夜ふかし(0〜3時にさわっている)
+        if (hour in 0..3) {
+            out += Talk("care_late_$today", "${name}、まだ起きてたんですか…？眠れないですか？", listOf(
+                Reply("眠れない", "そっか…じゃあ、眠くなるまでここにいますね。画面は暗くして、目をとじるだけでもちがいますよ。"),
+                Reply("やることがある", "えらいけど…無理は禁物です！終わったらすぐ寝るって約束ですよ？"),
+                Reply("もう寝る", "えへへ、おやすみなさい。あったかくして寝てくださいね♪"),
+            ))
+        }
+        // 寝不足(ゆうべ5時間半より少ない)
+        rhythm?.sleepMinutes?.let { m ->
+            if (m in 60 until 330 && hour in 6..14) {
+                val h = m / 60; val mm = m % 60
+                out += Talk("care_sleep_$today", "${name}、ゆうべ${h}時間${if (mm > 0) "${mm}分" else ""}くらいしか寝てないみたいです…。眠くないですか？", listOf(
+                    Reply("眠い", "ですよね…今日は早めに寝ましょう！お昼に少し目をとじるのもおすすめです。"),
+                    Reply("大丈夫", "ならよかったです！でも、今夜はちゃんと寝てくださいね。見張ってますから！"),
+                    Reply("忙しくて", "おつかれさまです…がんばりすぎないでくださいね。わたし、応援してます！"),
+                ))
+            }
+        }
+        // 帰りがおそい(20時半より後に帰ってきた)
+        rhythm?.back?.let { b ->
+            if (b >= 20 * 60 + 30 && hour >= 20 && now.hour * 60 + now.minute - b in 0..120) {
+                out += Talk("care_back_$today", "おかえりなさい、${name}。今日おそかったですね…おつかれさまでした。", listOf(
+                    Reply("つかれた", "よしよし…ごはん食べて、お風呂入って、今日はもう休みましょ。"),
+                    Reply("まあまあ", "えらいです！ゆっくりしてくださいね♪"),
+                    Reply("楽しかった", "それならよかったです！あとでお話聞かせてくださいね♪"),
+                ))
+            }
+        }
+        // 調子が悪いと教えてくれた日
+        if (prefs.careCondition && hour >= 12) {
+            val d = ConditionStore(c).get()
+            val low = listOfNotNull(d.body, d.mood).minOrNull()
+            if (low != null && low <= 2) out += Talk("care_cond_$today", "${name}、朝しんどいって言ってましたけど…今はどうですか？", listOf(
+                Reply("少しよくなった", "よかったぁ…！でも、今日はやさしめにいきましょうね。"),
+                Reply("まだしんどい", "そっか…無理しないで、できることだけで十分です。わたし、ここにいますからね。"),
+                Reply("話を聞いて", "はいっ、なんでも聞きます！チャットで話しかけてくださいね。"),
+            ))
+        }
+        // スマホを長く見ている(20時以降で5時間以上)
+        if (hour >= 20) {
+            val total = runCatching { ScreenTime.today(c).sumOf { it.second } }.getOrDefault(0L)
+            if (total >= 5 * 3_600_000L) out += Talk("care_screen_$today", "今日スマホ${ScreenTime.hm(total)}も見てますよ…目、つかれてないですか？", listOf(
+                Reply("つかれた", "ですよね…少し遠くを見て、目をとじて休ませてあげてください。"),
+                Reply("大丈夫", "ほんとですか〜？寝る前は少し休ませてあげてくださいね。"),
+            ))
+        }
+        // 寒い日・雨の日(朝)
+        WeatherRepository.cachedToday(prefs)?.let { w ->
+            if (hour in 6..10) {
+                if (w.isRainy || w.rainChance >= 60) out += Talk("care_rain_$today", "今日は雨みたいです。傘、持ちました？ぬれないように気をつけてくださいね。", listOf(
+                    Reply("持った", "えらいです！いってらっしゃい♪"),
+                    Reply("忘れてた", "あぶなかった〜！言ってよかったです。"),
+                ))
+                else if (w.min <= 5) out += Talk("care_cold_$today", "今日は${w.min.toInt()}℃まで下がるみたいです…あったかくしてくださいね！", listOf(
+                    Reply("ありがとう", "えへへ、かぜひかないでくださいね♪"),
+                    Reply("寒いの苦手", "わかります…マフラーと手ぶくろ、忘れずに！"),
+                ))
+            }
+        }
+        // お金(予算の9割をこえた)
+        if (prefs.careMoney) {
+            val m = MoneyStore(c)
+            val budget = m.monthlyBudget
+            if (budget > 0 && m.monthTotal() >= budget * 9 / 10 && today.dayOfMonth < 25) {
+                out += Talk("care_money_${today.year}_${today.monthValue}", "${name}、今月のお金、予算の9割くらいまで来ちゃってます…。あとちょっと、一緒に気をつけましょ！", listOf(
+                    Reply("わかった", "はいっ！わたしも見守りますね。むだづかい見つけたら言いますよ？"),
+                    Reply("必要だった", "そういう月もありますよね。責めてないですよ、えへへ。"),
+                ))
+            }
+        }
+        // ごはん(15時までにお昼の記録がない。ふだん記録している人だけ)
+        if (prefs.careCalorie && hour in 15..17) {
+            val cal = CalorieStore(c)
+            if (cal.todayEntries().none { it.meal == Meal.LUNCH } && cal.todayEntries().isNotEmpty()) {
+                out += Talk("care_lunch_$today", "${name}、お昼ごはん食べました？記録がないから気になっちゃって…", listOf(
+                    Reply("食べた", "よかった！記録わすれですね、えへへ。"),
+                    Reply("食べてない", "えーっ！少しでもいいから何か食べてください〜！"),
+                    Reply("時間なかった", "いそがしかったんですね…夜はしっかり食べましょうね。"),
+                ))
+            }
+        }
+        // 金曜の夜・月曜の朝
+        if (today.dayOfWeek == java.time.DayOfWeek.FRIDAY && hour >= 19) out += Talk("care_fri_$today", "${name}、今週もおつかれさまでした！がんばりましたね♪", listOf(
+            Reply("ありがとう", "えへへ、週末はゆっくりしてくださいね！"),
+            Reply("つかれた", "よしよし…今夜はなんにもしなくていいですからね。"),
+        ))
+        if (today.dayOfWeek == java.time.DayOfWeek.MONDAY && hour in 7..10) out += Talk("care_mon_$today", "月曜日ですね…ちょっとだるいですよね。むりしすぎず、いきましょう！", listOf(
+            Reply("がんばる", "その意気です！わたしも応援してます、フレー！"),
+            Reply("行きたくない", "わかります…でも、帰ってきたらいっぱいほめますから！"),
+        ))
+        return out
     }
 
     /** 記録の「その後」 */
