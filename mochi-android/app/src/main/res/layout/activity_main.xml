@@ -38,7 +38,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="8dp"
-            android:text="🎀 リリ"
+            android:text="リリ"
             android:textColor="@color/ink_sub"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -150,7 +150,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="22dp"
-            android:text="💬 会話と声"
+            android:text="会話と声"
             android:textColor="@color/ink_sub"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -305,7 +305,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="22dp"
-            android:text="🧹 お世話"
+            android:text="お世話"
             android:textColor="@color/ink_sub"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -405,7 +405,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="22dp"
-            android:text="🏠 おうち・連携"
+            android:text="おうち・連携"
             android:textColor="@color/ink_sub"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -488,7 +488,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="22dp"
-            android:text="⚙️ そのほか"
+            android:text="そのほか"
             android:textColor="@color/ink_sub"
             android:textSize="14sp"
             android:textStyle="bold" />
