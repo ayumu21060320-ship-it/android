@@ -506,12 +506,14 @@ class OverlayService : Service() {
         showRich(CardSpec(
             icon = null, appLabel = "", title = "", body = null,
             header = line,
-            chips = t.replies.map { it.label } + (if (care && t.replies.none { it.label == talkChip }) listOf(talkChip) else emptyList()),
+            chips = t.replies.map { it.label } + (if (care && t.replies.none { it.label == talkChip || it.label == LiliTalk.NOTE_CHIP }) listOf(talkChip) else emptyList()),
             onChip = { label ->
                 val r = t.replies.firstOrNull { it.label == label }
                 handler.post {
                     dismissRich()
-                    if (care && (label == talkChip || r?.label == talkChip)) {
+                    if (label == LiliTalk.NOTE_CHIP) {
+                        startActivity(Intent(this, InsightsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } else if (care && (label == talkChip || r?.label == talkChip)) {
                         // チャットで続きを話す(AI につながっていれば自由に会話)
                         startActivity(Intent(this, ChatActivity::class.java)
                             .putExtra(ChatActivity.EXTRA_CARE, line)

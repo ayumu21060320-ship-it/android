@@ -170,6 +170,74 @@ object Insights {
         return out.sortedByDescending { it.strength }
     }
 
+    // ---------- 1週間まとめ ----------
+
+    data class Week(val lines: List<String>, val say: String, val hasData: Boolean)
+
+    private fun avgI(xs: List<Int?>) = xs.filterNotNull().takeIf { it.size >= 3 }?.average()
+    private fun hm(m: Double) = "${(m / 60).toInt()}時間${(m % 60).toInt()}分"
+    private fun clock(m: Double) = "%d:%02d".format((m / 60).toInt() % 24, (m % 60).toInt())
+
+    /** きのうまでの7日と、その前の7日をくらべる */
+    fun week(c: Context, name: String): Week {
+        val all = runCatching { days(c, 14) }.getOrDefault(emptyList())
+        val now = all.take(7); val before = all.drop(7)
+        val lines = ArrayList<String>()
+        val good = ArrayList<String>(); val care = ArrayList<String>()
+        avgI(now.map { it.sleep })?.let { s ->
+            val p = avgI(before.map { it.sleep })
+            lines += "睡眠　1日 ${hm(s)}" + (p?.let { "（先週より${if (s >= p) "+" else "−"}${Math.abs(Math.round(s - p))}分）" } ?: "")
+            if (p != null && s - p >= 20) good += "先週よりよく寝られてました"
+            if (s < 360) care += "睡眠がちょっと少なめでした"
+        }
+        avgI(now.map { it.back })?.let { lines += "帰った時間　だいたい ${clock(it)}" }
+        now.mapNotNull { it.steps }.takeIf { it.size >= 3 }?.average()?.let { st ->
+            val p = before.mapNotNull { it.steps }.takeIf { it.size >= 3 }?.average()
+            lines += "歩数　1日 ${"%,d".format(st.toLong())}歩" + (p?.let { "（先週 ${"%,d".format(it.toLong())}歩）" } ?: "")
+            if (p != null && st - p >= 1000) good += "先週よりたくさん歩いてました"
+        }
+        if (now.count { it.spend > 0 } >= 3) {
+            val t = now.sumOf { it.spend }
+            val p = before.takeIf { b -> b.count { it.spend > 0 } >= 3 }?.sumOf { it.spend }
+            lines += "使ったお金　${MoneyStore.yen(t)}" + (p?.let { "（先週 ${MoneyStore.yen(it)}）" } ?: "")
+            if (p != null && p - t >= 1000) good += "お金も先週より${MoneyStore.yen(p - t)}少なかったです"
+            if (p != null && t - p >= 5000) care += "お金は先週より少し多めでした"
+        }
+        now.mapNotNull { it.mood }.takeIf { it.size >= 3 }?.average()?.let { m ->
+            lines += "調子　平均 ${"%.1f".format(m)} / 5"
+            if (m >= 4) good += "調子のいい日が多かったです" else if (m < 2.5) care += "しんどい日が多かったみたいです"
+        }
+        val say = when {
+            lines.isEmpty() -> "${name}、1週間おつかれさまでした！記録がたまったら、まとめもお伝えしますね♪"
+            good.isNotEmpty() -> "${name}、1週間のまとめです！${good.take(2).joinToString("し、")}。えらいです♪" +
+                (care.firstOrNull()?.let { " でも、$it。来週はそこだけ一緒に気をつけましょ！" } ?: "")
+            care.isNotEmpty() -> "${name}、1週間おつかれさまでした。${care.first()}…来週は、ちょっとだけ自分にやさしくしましょうね。"
+            else -> "${name}、1週間おつかれさまでした！先週とだいたい同じペースでしたよ。安定してるのもえらいです♪"
+        }
+        return Week(lines, say, lines.isNotEmpty())
+    }
+
+    // ---------- データのたまり具合 ----------
+
+    data class Progress(val label: String, val days: Int)
+
+    /** 28日のうち、それぞれの記録がある日数 */
+    fun progress(c: Context): List<Progress> {
+        val ds = runCatching { days(c) }.getOrDefault(emptyList())
+        val p = Prefs(c)
+        return buildList {
+            add(Progress("睡眠（自動）", ds.count { it.sleep != null }))
+            if (p.homeEnabled) add(Progress("帰った時間（自動）", ds.count { it.back != null }))
+            add(Progress("歩数（自動）", ds.count { it.steps != null }))
+            if (p.careMoney) add(Progress("お金", ds.count { it.spend > 0 }))
+            if (p.careCondition) add(Progress("調子", ds.count { it.mood != null }))
+            if (p.careCalorie) add(Progress("ごはん", ds.count { it.kcal != null }))
+        }
+    }
+
+    /** 気づきやすくなる目安の日数 */
+    const val ENOUGH_DAYS = 14
+
     /** AI に渡す用(上から3つ) */
     fun facts(c: Context, name: String): String? =
         find(c, name).take(3).takeIf { it.isNotEmpty() }?.joinToString("\n") { "・${it.fact}" }

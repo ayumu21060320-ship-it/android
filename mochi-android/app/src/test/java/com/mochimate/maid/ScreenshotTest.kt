@@ -63,6 +63,7 @@ class ScreenshotTest {
             "weight" to WeightActivity::class.java,
             "money" to MoneyActivity::class.java,
             "moneyreport" to MoneyReportActivity::class.java,
+            "insights" to InsightsActivity::class.java,
             "todo" to TodoActivity::class.java,
             "schedule" to ScheduleActivity::class.java,
             "focus" to FocusActivity::class.java,

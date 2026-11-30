@@ -50,6 +50,8 @@ object Icons {
         "📶" to "wifi",
         "🕰️" to "schedule",
         "🕰" to "schedule",
+        "💡" to "lightbulb",
+        "📊" to "bar_chart",
         "🩺" to "ecg_heart",
         "📏" to "straighten",
         "🔍" to "search",

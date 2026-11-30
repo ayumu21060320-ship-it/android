@@ -189,6 +189,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             if (prefs.careFocus) add(::focusTile)
             if (prefs.careScreenTime) add(::screenTile)
             if (prefs.careRoutine) add(::routineTile)
+            add(::insightTile)
         }
         if (tiles.isEmpty()) {
             card(col).apply {
@@ -294,6 +295,21 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         c.addView(text("体調 ${ConditionStore.face(t.body)}", 22f).apply { setPadding(0, px(6), 0, 0) })
         c.addView(text("気分 ${ConditionStore.face(t.mood)}", 22f))
+    }
+
+    private fun insightTile(c: LinearLayout) {
+        c.setOnClickListener { open(InsightsActivity::class.java) }
+        header(c, "💡 リリの気づき", "›")
+        val found = Insights.find(a, prefs.masterName)
+        if (found.isNotEmpty()) {
+            c.addView(text("${found.size}つ", 26f, a.getColor(R.color.ink), bold = true).apply { setPadding(0, px(6), 0, 0) })
+            c.addView(text(found.first().fact, 12f, sub).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END })
+        } else {
+            val best = Insights.progress(a).maxByOrNull { it.days }
+            c.addView(text("まだ観察中…", 15f, a.getColor(R.color.ink), bold = true).apply { setPadding(0, px(6), 0, 0) })
+            best?.let { c.addView(text("${it.label.substringBefore("（")}：${it.days}日 / ${Insights.ENOUGH_DAYS}日", 13f, sub).apply { setPadding(0, px(4), 0, 0) }) }
+            c.addView(text("1週間のまとめも見られます ›", 13f, a.getColor(R.color.accent), bold = true).apply { setPadding(0, px(8), 0, 0) })
+        }
     }
 
     private fun routineTile(c: LinearLayout) {

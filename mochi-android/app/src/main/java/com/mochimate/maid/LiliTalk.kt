@@ -15,6 +15,9 @@ import kotlin.random.Random
  */
 object LiliTalk {
 
+    /** このチップを押すと「リリの気づき」画面を開く */
+    const val NOTE_CHIP = "気づきノートを見る"
+
     data class Reply(val label: String, val answer: String, val remember: Pair<String, String>? = null)
     data class Talk(val id: String, val line: String, val replies: List<Reply>)
 
@@ -161,8 +164,17 @@ object LiliTalk {
                     Reply("たしかに", "でしょ？わたし、ちゃんと見てるんですから！えへへ"),
                     Reply("気をつける", "はいっ！わたしも一緒に気をつけますね。むりはしなくていいですよ♪"),
                     Reply("そうかな？", "あれ、ちがいました？まだデータが少ないのかも…また見ておきますね！"),
+                    Reply(NOTE_CHIP, ""),
                 ))
             }
+        }
+        // 1週間まとめ(日曜の夜)
+        if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY && hour in 18..22) {
+            val w = Insights.week(c, name)
+            if (w.hasData) out += Talk("care_week_$today", w.say, listOf(
+                Reply(NOTE_CHIP, ""),
+                Reply("ありがとう", "えへへ、来週も一緒にがんばりましょうね♪"),
+            ))
         }
         // 金曜の夜・月曜の朝
         if (today.dayOfWeek == java.time.DayOfWeek.FRIDAY && hour >= 19) out += Talk("care_fri_$today", "${name}、今週もおつかれさまでした！がんばりましたね♪", listOf(
