@@ -66,7 +66,7 @@ object LiliBrain {
             val lines = try {
                 val params = MessageCreateParams.builder()
                     .model(MODEL)
-                    .maxTokens(400L)
+                    .maxTokens(200L)
                     .thinking(ThinkingConfigDisabled.builder().build())
                     .systemOfTextBlockParams(
                         listOf(
@@ -83,7 +83,12 @@ object LiliBrain {
                 if (res.stopReason().orElse(null) == StopReason.REFUSAL) {
                     listOf("うーん…その話は、わたしからはちょっとやめておきますね。", "ほかのお話ししましょ？")
                 } else {
-                    val text = res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
+                    var text = res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
+                    // 長すぎて途中で切れた時は、最後の「。！？」までにする
+                    if (res.stopReason().orElse(null) == StopReason.MAX_TOKENS) {
+                        val cut = text.indexOfLast { it in "。！？!?♪…" }
+                        if (cut > 0) text = text.substring(0, cut + 1)
+                    }
                     split(text)
                 }
             } catch (e: UnauthorizedException) {
@@ -172,7 +177,7 @@ object LiliBrain {
     fun split(text: String): List<String> =
         text.lines().map { it.trim().removePrefix("リリ：").removePrefix("リリ:").trim() }
             .filter { it.isNotEmpty() }
-            .take(4)
+            .take(2) // 一気にしゃべらない(ラリーにする)
             .ifEmpty { listOf("…えへへ") }
 
     /** 最近の会話(最大24件)。ご主人様から始まり、交互になるようにまとめる */
