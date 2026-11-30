@@ -83,5 +83,28 @@ class ScreenshotTest {
         )
         val only = System.getProperty("mochi.only")?.split(',')?.toSet()
         for ((n, cls) in screens) if (only == null || n in only) shoot(n, cls)
+        // タブの中身を、スクロールの下まで全部撮る
+        for ((n, tab) in listOf("tab_home" to 0, "tab_health" to 1, "tab_money" to 2, "tab_settings" to 3)) {
+            if (only != null && n !in only) continue
+            runCatching {
+                val ctrl = Robolectric.buildActivity(MainActivity::class.java).setup()
+                val a = ctrl.get()
+                MainActivity::class.java.getDeclaredMethod("showTab", Int::class.java).apply { isAccessible = true }.invoke(a, tab)
+                val root = a.window.decorView
+                root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, 1080, 2340)
+                fun find(v: View): android.widget.ScrollView? {
+                    if (v is android.widget.ScrollView && v.isShown) return v
+                    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+                    return null
+                }
+                val child = find(root)!!.getChildAt(0)
+                child.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                child.layout(0, 0, 1080, child.measuredHeight)
+                val bmp = Bitmap.createBitmap(1080, child.measuredHeight.coerceAtMost(12000), Bitmap.Config.ARGB_8888)
+                Canvas(bmp).apply { drawColor(android.graphics.Color.parseColor("#FFF7F2")); child.draw(this) }
+                File(out, "$n.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }.onFailure { File(out, "$n.error.txt").writeText(it.stackTraceToString()) }
+        }
     }
 }

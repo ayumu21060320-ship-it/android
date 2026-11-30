@@ -32,23 +32,32 @@
             android:textColor="@color/ink"
             android:textSize="16sp" />
 
-        <!-- 呼び方 -->
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="8dp"
+            android:text="🎀 リリ"
+            android:textColor="@color/ink_sub"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
             android:padding="16dp">
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
                 android:text="あなたの呼び方"
                 android:textColor="@color/ink"
                 android:textSize="17sp"
                 android:textStyle="bold" />
-
             <EditText
                 android:id="@+id/name"
                 android:layout_width="match_parent"
@@ -59,25 +68,20 @@
                 android:maxLength="12"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-        </LinearLayout>
-
-        <!-- うごき -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="16dp">
-
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="10dp"
+                android:background="#F1E9EC" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
                 android:text="うごき"
                 android:textColor="@color/ink"
                 android:textSize="17sp"
                 android:textStyle="bold" />
-
             <CheckBox
                 android:id="@+id/drift"
                 android:layout_width="match_parent"
@@ -86,7 +90,6 @@
                 android:text="🎈 勝手にふわふわ動き回る"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-
             <CheckBox
                 android:id="@+id/hideFullscreen"
                 android:layout_width="match_parent"
@@ -94,7 +97,6 @@
                 android:text="🎬 ほかのアプリが全画面の時は隠れる（動画・ゲームなど）"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-
             <TextView
                 android:id="@+id/maidSizeLabel"
                 android:layout_width="match_parent"
@@ -103,20 +105,63 @@
                 android:text="📏 メイドさんの大きさ"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-
             <SeekBar
                 android:id="@+id/maidSize"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp" />
-
+            <CheckBox
+                android:id="@+id/autoAway"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="しばらくさわらないと、呼び鈴を残して画面の外でお休みする"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+            <TextView
+                android:id="@+id/awayLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="32dp"
+                android:paddingTop="4dp"
+                android:text="お休みするまで"
+                android:textColor="@color/ink"
+                android:textSize="15sp" />
+            <SeekBar
+                android:id="@+id/awayMinutes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="32dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp" />
             <Button
                 android:id="@+id/maid3dRetry"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="✨ 3Dのリリをもう一度読み込む（絵になってしまった時）" />
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/button_sub_bg"
+                android:text="3Dのリリを読み込み直す"
+                android:textColor="@color/accent"
+                android:textStyle="bold" />
+        </LinearLayout>
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="22dp"
+            android:text="💬 会話と声"
+            android:textColor="@color/ink_sub"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
             <CheckBox
                 android:id="@+id/liliTalk"
                 android:layout_width="match_parent"
@@ -124,7 +169,6 @@
                 android:text="リリから話しかけてくる（話題をふる・あなたのことを覚える）"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -164,32 +208,66 @@
                     android:textSize="15sp" />
             </RadioGroup>
 
-            <CheckBox
-                android:id="@+id/autoAway"
+            <View
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="しばらくさわらないと、呼び鈴を残して画面の外でお休みする"
-                android:textColor="@color/ink"
-                android:textSize="16sp" />
-
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="10dp"
+                android:background="#F1E9EC" />
             <TextView
-                android:id="@+id/awayLabel"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingStart="32dp"
-                android:paddingTop="4dp"
-                android:text="お休みするまで"
+                android:layout_marginTop="0dp"
+                android:text="AIのキー"
                 android:textColor="@color/ink"
-                android:textSize="15sp" />
-
-            <SeekBar
-                android:id="@+id/awayMinutes"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="32dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp" />
-
+                android:layout_marginTop="2dp"
+                android:text="console.anthropic.com で作った API キー（sk-ant- で始まる文字）を入れてください。キーはこのスマホの中だけに保存されます。話すたびに少し料金がかかります。"
+                android:textColor="@color/ink_sub"
+                android:textSize="13sp" />
+            <EditText
+                android:id="@+id/apiKey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="sk-ant-..."
+                android:importantForAutofill="no"
+                android:inputType="textPassword"
+                android:singleLine="true"
+                android:textColor="@color/ink"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/apiKeyStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/ink_sub"
+                android:textSize="13sp" />
+            <Button
+                android:id="@+id/openChat"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/button_sub_bg"
+                android:text="リリと話す"
+                android:textColor="@color/accent"
+                android:textStyle="bold" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="10dp"
+                android:background="#F1E9EC" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
+                android:text="声"
+                android:textColor="@color/ink"
+                android:textSize="17sp"
+                android:textStyle="bold" />
             <CheckBox
                 android:id="@+id/voiceOn"
                 android:layout_width="match_parent"
@@ -197,7 +275,6 @@
                 android:text="🔊 メイドさんがしゃべる（マナーモード中はイヤホンの時だけ）"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-
             <CheckBox
                 android:id="@+id/voicePhones"
                 android:layout_width="match_parent"
@@ -205,90 +282,75 @@
                 android:text="🎧 イヤホンをしている時だけしゃべる"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
-
             <Button
                 android:id="@+id/voiceTest"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="声を試す" />
-
+                android:layout_height="44dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/button_sub_bg"
+                android:text="声を試す"
+                android:textColor="@color/accent"
+                android:textStyle="bold" />
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingTop="4dp"
+                android:layout_marginTop="6dp"
                 android:text="リリの声（決まったセリフ）：VOICEVOX:春日部つむぎ"
-                android:textColor="@color/ink_sub"
-                android:textSize="12sp" />
-
-            <CheckBox
-                android:id="@+id/lockMaid"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="🔒 ロック画面を見た時にも出てくる"
-                android:textColor="@color/ink"
-                android:textSize="16sp" />
-
-            <Button
-                android:id="@+id/lockDiag"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginStart="32dp"
-                android:background="@drawable/button_sub_bg"
-                android:text="ロック画面の記録を見る"
                 android:textColor="@color/ink_sub"
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- おうち -->
-        <LinearLayout
-            android:id="@+id/homeCard"
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="16dp" />
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="22dp"
+            android:text="🧹 お世話"
+            android:textColor="@color/ink_sub"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
-        <!-- お世話の種類 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
             android:padding="16dp">
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="どんなお世話をしてほしい？"
+                android:layout_marginTop="0dp"
+                android:text="お世話してほしいこと"
                 android:textColor="@color/ink"
                 android:textSize="17sp"
                 android:textStyle="bold" />
-
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="選んだお世話のことを、タップした時に話してくれます"
-                android:textColor="@color/ink_sub"
-                android:textSize="13sp" />
-
-            <CheckBox
-                android:id="@+id/careWeather"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="☀️ 天気を教えてほしい"
+                android:layout_marginTop="2dp"
+                android:text="選んだものがホームに並んで、リリがお世話します"
+                android:textColor="@color/ink_sub"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:id="@+id/careChips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+            <TextView
+                android:id="@+id/weatherTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="天気を見る街"
                 android:textColor="@color/ink"
-                android:textSize="16sp" />
-
+                android:textSize="16sp"
+                android:textStyle="bold" />
             <LinearLayout
                 android:id="@+id/weatherBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="32dp"
-                android:layout_marginBottom="8dp"
+                                android:layout_marginBottom="8dp"
                 android:orientation="vertical">
 
                 <TextView
@@ -336,123 +398,49 @@
                     android:orientation="vertical" />
             </LinearLayout>
 
-            <CheckBox
-                android:id="@+id/careCalorie"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="🍙 カロリーを管理してほしい"
-                android:textColor="@color/ink"
-                android:textSize="16sp" />
-
-            <Button
-                android:id="@+id/openCalorie"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginStart="32dp"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/button_sub_bg"
-                android:text="健康管理をひらく"
-                android:textColor="@color/accent"
-                android:textStyle="bold" />
-
-            <CheckBox
-                android:id="@+id/careMoney"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="💰 家計簿をつけてほしい"
-                android:textColor="@color/ink"
-                android:textSize="16sp" />
-
-            <Button
-                android:id="@+id/openMoney"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginStart="32dp"
-                android:background="@drawable/button_sub_bg"
-                android:text="家計簿をひらく"
-                android:textColor="@color/accent"
-                android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- リリと話す(AI) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="22dp"
+            android:text="🏠 おうち・連携"
+            android:textColor="@color/ink_sub"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/homeCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
             android:padding="16dp">
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="💬 リリと話す（AI）"
-                android:textColor="@color/ink"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="console.anthropic.com で作った API キー（sk-ant- で始まる文字）を入れてください。キーはこのスマホの中だけに保存されます。話すたびに少し料金がかかります（Claude Haiku）。"
-                android:textColor="@color/ink_sub"
-                android:textSize="13sp" />
-
-            <EditText
-                android:id="@+id/apiKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="sk-ant-..."
-                android:importantForAutofill="no"
-                android:inputType="textPassword"
-                android:singleLine="true"
-                android:textColor="@color/ink"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/apiKeyStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/ink_sub"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/openChat"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/button_sub_bg"
-                android:text="リリと話す"
-                android:textColor="@color/accent"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- 連携 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
                 android:text="ほかのアプリと連携"
                 android:textColor="@color/ink"
                 android:textSize="17sp"
                 android:textStyle="bold" />
-
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="通知のお知らせ・支払いの自動記録・電池のお知らせ"
                 android:textColor="@color/ink_sub"
                 android:textSize="13sp" />
-
             <Button
                 android:id="@+id/openIntegration"
                 android:layout_width="match_parent"
@@ -462,7 +450,6 @@
                 android:text="連携の設定"
                 android:textColor="@color/accent"
                 android:textStyle="bold" />
-
             <Button
                 android:id="@+id/openSmartHome"
                 android:layout_width="match_parent"
@@ -472,24 +459,45 @@
                 android:text="おうちの家電（SwitchBot）"
                 android:textColor="@color/accent"
                 android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/openRecordVoice"
+            <View
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="10dp"
+                android:background="#F1E9EC" />
+            <CheckBox
+                android:id="@+id/lockMaid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="🔒 ロック画面を見た時にも出てくる"
+                android:textColor="@color/ink"
+                android:textSize="16sp" />
+            <Button
+                android:id="@+id/lockDiag"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginStart="32dp"
                 android:background="@drawable/button_sub_bg"
-                android:text="リリの声を録音する（声のAI用）"
-                android:textColor="@color/accent"
-                android:textStyle="bold" />
+                android:text="ロック画面の記録を見る"
+                android:textColor="@color/ink_sub"
+                android:textSize="13sp" />
         </LinearLayout>
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="22dp"
+            android:text="⚙️ そのほか"
+            android:textColor="@color/ink_sub"
+            android:textSize="14sp"
+            android:textStyle="bold" />
         <!-- 権限 -->
         <LinearLayout
             android:id="@+id/permissionCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/card_bg"
             android:orientation="vertical"
             android:padding="16dp">
@@ -522,6 +530,39 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
+                android:text="リリの声を録音する"
+                android:textColor="@color/ink"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="自分の声で、リリの声のAIを作る時に使います"
+                android:textColor="@color/ink_sub"
+                android:textSize="13sp" />
+            <Button
+                android:id="@+id/openRecordVoice"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/button_sub_bg"
+                android:text="録音をはじめる"
+                android:textColor="@color/accent"
+                android:textStyle="bold" />
+        </LinearLayout>
         <Button
             android:id="@+id/toggle"
             android:layout_width="match_parent"

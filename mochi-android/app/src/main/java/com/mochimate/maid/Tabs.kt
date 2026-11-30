@@ -93,7 +93,12 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         hero()
         requests()
         grid()
-        careChips()
+        // お世話の切りかえは設定タブへ
+        col.addView(text("お世話することを変える ›", 14f, a.getColor(R.color.accent), bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, px(18), 0, px(8))
+            setOnClickListener { goSettings() }
+        }, LinearLayout.LayoutParams(-1, -2))
     }
 
     /** リリからのお願い: まだの準備を、理由つきで1つずつ(使う時にお願いする) */
@@ -203,19 +208,20 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** おまかせされている項目だけ、2列のカードで並べる */
     private fun grid() {
         val tiles = buildList<(LinearLayout) -> Unit> {
+            // 毎日見るもの → 記録 → ときどき見るもの、の順
             if (prefs.careWeather) add(::weatherTile)
+            add(::insightTile)
+            if (prefs.careSchedule) add(::scheduleTile)
+            if (prefs.careTodo) add(::todoTile)
+            if (prefs.careMoney) add(::moneyTile)
             if (prefs.careCalorie) { add(::calorieTile); add(::scoreTile) }
             if (prefs.careWeight) add(::weightTile)
             if (prefs.careSteps && StepCounter.hasSensor(a)) add(::stepsTile)
             if (prefs.careCondition) add(::conditionTile)
-            if (prefs.careMoney) add(::moneyTile)
-            if (prefs.careSchedule) add(::scheduleTile)
-            if (prefs.careTodo) add(::todoTile)
+            if (prefs.careRoutine) add(::routineTile)
+            if (prefs.careScreenTime) add(::screenTile)
             if (prefs.careGarbage) add(::garbageTile)
             if (prefs.careFocus) add(::focusTile)
-            if (prefs.careScreenTime) add(::screenTile)
-            if (prefs.careRoutine) add(::routineTile)
-            add(::insightTile)
         }
         if (tiles.isEmpty()) {
             card(col).apply {
@@ -446,10 +452,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         c.addView(text(if (left >= 0) "1日 ${MoneyStore.yen(left / daysLeft)}までOK" else "予算オーバー中", 12f, sub).apply { setPadding(0, px(6), 0, 0) })
     }
 
-    private fun careChips() {
-        val c = card(col)
+    /** お世話してほしいこと(設定タブに出す)。切りかえたら onChange */
+    fun careChips(c: LinearLayout, onHome: () -> Unit = goSettings, onChange: () -> Unit) {
+        fun refresh() = onChange()
         fun group(title: String, note: String, items: List<Triple<String, Boolean, () -> Unit>>) {
-            c.addView(text(title, 14f, sub, bold = true).apply { setPadding(0, if (c.childCount > 0) px(14) else 0, 0, 0) })
+            c.addView(text(title, 14f, sub, bold = true).apply { setPadding(0, px(if (c.childCount > 0) 14 else 10), 0, 0) })
             val flow = FlowLayout(a).apply { setPadding(0, px(8), 0, 0) }
             for ((label, on, onClick) in items) {
                 flow.addView(text(label, 13f, if (on) Color.WHITE else ink, bold = on).apply {
@@ -461,31 +468,31 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             c.addView(flow)
             c.addView(text(note, 11f, sub).apply { setPadding(0, px(6), 0, 0) })
         }
+        group("記録とお知らせ", "タップでオン／オフ", listOf(
+            Triple("天気", prefs.careWeather) { prefs.careWeather = !prefs.careWeather; refresh() },
+            Triple("カロリー", prefs.careCalorie) { prefs.careCalorie = !prefs.careCalorie; refresh() },
+            Triple("体重", prefs.careWeight) { prefs.careWeight = !prefs.careWeight; refresh() },
+            Triple("歩数", prefs.careSteps) { prefs.careSteps = !prefs.careSteps; refresh() },
+            Triple("調子", prefs.careCondition) { prefs.careCondition = !prefs.careCondition; refresh() },
+            Triple("お金", prefs.careMoney) { prefs.careMoney = !prefs.careMoney; refresh() },
+            Triple("ゴミの日", prefs.careGarbage) { prefs.careGarbage = !prefs.careGarbage; GarbageAlarm.schedule(a); refresh() },
+            Triple("集中", prefs.careFocus) { prefs.careFocus = !prefs.careFocus; refresh() },
+            Triple("予定", prefs.careSchedule) { prefs.careSchedule = !prefs.careSchedule; refresh() },
+            Triple("やること", prefs.careTodo) { prefs.careTodo = !prefs.careTodo; refresh() },
+            Triple("スマホ時間", prefs.careScreenTime) { prefs.careScreenTime = !prefs.careScreenTime; refresh() },
+            Triple("生活リズム", prefs.careRoutine) { prefs.careRoutine = !prefs.careRoutine; refresh() },
+        ))
+        group("リリのお仕事", "おかえり・通知は、くわしい設定が開きます", listOf(
+            Triple("おかえり", prefs.homeEnabled) { onHome() },
+            Triple("通知", prefs.announceApps.isNotEmpty() || prefs.paymentApps.isNotEmpty()) { open(IntegrationActivity::class.java) },
+            Triple("ロック画面", prefs.lockScreenMaid) { prefs.lockScreenMaid = !prefs.lockScreenMaid; refresh() },
+            Triple("ふわふわ", prefs.driftEnabled) { prefs.driftEnabled = !prefs.driftEnabled; refresh() },
+        ))
         c.addView(text("💬 リリと話して、お世話を見直す ›", 14f, a.getColor(R.color.accent), bold = true).apply {
             setBackgroundResource(R.drawable.button_sub_bg)
             setPadding(px(14), px(8), px(14), px(8))
             setOnClickListener { a.startActivity(Intent(a, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_REVIEW, true)) }
-        }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = px(12) })
-        group("🎀 おまかせする項目", "選んだものがホームに並んで、メイドさんがお話ししてくれます", listOf(
-            Triple("☀️ 天気", prefs.careWeather) { prefs.careWeather = !prefs.careWeather; refresh() },
-            Triple("🍙 カロリー", prefs.careCalorie) { prefs.careCalorie = !prefs.careCalorie; refresh() },
-            Triple("⚖️ 体重", prefs.careWeight) { prefs.careWeight = !prefs.careWeight; refresh() },
-            Triple("👟 歩数", prefs.careSteps) { prefs.careSteps = !prefs.careSteps; refresh() },
-            Triple("😊 調子", prefs.careCondition) { prefs.careCondition = !prefs.careCondition; refresh() },
-            Triple("💰 お金", prefs.careMoney) { prefs.careMoney = !prefs.careMoney; refresh() },
-            Triple("🗑️ ゴミの日", prefs.careGarbage) { prefs.careGarbage = !prefs.careGarbage; GarbageAlarm.schedule(a); refresh() },
-            Triple("⏱️ 集中", prefs.careFocus) { prefs.careFocus = !prefs.careFocus; refresh() },
-            Triple("📅 予定", prefs.careSchedule) { prefs.careSchedule = !prefs.careSchedule; refresh() },
-            Triple("✅ やること", prefs.careTodo) { prefs.careTodo = !prefs.careTodo; refresh() },
-            Triple("📱 スマホ時間", prefs.careScreenTime) { prefs.careScreenTime = !prefs.careScreenTime; refresh() },
-            Triple("🕰️ 生活リズム", prefs.careRoutine) { prefs.careRoutine = !prefs.careRoutine; refresh() },
-        ))
-        group("🧹 メイドさんのお仕事", "🏠と🔔は設定が開きます", listOf(
-            Triple("🏠 おかえり", prefs.homeEnabled) { goSettings() },
-            Triple("🔔 通知", prefs.announceApps.isNotEmpty() || prefs.paymentApps.isNotEmpty()) { open(IntegrationActivity::class.java) },
-            Triple("🔒 ロック画面", prefs.lockScreenMaid) { prefs.lockScreenMaid = !prefs.lockScreenMaid; refresh() },
-            Triple("🎈 ふわふわ", prefs.driftEnabled) { prefs.driftEnabled = !prefs.driftEnabled; refresh() },
-        ))
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14) })
     }
 }
 

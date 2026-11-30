@@ -69,12 +69,6 @@ class MainActivity : Activity() {
             }
         })
 
-        val weatherBox = findViewById<View>(R.id.weatherBox)
-        weatherBox.visibility = if (prefs.careWeather) View.VISIBLE else View.GONE
-        bindCheck(R.id.careWeather, prefs.careWeather) {
-            prefs.careWeather = it
-            weatherBox.visibility = if (it) View.VISIBLE else View.GONE
-        }
         setupCitySearch()
         bindCheck(R.id.drift, prefs.driftEnabled) { prefs.driftEnabled = it }
         bindCheck(R.id.hideFullscreen, prefs.hideInFullscreen) { prefs.hideInFullscreen = it }
@@ -118,20 +112,6 @@ class MainActivity : Activity() {
                 }
             }
             b.show()
-        }
-        val openCalorie = findViewById<Button>(R.id.openCalorie)
-        openCalorie.visibility = if (prefs.careCalorie) View.VISIBLE else View.GONE
-        openCalorie.setOnClickListener { showTab(1) }
-        bindCheck(R.id.careCalorie, prefs.careCalorie) {
-            prefs.careCalorie = it
-            openCalorie.visibility = if (it) View.VISIBLE else View.GONE
-        }
-        val openMoney = findViewById<Button>(R.id.openMoney)
-        openMoney.visibility = if (prefs.careMoney) View.VISIBLE else View.GONE
-        openMoney.setOnClickListener { showTab(2) }
-        bindCheck(R.id.careMoney, prefs.careMoney) {
-            prefs.careMoney = it
-            openMoney.visibility = if (it) View.VISIBLE else View.GONE
         }
         val keyStatus = findViewById<TextView>(R.id.apiKeyStatus)
         fun showKeyStatus() {
@@ -306,9 +286,18 @@ class MainActivity : Activity() {
 
     /** ホームのチップで切り替えた内容を、設定タブのチェックにも反映する */
     private fun syncSettings() {
-        findViewById<CheckBox>(R.id.careWeather).isChecked = prefs.careWeather
-        findViewById<CheckBox>(R.id.careCalorie).isChecked = prefs.careCalorie
-        findViewById<CheckBox>(R.id.careMoney).isChecked = prefs.careMoney
+        // お世話してほしいこと(チップ)と、天気の街
+        val chips = findViewById<LinearLayout>(R.id.careChips)
+        chips.removeAllViews()
+        homeTab.careChips(chips, onHome = {
+            // 「おうち」の設定までスクロール
+            val card = findViewById<View>(R.id.homeCard)
+            (settingsView as? android.widget.ScrollView)?.smoothScrollTo(0, card.top - (16 * resources.displayMetrics.density).toInt())
+        }) { syncSettings() }
+        val w = if (prefs.careWeather) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.weatherBox).visibility = w
+        findViewById<View>(R.id.weatherTitle).visibility = w
+        Icons.decorate(chips)
         findViewById<CheckBox>(R.id.drift).isChecked = prefs.driftEnabled
         findViewById<CheckBox>(R.id.lockMaid).isChecked = prefs.lockScreenMaid
     }
