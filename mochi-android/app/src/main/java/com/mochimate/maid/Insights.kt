@@ -24,6 +24,8 @@ object Insights {
         val eatOut: Int,
         val kcal: Int?,
         val mood: Double?,    // 体調と気分の平均(1〜5)
+        val game: Int? = null,  // ゲームの時間(分)。使用状況の許可がない時は null
+        val video: Int? = null, // 動画の時間(分)
     )
 
     /** key: 同じ気づきかどうか。line: リリのセリフ。fact: AI に渡す事実。strength: 大きいほど目立つ差 */
@@ -61,6 +63,7 @@ object Insights {
             val m = byDay[d].orEmpty()
             val food = if (prefs.careCalorie) cal.entries(Date.from(d.atTime(12, 0).atZone(z).toInstant())) else emptyList()
             val cd = cond.get(d)
+            val genres = if (ScreenTime.granted(c)) runCatching { ScreenTime.byGenre(c, ScreenTime.on(c, d)).toMap() }.getOrNull() else null
             Day(
                 date = d,
                 sleep = r?.sleepMinutes?.takeIf { it in 120..900 },
@@ -71,6 +74,8 @@ object Insights {
                 eatOut = m.filter { MoneyStore.normalizeCat(it.category) == "外食" }.sumOf { it.amount },
                 kcal = food.takeIf { it.isNotEmpty() }?.sumOf { it.kcal },
                 mood = listOfNotNull(cd.body, cd.mood).takeIf { it.isNotEmpty() }?.average(),
+                game = genres?.let { ((it["ゲーム"] ?: 0L) / 60_000L).toInt() },
+                video = genres?.let { ((it["動画"] ?: 0L) / 60_000L).toInt() },
             )
         }
     }
@@ -158,6 +163,30 @@ object Insights {
                 "7000歩以上の日の調子は平均${"%.1f".format(a)}/5、3000歩未満の日は${"%.1f".format(b)}/5", (a - b) * 1.5)
         }
 
+        // ---- ゲーム・動画 × その夜の睡眠 ----
+        // Day.sleep は「その日の朝に起きた睡眠」なので、その日の夜の睡眠は次の日の sleep
+        val nextSleep = days.associate { it.date to it.sleep }
+        fun sleepAfter(x: Day) = nextSleep[x.date.plusDays(1)]
+        for ((key, label, get) in listOf(
+            Triple("game_sleep", "ゲーム", { x: Day -> x.game }),
+            Triple("video_sleep", "動画", { x: Day -> x.video }),
+        )) run {
+            val (lot, little) = split(get, { it >= 90 }, { it < 30 })
+            val a = avgOf(lot) { sleepAfter(it)?.toDouble() } ?: return@run
+            val b = avgOf(little) { sleepAfter(it)?.toDouble() } ?: return@run
+            if (b - a >= 40) out += Insight(key,
+                "${label}をたくさんした日の夜は、睡眠が${Math.round((b - a) / 10) * 10}分くらい短くなってるみたいです…。楽しいのはわかりますけど、ほどほどに〜！",
+                "${label}を1時間半以上した日の夜の睡眠は平均${hm(a)}、30分未満の日は${hm(b)}", (b - a) / 60.0)
+        }
+        run {
+            val (lot, little) = split({ it.game }, { it >= 90 }, { it < 30 })
+            val a = avgOf(lot) { it.mood } ?: return@run
+            val b = avgOf(little) { it.mood } ?: return@run
+            if (b - a >= 0.7) out += Insight("game_mood",
+                "ゲームを長くした日って、調子の記録がちょっと低めなんです。つかれちゃってるのかも…？",
+                "ゲームを1時間半以上した日の調子は平均${"%.1f".format(a)}/5、30分未満の日は${"%.1f".format(b)}/5", (b - a) * 1.2)
+        }
+
         // ---- 曜日 ----
         val (we, wd) = days.partition { it.date.dayOfWeek == DayOfWeek.SATURDAY || it.date.dayOfWeek == DayOfWeek.SUNDAY }
         run {
@@ -175,7 +204,7 @@ object Insights {
     data class Week(val lines: List<String>, val say: String, val hasData: Boolean)
 
     private fun avgI(xs: List<Int?>) = xs.filterNotNull().takeIf { it.size >= 3 }?.average()
-    private fun hm(m: Double) = "${(m / 60).toInt()}時間${(m % 60).toInt()}分"
+    private fun hm(m: Double) = if (m < 60) "${m.toInt()}分" else "${(m / 60).toInt()}時間${(m % 60).toInt()}分"
     private fun clock(m: Double) = "%d:%02d".format((m / 60).toInt() % 24, (m % 60).toInt())
 
     /** きのうまでの7日と、その前の7日をくらべる */
@@ -202,6 +231,14 @@ object Insights {
             lines += "使ったお金　${MoneyStore.yen(t)}" + (p?.let { "（先週 ${MoneyStore.yen(it)}）" } ?: "")
             if (p != null && p - t >= 1000) good += "お金も先週より${MoneyStore.yen(p - t)}少なかったです"
             if (p != null && t - p >= 5000) care += "お金は先週より少し多めでした"
+        }
+        now.mapNotNull { it.game }.takeIf { it.size >= 3 && it.any { g -> g > 0 } }?.average()?.let { g ->
+            val p = before.mapNotNull { it.game }.takeIf { it.size >= 3 }?.average()
+            lines += "ゲーム　1日 ${hm(g)}" + (p?.let { "（先週 ${hm(it)}）" } ?: "")
+            if (p != null && p - g >= 30) good += "ゲームの時間が先週より減ってました"
+        }
+        now.mapNotNull { it.video }.takeIf { it.size >= 3 && it.any { v -> v > 0 } }?.average()?.let { v ->
+            lines += "動画　1日 ${hm(v)}"
         }
         now.mapNotNull { it.mood }.takeIf { it.size >= 3 }?.average()?.let { m ->
             lines += "調子　平均 ${"%.1f".format(m)} / 5"

@@ -65,8 +65,10 @@ object Routine {
             val dayLog = log.filter { it.first.toLocalDate() == date }
             val leave = dayLog.firstOrNull { !it.second }?.first?.let { it.hour * 60 + it.minute }
             val back = dayLog.lastOrNull { it.second }?.first?.let { it.hour * 60 + it.minute }?.takeIf { b -> leave == null || b > leave }
-            if (wake != null || sleep != null || leave != null || back != null) {
-                result[date] = DayRhythm(wake, leave, back, sleep)
+            // 家を出た時間より起きた時間があとになっている日は、スマホを触らずに起きていただけ。起きた時間は使わない
+            val wakeOk = if (wake != null && leave != null && leave < wake) null else wake
+            if (wakeOk != null || sleep != null || leave != null || back != null) {
+                result[date] = DayRhythm(wakeOk, leave, back, sleep)
             }
         }
         return result
@@ -103,6 +105,8 @@ object Routine {
                 .map { it.first to minOf(it.second, winEnd) }
                 .maxByOrNull { it.second - it.first } ?: continue
             if (best.second - best.first < 3 * 3_600_000L) continue
+            // 14時までスマホをさわっていない日は、起きた時間がわからない(起きていても触らなかっただけかも)。12時間をこえる睡眠も同じ
+            if (best.second >= winEnd || best.second - best.first > 12 * 3_600_000L) continue
             val s = LocalDateTime.ofInstant(Instant.ofEpochMilli(best.first), z)
             val w = LocalDateTime.ofInstant(Instant.ofEpochMilli(best.second), z)
             out[day] = (s.hour * 60 + s.minute) to (w.hour * 60 + w.minute)

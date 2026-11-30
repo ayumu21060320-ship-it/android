@@ -30,6 +30,16 @@ class ScreenTimeActivity : MochiActivity() {
         render()
     }
 
+    private fun legendRow(color: Int, name: String, value: String, pct: Int?): android.view.View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8), 0, 0) }
+        row.addView(android.view.View(this).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) } },
+            LinearLayout.LayoutParams(px(12), px(12)).apply { marginEnd = px(10) })
+        row.addView(text(name, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(text(value, 15f, bold = true))
+        if (pct != null) row.addView(text("$pct%", 13f, sub = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(44), -2))
+        return row
+    }
+
     private fun render() {
         col.removeAllViews()
 
@@ -53,6 +63,24 @@ class ScreenTimeActivity : MochiActivity() {
             addView(text(if (tl > 0) "1日の上限 ${ScreenTime.hm(tl * 60_000L)}" else "1日の上限なし", 14f, sub = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(button("上限を決める") { pickLimit("スマホ全体", tl) { ScreenTime.setTotalLimit(this@ScreenTimeActivity, it); render() } })
         })
+
+        // ジャンルごと(ゲーム・動画・SNS…)
+        val genres = ScreenTime.byGenre(this, usage)
+        if (genres.isNotEmpty()) {
+            val g = card()
+            g.addView(text("ジャンルごと", 17f, bold = true))
+            g.addView(DonutChartView(this).apply {
+                set(genres.map { (n, ms) -> DonutChartView.Slice(n, (ms / 60_000L).toInt().coerceAtLeast(1), ScreenTime.genreColor(n)) }, "今日", ScreenTime.hm(total))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+            genres.forEach { (n, ms) -> g.addView(legendRow(ScreenTime.genreColor(n), n, ScreenTime.hm(ms), if (total > 0) Math.round(ms * 100f / total) else 0)) }
+            // この1週間の1日平均
+            val week = (1..7).map { ScreenTime.byGenre(this, ScreenTime.on(this, java.time.LocalDate.now().minusDays(it.toLong()))) }
+            val avg = week.flatten().groupBy { it.first }.map { (n, v) -> n to v.sumOf { it.second } / 7 }.sortedByDescending { it.second }.take(4)
+            if (avg.isNotEmpty() && avg.first().second > 0) {
+                g.addView(text("この1週間の1日平均", 13f, sub = true).apply { setPadding(0, px(14), 0, 0) })
+                avg.forEach { (n, ms) -> g.addView(legendRow(ScreenTime.genreColor(n), n, ScreenTime.hm(ms), null)) }
+            }
+        }
 
         val list = card()
         list.addView(text("アプリごと（タップで上限を決める）", 13f, sub = true))

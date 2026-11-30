@@ -31,3 +31,15 @@ class InsightsTest {
         assertTrue("late_eatout" in Insights.compute(days, "ご主人様").map { it.key })
     }
 }
+
+class InsightsGameTest {
+    @Test fun gameShortensSleep() {
+        // 偶数日はゲーム120分 → 次の日の朝の睡眠が短い
+        val days = (0 until 20).map { i ->
+            val game = if (i % 2 == 0) 120 else 10
+            val sleepThisMorning = if ((i - 1) % 2 == 0) 330 else 450
+            Insights.Day(java.time.LocalDate.of(2026, 11, 1).plusDays(i.toLong()), sleepThisMorning, null, null, 0, 0, 0, null, null, game, 0)
+        }
+        assertTrue("game_sleep" in Insights.compute(days, "あゆむ").map { it.key })
+    }
+}

@@ -54,7 +54,13 @@ class RoutineActivity : MochiActivity() {
         c.addView(tabs)
         val r = Routine.usual(this, weekend)
         c.addView(RoutineClockView(this).apply { set(r, if (weekend) "休日" else "平日") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
-        c.addView(text("■紺 寝ている　■ピンク 家にいる　■緑 外にいる", 12f, sub = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+        val legend = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        for ((col, name) in listOf(0xFF2F4A7A.toInt() to "寝ている", 0xFFF8C9D4.toInt() to "家にいる", 0xFF8FD3A8.toInt() to "外にいる")) {
+            legend.addView(android.view.View(this).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(col) } },
+                LinearLayout.LayoutParams(px(12), px(12)).apply { marginStart = if (legend.childCount > 0) px(14) else 0; marginEnd = px(5) })
+            legend.addView(text(name, 13f))
+        }
+        c.addView(legend, LinearLayout.LayoutParams(-1, -2))
 
         // ふだんの時刻(タップで直せる)
         val t = card()
