@@ -376,7 +376,7 @@ class MoneyActivity : MochiActivity() {
                     say.text = "名前・金額・日にち(1〜31)を入れてくださいね！"
                     return@setPositiveButton
                 }
-                store.putFixed(MoneyStore.Fixed(old?.id ?: System.currentTimeMillis(), n, a, dd, "固定費"))
+                store.putFixed(MoneyStore.Fixed(old?.id ?: System.currentTimeMillis(), n, a, dd, "固定費・サブスク"))
                 renderFixed()
                 refresh()
                 say.text = "「$n」は毎月${dd}日に${MoneyStore.yen(a)}、自動で記録しますね！"

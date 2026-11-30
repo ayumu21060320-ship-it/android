@@ -73,7 +73,7 @@ class MoneyStore(context: Context) {
             month,
             ex.sumOf { it.amount },
             all.filter { it.income }.sumOf { it.amount },
-            ex.groupBy { it.category }.map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second },
+            ex.groupBy { normalizeCat(it.category) }.map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second },
             ex.groupBy { when (it.autoFrom) { null -> "手入力"; FIXED -> "毎月の固定費"; else -> it.autoFrom } }
                 .map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second },
             ex.sortedByDescending { it.amount }.take(5),
@@ -130,7 +130,7 @@ class MoneyStore(context: Context) {
             val day = f.day.coerceAtMost(today.lengthOfMonth())
             if (today.dayOfMonth < day) continue
             val time = today.withDayOfMonth(day).atTime(9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            add(MoneyEntry(f.amount, f.category, f.name, time, FIXED))
+            add(MoneyEntry(f.amount, normalizeCat(f.category), f.name, time, FIXED))
             done += f.id.toString()
             added++
         }
@@ -203,33 +203,44 @@ class MoneyStore(context: Context) {
 
     companion object {
         /** 支出の分類(入力画面のボタンの順) */
+        // 色は「色覚のちがう人にも見分けやすい」8色から、分類ごとに決めた色(並び順で変えない)。
+        // 9色目は作らない(見分けにくくなる)ので、サブスクと固定費はひとつにまとめている
         val EXPENSE_CATS = listOf(
-            MoneyCat("食費", R.drawable.ic_ms_rice_bowl_fill, 0xFF1D9E75.toInt()),
-            MoneyCat("外食", R.drawable.ic_ms_restaurant_fill, 0xFFD85A30.toInt()),
-            MoneyCat("日用品", R.drawable.ic_ms_shopping_basket_fill, 0xFF378ADD.toInt()),
-            MoneyCat("交通", R.drawable.ic_ms_train_fill, 0xFF7F77DD.toInt()),
-            MoneyCat("趣味", R.drawable.ic_ms_sports_esports_fill, 0xFFD4537E.toInt()),
-            MoneyCat("服・美容", R.drawable.ic_ms_checkroom_fill, 0xFFBA7517.toInt()),
-            MoneyCat("交際", R.drawable.ic_ms_group_fill, 0xFF639922.toInt()),
-            MoneyCat("サブスク", R.drawable.ic_ms_subscriptions_fill, 0xFF5B6CC9.toInt()),
-            MoneyCat("固定費", R.drawable.ic_ms_home_fill, 0xFF2F4A7A.toInt()),
-            MoneyCat("その他", R.drawable.ic_ms_more_horiz_fill, 0xFF888780.toInt()),
+            MoneyCat("食費", R.drawable.ic_ms_rice_bowl_fill, 0xFF00B894.toInt()),
+            MoneyCat("外食", R.drawable.ic_ms_restaurant_fill, 0xFFF47230.toInt()),
+            MoneyCat("日用品", R.drawable.ic_ms_shopping_basket_fill, 0xFF257DE0.toInt()),
+            MoneyCat("交通", R.drawable.ic_ms_train_fill, 0xFF6A4CE2.toInt()),
+            MoneyCat("趣味", R.drawable.ic_ms_sports_esports_fill, 0xFFEE7FAC.toInt()),
+            MoneyCat("服・美容", R.drawable.ic_ms_checkroom_fill, 0xFFF2A600.toInt()),
+            MoneyCat("交際", R.drawable.ic_ms_group_fill, 0xFF008A17.toInt()),
+            MoneyCat("固定費・サブスク", R.drawable.ic_ms_subscriptions_fill, 0xFFEC4647.toInt()),
+            MoneyCat("その他", R.drawable.ic_ms_more_horiz_fill, 0xFF9C9C9C.toInt()),
         )
 
         /** 収入の分類 */
         val INCOME_CATS = listOf(
-            MoneyCat("給料", R.drawable.ic_ms_work_fill, 0xFF1D9E75.toInt(), true),
-            MoneyCat("お小遣い", R.drawable.ic_ms_redeem_fill, 0xFFD4537E.toInt(), true),
-            MoneyCat("臨時", R.drawable.ic_ms_savings_fill, 0xFFBA7517.toInt(), true),
-            MoneyCat("副業", R.drawable.ic_ms_laptop_mac_fill, 0xFF378ADD.toInt(), true),
-            MoneyCat("その他", R.drawable.ic_ms_more_horiz_fill, 0xFF888780.toInt(), true),
+            MoneyCat("給料", R.drawable.ic_ms_work_fill, 0xFF00B894.toInt(), true),
+            MoneyCat("お小遣い", R.drawable.ic_ms_redeem_fill, 0xFFEE7FAC.toInt(), true),
+            MoneyCat("臨時", R.drawable.ic_ms_savings_fill, 0xFFF2A600.toInt(), true),
+            MoneyCat("副業", R.drawable.ic_ms_laptop_mac_fill, 0xFF257DE0.toInt(), true),
+            MoneyCat("その他", R.drawable.ic_ms_more_horiz_fill, 0xFF9C9C9C.toInt(), true),
         )
+
+        /** 前の分類名(固定費・サブスク)を、今の名前にそろえる */
+        fun normalizeCat(name: String) = when (name) { "固定費", "サブスク" -> "固定費・サブスク"; else -> name }
+
+        /** 払い方ごとの色(手入力・固定費は決まった色、アプリは名前から決める) */
+        fun sourceColor(name: String): Int = when (name) {
+            "手入力" -> 0xFF257DE0.toInt()
+            FIXED -> 0xFFEC4647.toInt()
+            else -> listOf(0xFFF47230, 0xFF00B894, 0xFFF2A600, 0xFFEE7FAC, 0xFF008A17, 0xFF6A4CE2)[Math.floorMod(name.hashCode(), 6)].toInt()
+        }
 
         /** 支出の分類の名前(通知カードのチップなど) */
         val CATEGORIES = EXPENSE_CATS.map { it.name }
 
         fun cat(name: String, income: Boolean = false): MoneyCat =
-            (if (income) INCOME_CATS else EXPENSE_CATS).firstOrNull { it.name == name }
+            (if (income) INCOME_CATS else EXPENSE_CATS).firstOrNull { it.name == normalizeCat(name) }
                 ?: MoneyCat(name, R.drawable.ic_ms_more_horiz_fill, 0xFF888780.toInt(), income)
         /** 固定費から自動で入れた記録の印(autoFrom) */
         const val FIXED = "毎月の固定費"
@@ -244,7 +255,7 @@ class MoneyStore(context: Context) {
                 Regex("セブン|ファミ|ローソン|ミニストップ|デイリー|スーパー|イオン|西友|ライフ|まいばすけっと|業務|食").containsMatchIn(s) -> "食費"
                 Regex("JR|駅|Suica|PASMO|ICOCA|メトロ|バス|タクシー|GO|ENEOS|出光|コスモ|ガソリン|交通").containsMatchIn(s) -> "交通"
                 Regex("ドラッグ|マツキヨ|ウエルシア|スギ|ツルハ|サンドラッグ|ダイソー|セリア|キャンドゥ|ニトリ|無印|カインズ|コーナン|ホームセンター").containsMatchIn(s) -> "日用品"
-                Regex("Netflix|ネットフリックス|Spotify|Amazon Prime|プライム|YouTube Premium|Disney|ディズニープラス|U-NEXT|Apple Music|サブスク").containsMatchIn(s) -> "サブスク"
+                Regex("Netflix|ネットフリックス|Spotify|Amazon Prime|プライム|YouTube Premium|Disney|ディズニープラス|U-NEXT|Apple Music|サブスク").containsMatchIn(s) -> "固定費・サブスク"
                 Regex("Steam|Nintendo|任天堂|PlayStation|Google Play|App Store|アニメイト|ゲーム|映画|TOHO|カラオケ|ブック|書店|タワレコ").containsMatchIn(s) -> "趣味"
                 Regex("ユニクロ|GU|しまむら|ZARA|美容|ヘア|サロン|コスメ").containsMatchIn(s) -> "服・美容"
                 else -> "その他"

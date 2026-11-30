@@ -62,23 +62,24 @@ class MoneyReportActivity : MochiActivity() {
             return
         }
 
-        // 分類ごと
+        // 分類ごと(円グラフ)
         val cats = card()
         cats.addView(text("分類ごと", 17f, bold = true))
-        val max = r.byCategory.maxOf { it.second }.coerceAtLeast(1)
-        r.byCategory.forEach { (name, v) ->
-            val c = MoneyStore.cat(name)
-            cats.addView(barRow(c.icon, c.color, name, v, v.toFloat() / max, r.expense))
-        }
+        val catSlices = r.byCategory.map { (name, v) -> DonutChartView.Slice(name, v, MoneyStore.cat(name).color) }
+        cats.addView(DonutChartView(this).apply { set(catSlices, "使ったお金", MoneyStore.yen(r.expense)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        r.byCategory.forEach { (name, v) -> val c = MoneyStore.cat(name); cats.addView(legendRow(c.icon, c.color, name, v, r.expense)) }
 
-        // 払い方ごと
+        // 払い方ごと(円グラフ)
         val src = card()
         src.addView(text("払い方ごと", 17f, bold = true))
         src.addView(text("PayPay などの通知から自動で記録したものは、そのアプリの名前で出ます", 12f, sub = true).apply { setPadding(0, px(2), 0, px(4)) })
-        val smax = r.bySource.maxOf { it.second }.coerceAtLeast(1)
+        val srcSlices = r.bySource.map { (name, v) -> DonutChartView.Slice(name, v, MoneyStore.sourceColor(name)) }
+        src.addView(DonutChartView(this).apply { set(srcSlices, "使ったお金", MoneyStore.yen(r.expense)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
         r.bySource.forEach { (name, v) ->
             val icon = when (name) { "手入力" -> R.drawable.ic_ms_edit_fill; MoneyStore.FIXED -> R.drawable.ic_ms_home_fill; else -> R.drawable.ic_ms_account_balance_wallet_fill }
-            src.addView(barRow(icon, getColor(R.color.accent), name, v, v.toFloat() / smax, r.expense))
+            src.addView(legendRow(icon, MoneyStore.sourceColor(name), name, v, r.expense))
         }
 
         // 大きかった支払い
@@ -88,10 +89,25 @@ class MoneyReportActivity : MochiActivity() {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(8), 0, 0); gravity = Gravity.CENTER_VERTICAL }
             line.addView(text("${i + 1}", 15f, bold = true, color = getColor(R.color.accent)), LinearLayout.LayoutParams(px(24), -2))
             val dt = java.time.Instant.ofEpochMilli(e.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            line.addView(text("${dt.monthValue}/${dt.dayOfMonth}　${e.category}" + (if (e.memo.isNotBlank()) "・${e.memo}" else ""), 14f), LinearLayout.LayoutParams(0, -2, 1f))
+            line.addView(text("${dt.monthValue}/${dt.dayOfMonth}　${MoneyStore.normalizeCat(e.category)}" + (if (e.memo.isNotBlank()) "・${e.memo}" else ""), 14f).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
             line.addView(text(MoneyStore.yen(e.amount), 15f, bold = true))
             top.addView(line)
         }
+    }
+
+    /** 凡例の1行: 色の丸 + アイコン + 名前 + 金額(割合)。文字はふつうの文字色 */
+    private fun legendRow(icon: Int, color: Int, name: String, v: Int, total: Int): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(9), 0, 0) }
+        row.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } },
+            LinearLayout.LayoutParams(px(12), px(12)).apply { marginEnd = px(8) })
+        row.addView(android.widget.ImageView(this).apply { setImageResource(icon); setColorFilter(color) }, LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
+        row.addView(text(name, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        val pct = if (total > 0) Math.round(v * 100f / total) else 0
+        row.addView(text(MoneyStore.yen(v), 15f, bold = true))
+        row.addView(text("$pct%", 13f, sub = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(44), -2))
+        return row
     }
 
     private fun barRow(icon: Int, color: Int, name: String, v: Int, ratio: Float, total: Int): View {
