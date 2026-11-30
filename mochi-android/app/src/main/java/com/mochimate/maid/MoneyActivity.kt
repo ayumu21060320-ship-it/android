@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -23,7 +24,6 @@ class MoneyActivity : MochiActivity() {
     private lateinit var prefs: Prefs
     private lateinit var mochi: MochiView
     private lateinit var say: TextView
-    private var category = MoneyStore.CATEGORIES.first()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,25 +34,7 @@ class MoneyActivity : MochiActivity() {
         say = findViewById(R.id.say)
         mochi.setOnClickListener { mochi.react(); say.text = store.line(prefs.masterName) }
 
-        renderCategories()
-
-        val amount = findViewById<EditText>(R.id.amount)
-        val memo = findViewById<EditText>(R.id.memo)
-        findViewById<Button>(R.id.add).setOnClickListener {
-            val a = amount.text.toString().toIntOrNull()
-            if (a == null || a <= 0) {
-                say.text = "金額を入れてくださいね！"
-                amount.requestFocus()
-                return@setOnClickListener
-            }
-            val m = memo.text.toString().trim()
-            store.add(MoneyEntry(a, category, m, System.currentTimeMillis(), null))
-            amount.setText(""); memo.setText("")
-            getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(amount.windowToken, 0)
-            mochi.react()
-            refresh()
-            say.text = "${category}で${MoneyStore.yen(a)}、記録しました！\n" + store.line(prefs.masterName)
-        }
+        buildQuickEntry()
 
         findViewById<EditText>(R.id.budget).apply {
             setText(store.monthlyBudget.toString())
@@ -74,22 +56,6 @@ class MoneyActivity : MochiActivity() {
         store.applyFixed()
         renderFixed()
         refresh() // 通知から自動で記録されたものを反映
-    }
-
-    private fun renderCategories() {
-        val box = findViewById<FlowLayout>(R.id.categories)
-        box.removeAllViews()
-        val d = resources.displayMetrics.density
-        for (c in MoneyStore.CATEGORIES) {
-            box.addView(TextView(this).apply {
-                text = c
-                textSize = 14f
-                setTextColor(getColor(R.color.ink))
-                setBackgroundResource(if (c == category) R.drawable.chip_custom_bg else R.drawable.chip_bg)
-                setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
-                setOnClickListener { category = c; renderCategories() }
-            })
-        }
     }
 
     private fun refresh() {
@@ -126,7 +92,7 @@ class MoneyActivity : MochiActivity() {
         }
         val fmt = SimpleDateFormat("M/d H:mm", Locale.JAPAN)
         // 新しいものを上に
-        entries.withIndex().reversed().forEach { (i, e) ->
+        entries.sortedBy { it.time }.reversed().forEach { e ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -139,14 +105,14 @@ class MoneyActivity : MochiActivity() {
                 minWidth = (70 * d).toInt()
             })
             row.addView(TextView(this).apply {
-                text = e.category + (if (e.memo.isNotBlank()) "・${e.memo}" else "") + (when (e.autoFrom) { null -> ""; MoneyStore.FIXED -> "（毎月）"; else -> "（自動）" })
+                text = (if (e.income) "【収入】" else "") + e.category + (if (e.memo.isNotBlank()) "・${e.memo}" else "") + (when (e.autoFrom) { null -> ""; MoneyStore.FIXED -> "（毎月）"; else -> "（自動）" })
                 setTextColor(getColor(R.color.ink))
                 textSize = 14f
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
             row.addView(TextView(this).apply {
-                text = MoneyStore.yen(e.amount)
-                setTextColor(getColor(R.color.ink))
+                text = (if (e.income) "+" else "") + MoneyStore.yen(e.amount)
+                setTextColor(if (e.income) 0xFF1D9E75.toInt() else getColor(R.color.ink))
                 textSize = 15f
             })
             row.addView(TextView(this).apply {
@@ -156,13 +122,179 @@ class MoneyActivity : MochiActivity() {
                 setPadding((14 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
                 contentDescription = "この記録を消す"
                 setOnClickListener {
-                    store.remove(i)
+                    store.removeByTime(e.time)
                     say.text = "${MoneyStore.yen(e.amount)}の記録を消しました。"
                     refresh()
                 }
             })
             box.addView(row)
         }
+    }
+
+    // ---------- テンキーでかんたん入力 ----------
+    // 金額を打って、分類ボタンを押したら記録(分類ボタン＝記録ボタン)。支出/収入・日付・メモも選べる
+
+    private var digits = ""
+    private var income = false
+    private var dayOffset = 0 // 0=今日 1=昨日 …
+    private var pickedDate: java.time.LocalDate? = null
+    private lateinit var amountView: TextView
+    private lateinit var memoView: EditText
+    private lateinit var dateChip: TextView
+    private lateinit var kindRow: LinearLayout
+    private lateinit var catGrid: LinearLayout
+    private var lastSaved: MoneyEntry? = null
+
+    private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun buildQuickEntry() {
+        val box = findViewById<LinearLayout>(R.id.quickEntry)
+        box.removeAllViews()
+
+        // 上: 支出/収入 と 日付
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        kindRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        top.addView(kindRow, LinearLayout.LayoutParams(0, -2, 1f))
+        dateChip = TextView(this).apply {
+            textSize = 14f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
+            setBackgroundResource(R.drawable.chip_bg); setPadding(px(12), px(6), px(12), px(6))
+            setOnClickListener { pickDate() }
+        }
+        top.addView(dateChip)
+        box.addView(top)
+
+        // 金額の表示
+        amountView = TextView(this).apply {
+            textSize = 38f; gravity = Gravity.END; paint.isFakeBoldText = true
+            setPadding(0, px(6), px(4), 0)
+        }
+        box.addView(amountView, LinearLayout.LayoutParams(-1, -2))
+        memoView = EditText(this).apply { hint = "メモ（なくてもOK・例: ランチ）"; textSize = 14f; setSingleLine() }
+        box.addView(memoView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
+
+        // テンキー
+        val pad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val keys = listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"), listOf("00", "0", "⌫"))
+        for (row in keys) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in row) {
+                r.addView(TextView(this).apply {
+                    text = k; textSize = 24f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.ink))
+                    setBackgroundResource(R.drawable.option_bg)
+                    setOnClickListener { key(k) }
+                    if (k == "⌫") setOnLongClickListener { digits = ""; renderAmount(); true }
+                }, LinearLayout.LayoutParams(0, px(48), 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+            }
+            pad.addView(r)
+        }
+        box.addView(pad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+
+        // 分類ボタン(押すと記録)
+        box.addView(TextView(this).apply {
+            text = "金額を打って、分類を押すと記録します"; textSize = 12f; setTextColor(getColor(R.color.ink_sub)); setPadding(0, px(8), 0, px(4))
+        })
+        catGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(catGrid)
+
+        renderKind(); renderDate(); renderAmount(); renderCats()
+        // メモ欄に最初からキーボードが出ないように
+        box.isFocusableInTouchMode = true
+        box.requestFocus()
+    }
+
+    private fun key(k: String) {
+        digits = when (k) {
+            "⌫" -> digits.dropLast(1)
+            else -> (digits + k).trimStart('0').take(7)
+        }
+        renderAmount()
+    }
+
+    private fun renderAmount() {
+        val v = digits.toIntOrNull() ?: 0
+        amountView.text = (if (income) "+ " else "") + "¥" + java.text.NumberFormat.getNumberInstance(Locale.JAPAN).format(v)
+        amountView.setTextColor(if (v == 0) getColor(R.color.ink_sub) else if (income) 0xFF1D9E75.toInt() else getColor(R.color.ink))
+    }
+
+    private fun renderKind() {
+        kindRow.removeAllViews()
+        for ((label, inc) in listOf("支出" to false, "収入" to true)) {
+            kindRow.addView(TextView(this).apply {
+                text = label; textSize = 14f; paint.isFakeBoldText = inc == income
+                setTextColor(getColor(R.color.ink))
+                setBackgroundResource(if (inc == income) R.drawable.chip_custom_bg else R.drawable.chip_bg)
+                setPadding(px(16), px(6), px(16), px(6))
+                setOnClickListener { income = inc; renderKind(); renderAmount(); renderCats() }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(6) })
+        }
+    }
+
+    private fun entryDate(): java.time.LocalDate = pickedDate ?: java.time.LocalDate.now().minusDays(dayOffset.toLong())
+
+    private fun renderDate() {
+        val d = entryDate()
+        val today = java.time.LocalDate.now()
+        dateChip.text = when (d) {
+            today -> "今日 ▾"
+            today.minusDays(1) -> "昨日 ▾"
+            else -> "${d.monthValue}/${d.dayOfMonth}（${"日月火水木金土"[d.dayOfWeek.value % 7]}）▾"
+        }
+    }
+
+    private fun pickDate() {
+        val d = entryDate()
+        android.app.DatePickerDialog(this, { _, y, m, day ->
+            val picked = java.time.LocalDate.of(y, m + 1, day)
+            pickedDate = if (picked.isAfter(java.time.LocalDate.now())) java.time.LocalDate.now() else picked
+            dayOffset = 0
+            renderDate()
+        }, d.year, d.monthValue - 1, d.dayOfMonth).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+    }
+
+    private fun renderCats() {
+        catGrid.removeAllViews()
+        val cats = if (income) MoneyStore.INCOME_CATS else MoneyStore.EXPENSE_CATS
+        cats.chunked(5).forEach { row ->
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.forEach { c ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    setPadding(0, px(6), 0, px(6))
+                    setBackgroundResource(R.drawable.option_bg)
+                    setOnClickListener { save(c) }
+                }
+                cell.addView(android.widget.ImageView(this).apply {
+                    setImageResource(c.icon); setColorFilter(c.color)
+                }, LinearLayout.LayoutParams(px(26), px(26)))
+                cell.addView(TextView(this).apply {
+                    text = c.name; textSize = 11f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.ink)); maxLines = 1
+                })
+                r.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(px(3), px(3), px(3), px(3)) })
+            }
+            repeat(5 - row.size) { r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+            catGrid.addView(r)
+        }
+    }
+
+    private fun save(c: MoneyCat) {
+        val amount = digits.toIntOrNull() ?: 0
+        if (amount <= 0) { say.text = "先に金額を入れてくださいね！"; mochi.react(); return }
+        val d = entryDate()
+        // 今日なら今の時刻、過去の日なら昼12時で記録
+        val time = if (d == java.time.LocalDate.now()) System.currentTimeMillis()
+        else d.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val e = MoneyEntry(amount, c.name, memoView.text.toString().trim(), time, null, income)
+        store.add(e)
+        lastSaved = e
+        digits = ""; memoView.setText(""); pickedDate = null; dayOffset = 0
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(memoView.windowToken, 0)
+        renderAmount(); renderDate()
+        mochi.react()
+        refresh()
+        say.text = if (income) "${c.name}で${MoneyStore.yen(amount)}の収入、記録しました！やったー！"
+        else "${c.name}で${MoneyStore.yen(amount)}、記録しました！\n" + store.line(prefs.masterName)
+        // 取り消しもできるように
+        android.widget.Toast.makeText(this, "記録しました（まちがえたら下の一覧の ✕ で消せます）", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     // ---------- 毎月の固定費 ----------

@@ -17,7 +17,12 @@ data class MoneyEntry(
     val time: Long,
     /** 通知から自動で記録したなら、そのアプリの名前 */
     val autoFrom: String?,
+    /** 収入なら true(給料・お小遣いなど)。ふつうは支出 */
+    val income: Boolean = false,
 )
+
+/** 分類(名前・アイコン・色)。支出と収入で別の一覧 */
+data class MoneyCat(val name: String, val icon: Int, val color: Int, val income: Boolean = false)
 
 /** 家計簿のデータ置き場。月ごとに記録して、スマホの中だけに保存する。 */
 class MoneyStore(context: Context) {
@@ -31,29 +36,34 @@ class MoneyStore(context: Context) {
     private fun monthKey(time: Long = System.currentTimeMillis()) =
         SimpleDateFormat("yyyy-MM", Locale.US).format(Date(time))
 
-    fun monthEntries(): List<MoneyEntry> {
-        val arr = runCatching { JSONArray(sp.getString("m_" + monthKey(), "[]")) }.getOrElse { JSONArray() }
+    /** その月(time がふくまれる月)の記録。支出も収入もふくむ */
+    fun monthEntries(time: Long = System.currentTimeMillis()): List<MoneyEntry> {
+        val arr = runCatching { JSONArray(sp.getString("m_" + monthKey(time), "[]")) }.getOrElse { JSONArray() }
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             MoneyEntry(
                 o.getInt("amount"), o.optString("cat", "その他"), o.optString("memo"),
-                o.optLong("time"), o.optString("auto").ifEmpty { null },
+                o.optLong("time"), o.optString("auto").ifEmpty { null }, o.optBoolean("inc", false),
             )
         }
     }
 
-    private fun save(list: List<MoneyEntry>) {
+    /** 今月の支出だけ */
+    fun monthExpenses() = monthEntries().filter { !it.income }
+
+    private fun save(list: List<MoneyEntry>, time: Long = System.currentTimeMillis()) {
         val arr = JSONArray()
-        list.forEach {
+        list.sortedBy { it.time }.forEach {
             arr.put(
                 JSONObject().put("amount", it.amount).put("cat", it.category).put("memo", it.memo)
-                    .put("time", it.time).put("auto", it.autoFrom ?: ""),
+                    .put("time", it.time).put("auto", it.autoFrom ?: "").put("inc", it.income),
             )
         }
-        sp.edit().putString("m_" + monthKey(), arr.toString()).apply()
+        sp.edit().putString("m_" + monthKey(time), arr.toString()).apply()
     }
 
-    fun add(entry: MoneyEntry) = save(monthEntries() + entry)
+    /** 記録する(過去の日付なら、その月に入る) */
+    fun add(entry: MoneyEntry) = save(monthEntries(entry.time) + entry, entry.time)
 
     // ---------- 毎月の固定費 ----------
 
@@ -96,7 +106,7 @@ class MoneyStore(context: Context) {
     }
 
     fun remove(index: Int) {
-        val list = monthEntries().toMutableList()
+        val list = monthEntries().sortedBy { it.time }.toMutableList()
         if (index in list.indices) { list.removeAt(index); save(list) }
     }
 
@@ -107,21 +117,25 @@ class MoneyStore(context: Context) {
 
     /** 記録した時刻で1件を消す(通知カードの「取り消し」) */
     fun removeByTime(time: Long) {
-        save(monthEntries().filter { it.time != time })
+        save(monthEntries(time).filter { it.time != time }, time)
     }
 
-    fun monthTotal() = monthEntries().sumOf { it.amount }
+    /** 今月使ったお金(支出だけ) */
+    fun monthTotal() = monthExpenses().sumOf { it.amount }
+
+    /** 今月の収入 */
+    fun monthIncome() = monthEntries().filter { it.income }.sumOf { it.amount }
 
     fun todayTotal(): Int {
         val c = Calendar.getInstance()
         val today = c.get(Calendar.DAY_OF_YEAR)
-        return monthEntries().filter {
+        return monthExpenses().filter {
             c.timeInMillis = it.time; c.get(Calendar.DAY_OF_YEAR) == today
         }.sumOf { it.amount }
     }
 
     fun byCategory(): List<Pair<String, Int>> =
-        monthEntries().groupBy { it.category }.map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second }
+        monthExpenses().groupBy { it.category }.map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second }
 
     /** 同じ支払いの通知が2回来た時に、二重に記録しないためのチェック */
     fun isDuplicate(amount: Int, autoFrom: String, withinMs: Long = 3 * 60_000L): Boolean {
@@ -143,7 +157,35 @@ class MoneyStore(context: Context) {
     }
 
     companion object {
-        val CATEGORIES = listOf("食費", "日用品", "交通", "趣味", "交際", "固定費", "その他")
+        /** 支出の分類(入力画面のボタンの順) */
+        val EXPENSE_CATS = listOf(
+            MoneyCat("食費", R.drawable.ic_ms_rice_bowl_fill, 0xFF1D9E75.toInt()),
+            MoneyCat("外食", R.drawable.ic_ms_restaurant_fill, 0xFFD85A30.toInt()),
+            MoneyCat("日用品", R.drawable.ic_ms_shopping_basket_fill, 0xFF378ADD.toInt()),
+            MoneyCat("交通", R.drawable.ic_ms_train_fill, 0xFF7F77DD.toInt()),
+            MoneyCat("趣味", R.drawable.ic_ms_sports_esports_fill, 0xFFD4537E.toInt()),
+            MoneyCat("服・美容", R.drawable.ic_ms_checkroom_fill, 0xFFBA7517.toInt()),
+            MoneyCat("交際", R.drawable.ic_ms_group_fill, 0xFF639922.toInt()),
+            MoneyCat("サブスク", R.drawable.ic_ms_subscriptions_fill, 0xFF5B6CC9.toInt()),
+            MoneyCat("固定費", R.drawable.ic_ms_home_fill, 0xFF2F4A7A.toInt()),
+            MoneyCat("その他", R.drawable.ic_ms_more_horiz_fill, 0xFF888780.toInt()),
+        )
+
+        /** 収入の分類 */
+        val INCOME_CATS = listOf(
+            MoneyCat("給料", R.drawable.ic_ms_work_fill, 0xFF1D9E75.toInt(), true),
+            MoneyCat("お小遣い", R.drawable.ic_ms_redeem_fill, 0xFFD4537E.toInt(), true),
+            MoneyCat("臨時", R.drawable.ic_ms_savings_fill, 0xFFBA7517.toInt(), true),
+            MoneyCat("副業", R.drawable.ic_ms_laptop_mac_fill, 0xFF378ADD.toInt(), true),
+            MoneyCat("その他", R.drawable.ic_ms_more_horiz_fill, 0xFF888780.toInt(), true),
+        )
+
+        /** 支出の分類の名前(通知カードのチップなど) */
+        val CATEGORIES = EXPENSE_CATS.map { it.name }
+
+        fun cat(name: String, income: Boolean = false): MoneyCat =
+            (if (income) INCOME_CATS else EXPENSE_CATS).firstOrNull { it.name == name }
+                ?: MoneyCat(name, R.drawable.ic_ms_more_horiz_fill, 0xFF888780.toInt(), income)
         /** 固定費から自動で入れた記録の印(autoFrom) */
         const val FIXED = "毎月の固定費"
 
@@ -153,10 +195,13 @@ class MoneyStore(context: Context) {
         fun guessCategory(store: String?): String {
             val s = store ?: return "その他"
             return when {
-                Regex("セブン|ファミ|ローソン|ミニストップ|デイリー|マクド|モス|すき家|吉野家|松屋|スタバ|スターバックス|ドトール|タリーズ|ガスト|サイゼ|コメダ|ケンタ|KFC|丸亀|スーパー|イオン|西友|ライフ|まいばすけっと|業務|食").containsMatchIn(s) -> "食費"
+                Regex("マクド|モス|すき家|吉野家|松屋|スタバ|スターバックス|ドトール|タリーズ|ガスト|サイゼ|コメダ|ケンタ|KFC|丸亀|くら寿司|スシロー|はま寿司|ココイチ|餃子の王将").containsMatchIn(s) -> "外食"
+                Regex("セブン|ファミ|ローソン|ミニストップ|デイリー|スーパー|イオン|西友|ライフ|まいばすけっと|業務|食").containsMatchIn(s) -> "食費"
                 Regex("JR|駅|Suica|PASMO|ICOCA|メトロ|バス|タクシー|GO|ENEOS|出光|コスモ|ガソリン|交通").containsMatchIn(s) -> "交通"
                 Regex("ドラッグ|マツキヨ|ウエルシア|スギ|ツルハ|サンドラッグ|ダイソー|セリア|キャンドゥ|ニトリ|無印|カインズ|コーナン|ホームセンター").containsMatchIn(s) -> "日用品"
+                Regex("Netflix|ネットフリックス|Spotify|Amazon Prime|プライム|YouTube Premium|Disney|ディズニープラス|U-NEXT|Apple Music|サブスク").containsMatchIn(s) -> "サブスク"
                 Regex("Steam|Nintendo|任天堂|PlayStation|Google Play|App Store|アニメイト|ゲーム|映画|TOHO|カラオケ|ブック|書店|タワレコ").containsMatchIn(s) -> "趣味"
+                Regex("ユニクロ|GU|しまむら|ZARA|美容|ヘア|サロン|コスメ").containsMatchIn(s) -> "服・美容"
                 else -> "その他"
             }
         }
