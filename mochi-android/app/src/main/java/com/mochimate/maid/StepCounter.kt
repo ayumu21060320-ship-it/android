@@ -34,6 +34,15 @@ object StepCounter {
         return if (p.stepsDate == LocalDate.now().toString()) p.stepsToday else 0L
     }
 
+    /** その日の歩数(記録がなければ null) */
+    fun on(c: Context, d: LocalDate): Long? {
+        if (d == LocalDate.now()) return today(c).takeIf { it > 0 }
+        val p = Prefs(c)
+        if (p.stepsDate == d.toString() && p.stepsToday > 0) return p.stepsToday
+        val sp = c.getSharedPreferences("mochi_steps_hist", Context.MODE_PRIVATE)
+        return if (sp.contains(d.toString())) sp.getLong(d.toString(), 0L) else null
+    }
+
     private var listener: SensorEventListener? = null
 
     /** 見張りを始める(サービスから)。許可がない・センサーがない時は何もしない */
@@ -67,7 +76,17 @@ object StepCounter {
             value >= last -> value - last
             else -> value
         }.toLong().coerceAtMost(30_000) // 何日も止まっていた時などの、ありえない大きさは捨てる
-        if (p.stepsDate != today) { p.stepsDate = today; p.stepsToday = 0L }
+        if (p.stepsDate != today) {
+            // 前の日の歩数を残しておく(気づき用。60日ぶん)
+            if (!p.stepsDate.isNullOrBlank() && p.stepsToday > 0) {
+                val sp = c.getSharedPreferences("mochi_steps_hist", Context.MODE_PRIVATE)
+                val e = sp.edit().putLong(p.stepsDate!!, p.stepsToday)
+                val old = LocalDate.now().minusDays(60).toString()
+                sp.all.keys.filter { it < old }.forEach { e.remove(it) }
+                e.apply()
+            }
+            p.stepsDate = today; p.stepsToday = 0L
+        }
         p.stepsToday = p.stepsToday + delta
         p.stepsSensorLast = value
     }

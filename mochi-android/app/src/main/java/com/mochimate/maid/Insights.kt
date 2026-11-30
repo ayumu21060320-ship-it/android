@@ -1,0 +1,176 @@
+package com.mochimate.maid
+
+import android.content.Context
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Date
+
+/**
+ * データをまたいだ気づき。睡眠・帰った時間・歩数・お金・ごはん・調子を日ごとに並べて、
+ * 「〇〇の日は△△になりやすい」をさがす。はっきり差がある時だけ出す(データが少ない・差が小さい時は出さない)。
+ */
+object Insights {
+
+    data class Day(
+        val date: LocalDate,
+        val sleep: Int?,      // 分
+        val back: Int?,       // 帰った時刻(分)
+        val steps: Long?,
+        val spend: Int,       // その日の支出(固定費はのぞく)
+        val konbini: Int,
+        val eatOut: Int,
+        val kcal: Int?,
+        val mood: Double?,    // 体調と気分の平均(1〜5)
+    )
+
+    /** key: 同じ気づきかどうか。line: リリのセリフ。fact: AI に渡す事実。strength: 大きいほど目立つ差 */
+    data class Insight(val key: String, val line: String, val fact: String, val strength: Double)
+
+    private const val MIN_EACH = 3
+    private val KONBINI = Regex("コンビニ|セブン|ファミマ|ファミリーマート|ローソン|ミニストップ|デイリーヤマザキ")
+
+    private var cache: Pair<Long, List<Insight>>? = null
+
+    /** 気づき(強い順)。30分はおなじ結果を使う */
+    fun find(c: Context, name: String): List<Insight> {
+        cache?.let { (at, list) -> if (System.currentTimeMillis() - at < 30 * 60_000L) return list }
+        val list = runCatching { compute(days(c), name) }.getOrDefault(emptyList())
+        cache = System.currentTimeMillis() to list
+        return list
+    }
+
+    /** きのうまでの28日ぶん */
+    fun days(c: Context, n: Int = 28): List<Day> {
+        val prefs = Prefs(c)
+        val z = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        val rhythm = runCatching { Routine.history(c, n + 1) }.getOrDefault(emptyMap())
+        val money = MoneyStore(c)
+        val months = (0..2).map { YearMonth.from(today).minusMonths(it.toLong()) }
+        val byDay = months.flatMap { money.entriesOf(it) }
+            .filter { !it.income && it.autoFrom != MoneyStore.FIXED }
+            .groupBy { Instant.ofEpochMilli(it.time).atZone(z).toLocalDate() }
+        val cal = CalorieStore(c)
+        val cond = ConditionStore(c)
+        return (1..n).map { i ->
+            val d = today.minusDays(i.toLong())
+            val r = rhythm[d]
+            val m = byDay[d].orEmpty()
+            val food = if (prefs.careCalorie) cal.entries(Date.from(d.atTime(12, 0).atZone(z).toInstant())) else emptyList()
+            val cd = cond.get(d)
+            Day(
+                date = d,
+                sleep = r?.sleepMinutes?.takeIf { it in 120..900 },
+                back = r?.back,
+                steps = StepCounter.on(c, d),
+                spend = m.sumOf { it.amount },
+                konbini = m.filter { KONBINI.containsMatchIn(it.memo) || KONBINI.containsMatchIn(it.autoFrom ?: "") }.sumOf { it.amount },
+                eatOut = m.filter { MoneyStore.normalizeCat(it.category) == "外食" }.sumOf { it.amount },
+                kcal = food.takeIf { it.isNotEmpty() }?.sumOf { it.kcal },
+                mood = listOfNotNull(cd.body, cd.mood).takeIf { it.isNotEmpty() }?.average(),
+            )
+        }
+    }
+
+    private fun yen(v: Double) = MoneyStore.yen(Math.round(v / 10.0).toInt() * 10)
+    private fun times(r: Double) = "%.1f倍".format(r)
+
+    /** お金を記録している日だけ(何も記録がない日は 0 円とはかぎらない) */
+    private fun moneyDays(days: List<Day>): Set<LocalDate> {
+        val any = days.filter { it.spend > 0 }
+        return if (any.size >= 7) days.map { it.date }.toSet() else emptySet()
+    }
+
+    fun compute(days: List<Day>, name: String): List<Insight> {
+        val out = ArrayList<Insight>()
+        val mDays = moneyDays(days)
+        fun <T> split(f: (Day) -> T?, a: (T) -> Boolean, b: (T) -> Boolean): Pair<List<Day>, List<Day>> {
+            val has = days.mapNotNull { d -> f(d)?.let { d to it } }
+            return has.filter { a(it.second) }.map { it.first } to has.filter { b(it.second) }.map { it.first }
+        }
+        fun avgMoney(ds: List<Day>, g: (Day) -> Int): Double? =
+            ds.filter { it.date in mDays }.takeIf { it.size >= MIN_EACH }?.map { g(it) }?.average()
+        fun avgOf(ds: List<Day>, g: (Day) -> Double?): Double? =
+            ds.mapNotNull(g).takeIf { it.size >= MIN_EACH }?.average()
+
+        // ---- 睡眠 ----
+        val (short, good) = split({ it.sleep }, { it < 360 }, { it >= 420 })
+        run {
+            val a = avgMoney(short) { it.konbini } ?: return@run
+            val b = avgMoney(good) { it.konbini } ?: return@run
+            if (a >= 300 && a - b >= 200 && (b == 0.0 || a / b >= 1.5)) {
+                val how = if (b < 50) "ふだんよりずっと多い" else "ふだんの${times(a / b)}"
+                out += Insight("sleep_konbini",
+                    "${name}、気づいちゃいました…寝不足の日って、コンビニで使うお金が${how}なんです。眠いとつい買っちゃいます？",
+                    "寝不足(6時間未満)の日のコンビニ代は平均${yen(a)}、よく寝た日は${yen(b)}", (a - b) / 300.0)
+            }
+        }
+        run {
+            val a = avgMoney(short) { it.spend } ?: return@run
+            val b = avgMoney(good) { it.spend } ?: return@run
+            if (b > 0 && a / b >= 1.4 && a - b >= 800) out += Insight("sleep_spend",
+                "寝不足の日は、使うお金がふだんの${times(a / b)}くらいになってるみたいです…。つかれてると、ついお財布がゆるみますよね。",
+                "寝不足の日の支出は平均${yen(a)}、よく寝た日は${yen(b)}", (a - b) / 1000.0)
+        }
+        run {
+            val a = avgOf(short) { it.mood } ?: return@run
+            val b = avgOf(good) { it.mood } ?: return@run
+            if (b - a >= 0.7) out += Insight("sleep_mood",
+                "よく寝た日のほうが、調子の記録がいいんですよ！やっぱり睡眠って大事ですね♪",
+                "よく寝た日の調子は平均${"%.1f".format(b)}/5、寝不足の日は${"%.1f".format(a)}/5", (b - a) * 1.5)
+        }
+        run {
+            val a = avgOf(short) { it.kcal?.toDouble() } ?: return@run
+            val b = avgOf(good) { it.kcal?.toDouble() } ?: return@run
+            if (a - b >= 250) out += Insight("sleep_kcal",
+                "寝不足の日って、食べる量がふだんより${Math.round((a - b) / 10) * 10}kcalくらい多いみたいです。眠いとおなかすきますよね…",
+                "寝不足の日の摂取カロリーは平均${a.toInt()}kcal、よく寝た日は${b.toInt()}kcal", (a - b) / 300.0)
+        }
+
+        // ---- 帰りの時間 ----
+        val (late, early) = split({ it.back }, { it >= 20 * 60 + 30 }, { it < 19 * 60 + 30 })
+        run {
+            val a = avgMoney(late) { it.eatOut } ?: return@run
+            val b = avgMoney(early) { it.eatOut } ?: return@run
+            if (a >= 400 && a - b >= 300 && (b == 0.0 || a / b >= 1.5)) out += Insight("late_eatout",
+                "帰りがおそい日は、外食が増えてるみたいです。おそい日用に、なにかストックしておきます？",
+                "帰りが20時半より後の日の外食代は平均${yen(a)}、早い日は${yen(b)}", (a - b) / 400.0)
+        }
+        run {
+            val a = avgOf(late) { it.sleep?.toDouble() } ?: return@run
+            val b = avgOf(early) { it.sleep?.toDouble() } ?: return@run
+            // その日の夜の睡眠は次の日に入っているので、ここでは「帰りがおそい日の前の夜」ではなく、ゆるく比べる
+            if (b - a >= 60) out += Insight("late_sleep",
+                "帰りがおそい日は、睡眠が${((b - a) / 60).toInt()}時間くらい短くなってるみたいです…。おそい日こそ、早めに休みましょうね。",
+                "帰りがおそい日の睡眠は平均${(a / 60).toInt()}時間${(a % 60).toInt()}分、早い日は${(b / 60).toInt()}時間${(b % 60).toInt()}分", (b - a) / 60.0)
+        }
+
+        // ---- 歩数 ----
+        val (walk, still) = split({ it.steps }, { it >= 7000 }, { it in 1 until 3000 })
+        run {
+            val a = avgOf(walk) { it.mood } ?: return@run
+            val b = avgOf(still) { it.mood } ?: return@run
+            if (a - b >= 0.7) out += Insight("steps_mood",
+                "たくさん歩いた日は、調子がいい日が多いんです！体を動かすって大事ですね。わたしも一緒に歩きたいです♪",
+                "7000歩以上の日の調子は平均${"%.1f".format(a)}/5、3000歩未満の日は${"%.1f".format(b)}/5", (a - b) * 1.5)
+        }
+
+        // ---- 曜日 ----
+        val (we, wd) = days.partition { it.date.dayOfWeek == DayOfWeek.SATURDAY || it.date.dayOfWeek == DayOfWeek.SUNDAY }
+        run {
+            val a = avgMoney(we) { it.spend } ?: return@run
+            val b = avgMoney(wd) { it.spend } ?: return@run
+            if (b > 0 && a / b >= 1.8 && a - b >= 1500) out += Insight("weekend_spend",
+                "週末は、平日の${times(a / b)}くらいお金を使ってます。楽しんでる証拠ですけどね！えへへ",
+                "週末の支出は1日平均${yen(a)}、平日は${yen(b)}", (a - b) / 2000.0)
+        }
+        return out.sortedByDescending { it.strength }
+    }
+
+    /** AI に渡す用(上から3つ) */
+    fun facts(c: Context, name: String): String? =
+        find(c, name).take(3).takeIf { it.isNotEmpty() }?.joinToString("\n") { "・${it.fact}" }
+}

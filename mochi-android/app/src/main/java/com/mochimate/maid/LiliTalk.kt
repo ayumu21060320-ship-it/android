@@ -43,6 +43,7 @@ object LiliTalk {
 
     fun markShown(c: Context, t: Talk) {
         markUsed(c, t.id)
+        if (t.id.startsWith("care_insight_")) sp(c).edit().putString("insight_day", LocalDate.now().toString()).apply()
         val n = countToday(c) + 1
         sp(c).edit().putString("count_date", LocalDate.now().toString()).putInt("count", n).putLong("last_at", System.currentTimeMillis()).apply()
     }
@@ -149,6 +150,17 @@ object LiliTalk {
                     Reply("食べた", "よかった！記録わすれですね、えへへ。"),
                     Reply("食べてない", "えーっ！少しでもいいから何か食べてください〜！"),
                     Reply("時間なかった", "いそがしかったんですね…夜はしっかり食べましょうね。"),
+                ))
+            }
+        }
+        // データをまたいだ気づき(1日1つまで。同じ気づきは2週間あける)
+        if (hour in 12..21 && sp(c).getString("insight_day", "") != today.toString()) {
+            val period = today.toEpochDay() / 14
+            Insights.find(c, name).firstOrNull { !used(c, "care_insight_${it.key}_$period") }?.let { ins ->
+                out += Talk("care_insight_${ins.key}_$period", ins.line, listOf(
+                    Reply("たしかに", "でしょ？わたし、ちゃんと見てるんですから！えへへ"),
+                    Reply("気をつける", "はいっ！わたしも一緒に気をつけますね。むりはしなくていいですよ♪"),
+                    Reply("そうかな？", "あれ、ちがいました？まだデータが少ないのかも…また見ておきますね！"),
                 ))
             }
         }

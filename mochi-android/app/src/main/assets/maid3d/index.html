@@ -377,7 +377,9 @@ function loop() {
   if (paused || !vrm) return;
   raf = requestAnimationFrame(loop);
   const p = performance.now();
-  if (p - last < 31) return;
+  // 立っているだけの時は描き直しを減らす(約22回/秒)。動いている時は約30回/秒
+  const still = !walkDir && !mode && !action && !speaking && walkAmt < 0.01;
+  if (p - last < (still ? 45 : 31)) return;
   const dt = Math.min(0.1, (p - last) / 1000);
   last = p;
   const t = now();

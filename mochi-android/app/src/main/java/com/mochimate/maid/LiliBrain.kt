@@ -219,6 +219,9 @@ object LiliBrain {
         runCatching { ScreenTime.today(context).sumOf { it.second } }.getOrNull()?.takeIf { it > 0 }?.let {
             b.append("【今日スマホを見た時間】${ScreenTime.hm(it)}\n")
         }
+        Insights.facts(context, prefs.masterName)?.let {
+            b.append("【記録から見えたクセ（話の流れが合う時だけ使う。責めない）】\n$it\n")
+        }
         WeatherRepository.cachedToday(prefs)?.let { b.append("【今日の天気】${it.label} ${it.temp.roundToInt()}℃\n") }
         if (prefs.homeEnabled) b.append("【いまおうちにいる？】${if (prefs.lastHomeEntered) "たぶんいる" else "たぶん外"}\n")
         val note = store.notebook
