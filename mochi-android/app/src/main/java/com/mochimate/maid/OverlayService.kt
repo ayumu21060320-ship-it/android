@@ -500,6 +500,32 @@ class OverlayService : Service() {
         if (care) LiliBrain.phrase(this, t.line) { said -> showLiliTalk(t, said, care) } else showLiliTalk(t, t.line, care)
     }
 
+    /** AI が考えた話しかけ。「話す」でチャットを開いて続きを話す */
+    private fun startAiTalk(line: String) {
+        if (rich != null || hidden || away || bubbleShown) return
+        LiliTalk.markShown(this, LiliTalk.Talk("ai_open_${System.currentTimeMillis()}", line, emptyList()))
+        showRich(CardSpec(
+            icon = null, appLabel = "", title = "", body = null,
+            header = line,
+            chips = listOf("話す", "あとで"),
+            onChip = { label ->
+                handler.post {
+                    dismissRich()
+                    if (label == "話す") {
+                        startActivity(Intent(this, ChatActivity::class.java)
+                            .putExtra(ChatActivity.EXTRA_OPENER, line)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } else {
+                        body?.react()
+                        talk("はーい、またあとで話しましょうね♪")
+                    }
+                }
+            },
+            timeoutMs = 25_000,
+            tag = "lili_talk",
+        ))
+    }
+
     private fun showLiliTalk(t: LiliTalk.Talk, line: String, care: Boolean) {
         if (rich != null || hidden) return
         val talkChip = "話を聞いて"
@@ -571,6 +597,13 @@ class OverlayService : Service() {
         if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
         if (night) { LiliTalk.cares(this, prefs.masterName).firstOrNull { it.id.startsWith("care_late") }?.let { if (!LiliTalk.shownToday(this, it.id)) startLiliTalk(it) }; return }
         if (Random.nextInt(2) == 0) return
+        // AI をホーム画面でも使う設定なら、ときどき(3回に1回)リリが自分で話題を考えて話しかける
+        if (prefs.aiHomeTalk && Random.nextInt(3) == 0) {
+            LiliBrain.opener(this, "ご主人様はいまスマホのホーム画面を見ています。ホーム画面の吹き出しで話しかけます。") { line ->
+                if (line != null) startAiTalk(line) else LiliTalk.next(this, prefs.masterName)?.let { startLiliTalk(it) }
+            }
+            return
+        }
         LiliTalk.next(this, prefs.masterName)?.let { startLiliTalk(it) }
     }
 

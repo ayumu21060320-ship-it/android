@@ -117,6 +117,7 @@ object LiliBrain {
     // ---------- ホーム画面の吹き出しを、リリの言葉で言い直す ----------
 
     private const val PHRASE_DAILY_LIMIT = 60
+    private const val OPENER_DAILY_LIMIT = 8
 
     /**
      * 決まった文(天気・あいさつ・予定など)を、リリらしい一言に言い直す。
@@ -164,6 +165,54 @@ object LiliBrain {
                     .removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 }
             }.getOrNull()
             once(out ?: content)
+        }
+    }
+
+    /**
+     * リリのほうから話しかける一言を AI に考えてもらう(前の会話の続き・今日の様子・ノート・リリの出来事から1つ)。
+     * AI を使わない設定・1日の上限・失敗した時は null。done は必ず1回、メインスレッドで呼ぶ。
+     */
+    fun opener(context: Context, where: String, done: (String?) -> Unit) {
+        val prefs = Prefs(context)
+        val key = prefs.anthropicKey
+        val sp = context.getSharedPreferences("mochi_opener", Context.MODE_PRIVATE)
+        val today = java.time.LocalDate.now().toString()
+        val count = if (sp.getString("date", "") == today) sp.getInt("n", 0) else 0
+        if (key.isNullOrBlank() || !prefs.aiChat || count >= OPENER_DAILY_LIMIT) { done(null); return }
+        sp.edit().putString("date", today).putInt("n", count + 1).apply()
+        val store = ChatStore(context)
+        val recentOpeners = sp.getString("recent", "").orEmpty()
+        io.execute {
+            val out = runCatching {
+                val ask = "（これはアプリからの合図で、ご主人様の言葉ではありません）$where\n" +
+                    "あなた(リリ)のほうから、友達に話しかけるみたいに自然に話しかけてください。話題は次のどれか1つ：\n" +
+                    "- 前の会話の続き（その後どうなったか、聞きそびれたこと）\n- 今日の様子（時間・天気・記録・気づいたクセ）\n- ノートに書いてあるご主人様のこと\n- リリ自身のちょっとした出来事\n" +
+                    "あいさつだけで終わらせず、相手が返しやすい一言にする。1行、40文字くらいまで。吹き出し1つ分だけを出力。\n" +
+                    (if (recentOpeners.isNotBlank()) "最近こう話しかけたので、同じ話題はさける：$recentOpeners" else "")
+                val hist = history(store, prefs.anthropicKeyAt).toMutableList()
+                if (hist.isNotEmpty() && hist.last().first) hist[hist.size - 1] = true to (hist.last().second + "\n\n" + ask) else hist += true to ask
+                val params = MessageCreateParams.builder()
+                    .model(MODEL)
+                    .maxTokens(150L)
+                    .thinking(ThinkingConfigDisabled.builder().build())
+                    .systemOfTextBlockParams(
+                        listOf(
+                            TextBlockParam.builder().text(LiliPersona.SYSTEM)
+                                .cacheControl(CacheControlEphemeral.builder().build()).build(),
+                            TextBlockParam.builder().text(situation(context, store)).build(),
+                        ),
+                    )
+                    .apply { hist.forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
+                    .build()
+                val res = client(key).messages().create(params)
+                AiUsage.record(context, res.usage())
+                if (res.stopReason().orElse(null) != StopReason.END_TURN) null
+                else res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
+                    .lines().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+                    ?.removePrefix("リリ：")?.removePrefix("「")?.removeSuffix("」")?.takeIf { it.length <= 120 }
+            }.getOrNull()
+            out?.let { sp.edit().putString("recent", (listOf(it) + recentOpeners.split(" / ").filter { s -> s.isNotBlank() }).take(3).joinToString(" / ")).apply() }
+            main.post { done(out) }
         }
     }
 

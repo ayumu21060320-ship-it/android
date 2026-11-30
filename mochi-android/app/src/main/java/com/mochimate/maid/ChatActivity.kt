@@ -141,6 +141,30 @@ class ChatActivity : Activity() {
         }
         typing.text = statusText()
         if (intent?.getBooleanExtra(EXTRA_VOICE, false) == true) list.post { startConversation() }
+        // ホーム画面でリリが話しかけて「話す」で来た時: その一言から会話を始める
+        val opener = intent?.getStringExtra(EXTRA_OPENER)
+        if (opener != null) {
+            intent.removeExtra(EXTRA_OPENER)
+            addBubble(ChatMessage(false, opener, System.currentTimeMillis()), save = true)
+            scrollDown()
+        } else if (intent?.getStringExtra(EXTRA_CARE) == null && intent?.getBooleanExtra(EXTRA_VOICE, false) != true) {
+            // しばらく(2時間)話していなければ、リリのほうから話しかける
+            val last = store.messages().lastOrNull()?.time ?: 0L
+            if (System.currentTimeMillis() - last > 2 * 3_600_000L && Prefs(this).aiChat && !waiting) {
+                waiting = true
+                typing.text = "入力中…"
+                LiliBrain.opener(this, "ご主人様が、いまチャットの画面を開きました。") { line ->
+                    waiting = false
+                    typing.text = statusText()
+                    if (line != null && !isFinishing) {
+                        addBubble(ChatMessage(false, line, System.currentTimeMillis()), save = true)
+                        maid.react()
+                        scrollDown()
+                        speakReply(listOf(line))
+                    }
+                }
+            }
+        }
         // ホーム画面の気づかいから「話を聞いて」で来た時: リリの声かけを会話に残して、続きを AI が話す
         intent?.getStringExtra(EXTRA_CARE)?.let { care ->
             intent.removeExtra(EXTRA_CARE)
@@ -381,6 +405,7 @@ class ChatActivity : Activity() {
         /** true なら、開いたらすぐ声で会話を始める */
         const val EXTRA_VOICE = "voice"
         const val EXTRA_CARE = "care"
+        const val EXTRA_OPENER = "opener"
         const val EXTRA_CARE_ANSWER = "care_answer"
         private const val REQ_MIC = 7304
     }
