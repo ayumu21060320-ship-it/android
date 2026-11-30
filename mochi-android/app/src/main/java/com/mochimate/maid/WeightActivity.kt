@@ -19,7 +19,7 @@ class WeightActivity : MochiActivity() {
     private lateinit var chart: WeightChartView
     private lateinit var summary: TextView
     private lateinit var history: LinearLayout
-    private lateinit var ranges: FlowLayout
+    private lateinit var ranges: LinearLayout
     private var days = 30
     private val d by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * d).toInt()
@@ -38,7 +38,7 @@ class WeightActivity : MochiActivity() {
         })
 
         val card = card(root)
-        ranges = FlowLayout(this)
+        ranges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         card.addView(ranges)
         renderRanges()
         chart = WeightChartView(this)
@@ -64,12 +64,15 @@ class WeightActivity : MochiActivity() {
     private fun renderRanges() {
         ranges.removeAllViews()
         for ((label, n) in listOf("1週間" to 7, "1か月" to 30, "3か月" to 90, "1年" to 365, "全部" to 0)) {
+            // 1列に等分してならべる
             ranges.addView(TextView(this).apply {
                 text = label; textSize = 13f; setTextColor(getColor(R.color.ink))
+                gravity = android.view.Gravity.CENTER; maxLines = 1
+                if (n == days) paint.isFakeBoldText = true
                 setBackgroundResource(if (n == days) R.drawable.chip_custom_bg else R.drawable.chip_bg)
-                setPadding(px(12), px(5), px(12), px(5))
+                setPadding(0, px(7), 0, px(7))
                 setOnClickListener { days = n; renderRanges(); refresh() }
-            })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (ranges.childCount > 0) marginStart = px(5) })
         }
     }
 

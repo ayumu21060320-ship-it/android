@@ -59,6 +59,9 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var dataEnd = 0f
     private var window = 30f
     private var viewStart = 0f
+    // 縦の範囲(スワイプで急に変わらないよう、なめらかに近づける)
+    private var curLo = Double.NaN
+    private var curHi = Double.NaN
     private val scrollable get() = dataEnd - dataStart > window
 
     /** @param days 1画面に何日分を見せるか(0 なら全部を1画面に) */
@@ -77,6 +80,7 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
         // 最初は最新が見えるように(短い時は最初の記録から左づめ)
         viewStart = if (scrollable) dataEnd - window else dataStart
         scroller.forceFinished(true)
+        curLo = Double.NaN; curHi = Double.NaN
         invalidate()
     }
 
@@ -149,12 +153,17 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
         target?.let { lo = min(lo, it); hi = max(hi, it) }
         lo = floor(lo - 0.5); hi = ceil(hi + 0.5)
         if (hi - lo < 2) { hi += 1; lo -= 1 }
+        if (curLo.isNaN()) { curLo = lo; curHi = hi } else {
+            curLo += (lo - curLo) * 0.2; curHi += (hi - curHi) * 0.2
+            if (abs(curLo - lo) < 0.01 && abs(curHi - hi) < 0.01) { curLo = lo; curHi = hi } else postInvalidateOnAnimation()
+        }
+        lo = curLo; hi = curHi
         fun y(kg: Double) = bottom - ((kg - lo) / (hi - lo)).toFloat() * (bottom - top)
 
         // 横の目盛り(kg)
         val step = if (hi - lo > 8) 2.0 else 1.0
-        var v = lo
-        while (v <= hi) {
+        var v = ceil(lo / step) * step
+        while (v <= hi + 1e-6) {
             val yy = y(v)
             canvas.drawLine(left, yy, right, yy, grid)
             canvas.drawText(if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v), 2 * d, yy + 4 * d, label)
