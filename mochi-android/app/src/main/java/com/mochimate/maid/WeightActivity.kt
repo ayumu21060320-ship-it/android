@@ -63,7 +63,7 @@ class WeightActivity : MochiActivity() {
 
     private fun renderRanges() {
         ranges.removeAllViews()
-        for ((label, n) in listOf("1週間" to 7, "1か月" to 30, "3か月" to 90, "全部" to 0)) {
+        for ((label, n) in listOf("1週間" to 7, "1か月" to 30, "3か月" to 90, "1年" to 365, "全部" to 0)) {
             ranges.addView(TextView(this).apply {
                 text = label; textSize = 13f; setTextColor(getColor(R.color.ink))
                 setBackgroundResource(if (n == days) R.drawable.chip_custom_bg else R.drawable.chip_bg)

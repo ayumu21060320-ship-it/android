@@ -57,6 +57,11 @@ class ScreenshotTest {
             add(MoneyEntry(450, "交通", "電車", now - 7_200_000, null))
             add(MoneyEntry(200000, "給料", "", now - 3 * 86_400_000, null, true))
         }
+        // 体重の見本(4日ぶん → 左づめになるか)
+        WeightStore(c).apply {
+            val t = java.time.LocalDate.now()
+            set(t.minusDays(3), 95.2); set(t.minusDays(2), 94.9); set(t.minusDays(1), 95.0); set(t, 94.6)
+        }
         val screens = listOf(
             "home" to MainActivity::class.java,
             "calorie" to CalorieActivity::class.java,
