@@ -91,8 +91,34 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         col.removeAllViews()
         hero()
+        requests()
         grid()
         careChips()
+    }
+
+    /** リリからのお願い: まだの準備を、理由つきで1つずつ(使う時にお願いする) */
+    private fun requests() {
+        val items = Setup.pending(a, goSettings)
+        if (items.isEmpty()) return
+        val c = card(col)
+        header(c, "💬 リリからのお願い")
+        items.take(2).forEach { it ->
+            c.addView(text(it.title, 15f, a.getColor(R.color.ink), bold = true).apply { setPadding(0, px(10), 0, 0) })
+            c.addView(text(it.why, 13f, sub).apply { setPadding(0, px(2), 0, 0) })
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(8), 0, 0) }
+            row.addView(TextView(a).apply {
+                text = "設定する"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.WHITE)
+                paint.isFakeBoldText = true; setBackgroundResource(R.drawable.button_bg)
+                setOnClickListener { _ -> it.action(a) }
+            }, LinearLayout.LayoutParams(0, px(40), 1f))
+            row.addView(TextView(a).apply {
+                text = "いらない"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(a.getColor(R.color.ink))
+                setBackgroundResource(R.drawable.chip_bg)
+                setOnClickListener { _ -> Setup.dismiss(a, it.key); refresh() }
+            }, LinearLayout.LayoutParams(0, px(40), 1f).apply { marginStart = px(8) })
+            c.addView(row)
+        }
+        if (items.size > 2) c.addView(text("ほかに ${items.size - 2} 件あります", 12f, sub).apply { setPadding(0, px(10), 0, 0) })
     }
 
     private fun hero() {
@@ -215,11 +241,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     }
 
     private fun weatherTile(c: LinearLayout) {
-        c.setOnClickListener { goSettings() }
+        c.setOnClickListener { if (prefs.cityName == null) Setup.cityDialog(a) { refresh() } else goSettings() }
         header(c, "☀️ 天気", "›")
         val w = WeatherRepository.cachedToday(prefs)
         if (w == null) {
-            c.addView(text(if (prefs.cityName == null) "設定で街を選んでね" else "お天気を調べています…", 13f, sub).apply { setPadding(0, px(6), 0, 0) })
+            c.addView(text(if (prefs.cityName == null) "タップして街を選んでね" else "お天気を調べています…", 13f, sub).apply { setPadding(0, px(6), 0, 0) })
             if (prefs.cityName != null) WeatherRepository.today(prefs) { if (it != null) refresh() }
             return
         }

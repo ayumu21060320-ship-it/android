@@ -39,8 +39,6 @@ class OnboardingActivity : Activity() {
 
     // 聞いたこと
     private var name = ""
-    private var tone = ""
-    private var life = ""
     private val wants = linkedSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,37 +46,14 @@ class OnboardingActivity : Activity() {
         prefs = Prefs(this)
         review = intent.getBooleanExtra(EXTRA_REVIEW, false)
         buildUi()
+        // はじめの設定は短く: あいさつ → 呼び方 → お世話してほしいこと → ホーム画面に出る許可 → おわり。
+        // ほかの許可や設定は、使う時にホームの「リリからのお願い」から聞く(Setup)
         if (review) {
-            steps += { say("お世話の見直しですね！生活のこと、もう一回聞かせてください。") { next() } }
+            steps += { say("お世話の見直しですね！") { next() } }
         } else {
             steps += ::greet
             steps += ::askName
-            steps += ::askTone
         }
-        steps += ::askLife
-        steps += {
-            say("朝は、だいたい何時ごろ起きます？") {
-                choose(listOf("6時前", "6時台", "7時台", "8時台", "9時以降")) { a ->
-                    val m = mapOf("6時前" to 330, "6時台" to 390, "7時台" to 450, "8時台" to 510, "9時以降" to 570)[a] ?: 450
-                    Routine.setSeed(this, "wake", m)
-                    say("夜は、何時ごろ寝ることが多いです？") {
-                        choose(listOf("23時前", "0時ごろ", "1時ごろ", "2時以降")) { b ->
-                            val s = mapOf("23時前" to 1350, "0時ごろ" to 0, "1時ごろ" to 60, "2時以降" to 150)[b] ?: 0
-                            Routine.setSeed(this, "sleep", s)
-                            say(if (b == "2時以降") "けっこう夜ふかしさんですね…！ちゃんと寝られるように、わたしも見守りますね。" else "わかりました！生活リズム、覚えておきますね。") { next() }
-                        }
-                    }
-                }
-            }
-        }
-        steps += { askYesNo("care_diet", "ごはんとか体重のこと、気になってたりします？", listOf("ダイエットしたい", "健康的に食べたい", "とくにない")) { a -> if (a != "とくにない") wants += listOf("calorie", "weight", "condition") } }
-        steps += { askYesNo("care_money", "お金のこと…ついつい使いすぎちゃうこと、あります？", listOf("ある…", "たまに", "ないかな")) { a -> if (a != "ないかな") wants += "money" } }
-        steps += { askYesNo("care_plan", "予定とかやること、うっかり忘れちゃうことあります？", listOf("よくある", "たまに", "ないかな")) { a -> if (a != "ないかな") wants += listOf("schedule", "todo") } }
-        steps += { askYesNo("care_garbage", "ゴミの日、うっかり忘れちゃうことは？", listOf("ある", "ない", "ひとり暮らしじゃない")) { a -> if (a == "ある") wants += "garbage" } }
-        steps += { askYesNo("care_screen", "スマホ、つい見すぎちゃいます？", listOf("見すぎちゃう", "ちょっとだけ", "大丈夫")) { a -> if (a == "見すぎちゃう") wants += "screen" } }
-        steps += { askYesNo("care_focus", "勉強とか作業とか、集中したい時間ってあります？", listOf("ある", "ないかな")) { a -> if (a == "ある") wants += "focus" } }
-        steps += { askYesNo("care_weather", "天気って、毎朝チェックしたりします？", listOf("知りたい", "いらない")) { a -> if (a == "知りたい") wants += "weather" } }
-        steps += { askYesNo("care_home", "おうちに帰ってきたら、『おかえり』って言ってほしいですか？", listOf("言ってほしい！", "いらないかな")) { a -> if (a != "いらないかな") wants += "home" } }
         steps += ::propose
         next()
     }
@@ -102,7 +77,7 @@ class OnboardingActivity : Activity() {
 
     private fun greet() {
         say("はじめまして！今日からお世話係をさせてもらう、メイドのリリです。") {
-            say("ご主人様の毎日を、いろいろお手伝いしますね。まずは少しだけ、お話を聞かせてください！") { next() }
+            say("ご主人様の毎日を、いろいろお手伝いしますね。準備は1分で終わりますよ！") { next() }
         }
     }
 
@@ -112,41 +87,6 @@ class OnboardingActivity : Activity() {
                 name = a
                 prefs.masterName = a
                 say("${a}ですね！よろしくお願いします、${a}♪") { next() }
-            }
-        }
-    }
-
-    private fun askTone() {
-        say("わたしの話し方、敬語とタメ口、どっちがいいですか？") {
-            choose(listOf("敬語がいい", "タメ口がいい", "おまかせ")) { a ->
-                tone = a
-                say(if (a == "タメ口がいい") "わかった！じゃあ、だんだんくだけた感じにしていくね♪" else "わかりました！") { next() }
-            }
-        }
-    }
-
-    private fun askLife() {
-        say("ふだんは、何してる人なんですか？") {
-            choose(listOf("学生", "社会人", "就活中", "おうちにいることが多い", "そのほか")) { a ->
-                life = a
-                val reply = when (a) {
-                    "学生" -> "学生さんなんですね！勉強もがんばりましょ。"
-                    "社会人" -> "毎日おつかれさまです…！"
-                    "就活中" -> "就活中なんですね。いっしょにがんばりましょう！"
-                    "おうちにいることが多い" -> "おうち時間が長いんですね。生活のリズム、いっしょに整えましょ！"
-                    else -> "そうなんですね！"
-                }
-                say(reply) { next() }
-            }
-        }
-    }
-
-    private fun askYesNo(key: String, q: String, options: List<String>, onAnswer: (String) -> Unit) {
-        say(q) {
-            choose(options) { a ->
-                getSharedPreferences("mochi_onboarding", MODE_PRIVATE).edit().putString(key, a).apply()
-                onAnswer(a)
-                next()
             }
         }
     }
@@ -162,10 +102,18 @@ class OnboardingActivity : Activity() {
     )
 
     private fun propose() {
-        if (wants.isEmpty()) wants += listOf("weather", "todo")
+        if (wants.isEmpty()) {
+            if (review) {
+                // 見直しの時は、今お世話しているものから
+                if (prefs.careWeather) wants += "weather"; if (prefs.careCalorie) wants += "calorie"; if (prefs.careWeight) wants += "weight"
+                if (prefs.careCondition) wants += "condition"; if (prefs.careMoney) wants += "money"; if (prefs.careSchedule) wants += "schedule"
+                if (prefs.careTodo) wants += "todo"; if (prefs.careGarbage) wants += "garbage"; if (prefs.careFocus) wants += "focus"
+                if (prefs.careScreenTime) wants += "screen"; if (prefs.homeEnabled) wants += "home"
+            } else wants += listOf("weather", "money", "schedule", "todo")
+        }
         val picked = linkedSetOf<String>().apply { addAll(wants) }
-        say("わかりました！じゃあ、わたしはこれをお世話しますね。") {
-            say("ほかにもお願いしたいことや、いらないものがあったら、タップして変えてください。") {
+        say("わたしにお世話してほしいこと、えらんでください！") {
+            say("あとからいつでも変えられるので、気軽にどうぞ♪") {
                 clearAnswers()
                 fun draw() {
                     answers.removeAllViews()
@@ -203,11 +151,8 @@ class OnboardingActivity : Activity() {
             steps.clear()
             steps += ::permOverlay
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) steps += ::permNotifications
-            if ("weather" in picked && prefs.cityName == null) steps += ::askCity
-            if ("home" in picked) steps += ::permHome
-            if ("money" in picked) steps += ::permPayments
-            if ("screen" in picked) steps += ::permUsage
-            if ("garbage" in picked) steps += { say("ゴミの日は、ホームの「🗑️ ゴミの日」から曜日を教えてくださいね。") { next() } }
+            // おかえり・天気の街・支払いの自動記録などは、あとでホームの「リリからのお願い」から
+            with(Setup) { this@OnboardingActivity.homePending = "home" in picked }
             steps += ::wrapUp
             next()
         }
@@ -239,101 +184,13 @@ class OnboardingActivity : Activity() {
         }
     }
 
-    private fun askCity() {
-        say("天気を調べたいので、住んでいる街を教えてください！（例：横浜、仙台）") {
-            textAnswer("街の名前", emptyList()) { q ->
-                say("さがしてきますね…") {
-                    WeatherRepository.searchCity(q) { cities ->
-                        if (cities.isEmpty()) {
-                            say("ごめんなさい、見つかりませんでした…あとで設定タブから選んでくださいね。") { next() }
-                        } else {
-                            say("どれですか？") {
-                                choose(cities.take(5).map { "${it.name}（${it.detail}）" } + "ちがう") { a ->
-                                    val city = cities.firstOrNull { "${it.name}（${it.detail}）" == a }
-                                    if (city != null) { prefs.setCity(city); say("${city.name}ですね！毎日見ておきます♪") { next() } }
-                                    else say("あとで設定タブから選んでくださいね。") { next() }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun permHome() {
-        say("「おかえり」を言うために、家のWi-Fiと位置情報を使います。場所はこのスマホの中だけで使って、どこにも送りませんよ。") {
-            choose(listOf("いいよ", "あとで")) { a ->
-                if (a == "あとで") { prefs.homeEnabled = false; say("わかりました。設定の「おうち」からいつでもできます！") { next() }; return@choose }
-                prefs.homeEnabled = true
-                onReturn = ::homeWifi
-                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 20)
-            }
-        }
-    }
-
-    private fun homeWifi() {
-        say("今、おうちのWi-Fiにつながってますか？") {
-            choose(listOf("つながってる", "いまは外")) { a ->
-                if (a != "つながってる") { say("じゃあ、おうちにいる時に設定の「おうち」から登録してくださいね。") { homeBackground() }; return@choose }
-                HomeWifiWatcher.currentSsid(this) { ssid ->
-                    if (ssid == null) say("うーん、Wi-Fiの名前がわかりませんでした…設定の「おうち」からもう一回ためしてください。") { homeBackground() }
-                    else {
-                        prefs.homeWifi = ssid
-                        prefs.lastHomeEntered = true
-                        prefs.lastHomeEventAt = System.currentTimeMillis()
-                        prefs.lastHomeSource = "wifi"
-                        OverlayService.restartHomeWifi()
-                        say("「$ssid」をおうちのWi-Fiとして覚えました！") { homeBackground() }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun homeBackground() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-        ) { next(); return }
-        say("わたしが裏にいる時も気づけるように、位置情報を「常に許可」にしてもらえると助かります。") {
-            choose(listOf("設定する", "あとで")) { a ->
-                if (a == "あとで") { next(); return@choose }
-                onReturn = { HomeGeofence.register(this); next() }
-                requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 21)
-            }
-        }
-    }
-
-    private fun permPayments() {
-        say("お金のこと、PayPay とかの支払い通知から、家計簿に自動でつけることもできますよ。") {
-            choose(listOf("やってほしい", "手で入れる")) { a ->
-                if (a != "やってほしい") { next(); return@choose }
-                say("「連携の設定」で通知へのアクセスを許可して、支払いアプリに 💰 を付けてくださいね。いま開きます！") {
-                    onReturn = { next() }
-                    startActivity(Intent(this, IntegrationActivity::class.java))
-                }
-            }
-        }
-    }
-
-    private fun permUsage() {
-        if (ScreenTime.granted(this)) { next(); return }
-        say("スマホを使った時間を見るために、「使用状況へのアクセス」の許可がいります。") {
-            choose(listOf("許可しにいく", "あとで")) { a ->
-                if (a == "あとで") { next(); return@choose }
-                onReturn = { next() }
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
-        }
-    }
-
     private fun wrapUp() {
         prefs.onboarded = true
         GarbageAlarm.schedule(this)
         ScheduleAlarm.schedule(this)
         val n = prefs.masterName
         say(if (review) "見直し、おわりました！これからもよろしくお願いしますね、$n♪" else "準備できました！これからよろしくお願いしますね、$n♪") {
-            say("お世話してほしいことが変わったら、いつでも「お世話を見直す」から教えてください。") {
+            say(if (review) "お世話してほしいことが変わったら、いつでも教えてくださいね。" else "ほかの準備は、使う時にホームでお願いしますね。今日はここまで！") {
                 clearAnswers()
                 val canOverlay = Settings.canDrawOverlays(this)
                 choose(if (canOverlay && !OverlayService.isRunning) listOf("ホーム画面に来て！", "アプリのホームを見る") else listOf("アプリのホームを見る")) { a ->
@@ -355,8 +212,6 @@ class OnboardingActivity : Activity() {
         val cares = allCares.filter { it.key in picked }.joinToString("・") { it.label.substringAfter(" ") }
         val lines = buildList {
             if (name.isNotBlank()) add("呼び方：$name")
-            if (life.isNotBlank()) add("どんな人：$life")
-            if (tone.isNotBlank()) add("話し方の好み：$tone")
             add("お世話していること：$cares")
         }.joinToString("\n")
         store.notebook = if (store.notebook.isBlank()) lines else store.notebook + "\n（はじめの会話より）\n" + lines
