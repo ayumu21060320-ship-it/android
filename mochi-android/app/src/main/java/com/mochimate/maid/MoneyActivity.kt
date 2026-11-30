@@ -35,6 +35,13 @@ class MoneyActivity : MochiActivity() {
         mochi.setOnClickListener { mochi.react(); say.text = store.line(prefs.masterName) }
 
         buildQuickEntry()
+        // 月のレポートへ
+        (findViewById<TextView>(R.id.breakdown).parent as? LinearLayout)?.addView(TextView(this).apply {
+            text = "月のレポートを見る ›"; textSize = 15f; paint.isFakeBoldText = true
+            setTextColor(getColor(R.color.accent)); gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.button_sub_bg)
+            setOnClickListener { startActivity(android.content.Intent(this@MoneyActivity, MoneyReportActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, px(44)).apply { topMargin = px(12) })
 
         findViewById<EditText>(R.id.budget).apply {
             setText(store.monthlyBudget.toString())

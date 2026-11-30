@@ -234,5 +234,10 @@
             android:label="🎙 リリの声を録音"
             android:screenOrientation="portrait" />
 
+        <activity
+            android:name=".MoneyReportActivity"
+            android:exported="false"
+            android:label="💰 月のレポート" />
+
     </application>
 </manifest>

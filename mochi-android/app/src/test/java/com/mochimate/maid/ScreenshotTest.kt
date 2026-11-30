@@ -47,11 +47,22 @@ class ScreenshotTest {
         assumeTrue(System.getProperty("mochi.shots") == "1")
         val c = ApplicationProvider.getApplicationContext<android.content.Context>()
         Prefs(c).apply { onboarded = true; masterName = "あゆむ"; maid3dFailed = true }
+        // 家計簿の見本データ
+        MoneyStore(c).apply {
+            val now = System.currentTimeMillis()
+            add(MoneyEntry(580, "外食", "スタバ", now - 3_600_000, "PayPay"))
+            add(MoneyEntry(1280, "食費", "スーパー", now - 86_400_000, null))
+            add(MoneyEntry(8800, "固定費", "スマホ代", now - 5 * 86_400_000, MoneyStore.FIXED))
+            add(MoneyEntry(3200, "服・美容", "ユニクロ", now - 2 * 86_400_000, "PayPay"))
+            add(MoneyEntry(450, "交通", "電車", now - 7_200_000, null))
+            add(MoneyEntry(200000, "給料", "", now - 3 * 86_400_000, null, true))
+        }
         val screens = listOf(
             "home" to MainActivity::class.java,
             "calorie" to CalorieActivity::class.java,
             "weight" to WeightActivity::class.java,
             "money" to MoneyActivity::class.java,
+            "moneyreport" to MoneyReportActivity::class.java,
             "todo" to TodoActivity::class.java,
             "schedule" to ScheduleActivity::class.java,
             "focus" to FocusActivity::class.java,

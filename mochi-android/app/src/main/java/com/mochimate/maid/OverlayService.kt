@@ -515,6 +515,33 @@ class OverlayService : Service() {
         ))
     }
 
+    /** 毎月1日の朝〜夜に1回、先月の家計簿のまとめを伝える */
+    private fun maybeMonthReport(hour: Int) {
+        if (!prefs.careMoney || hidden || rich != null || hour !in 8..21) return
+        val today = java.time.LocalDate.now()
+        if (today.dayOfMonth > 3) return
+        val last = java.time.YearMonth.from(today).minusMonths(1)
+        val sp = getSharedPreferences("mochi_money", MODE_PRIVATE)
+        if (sp.getString("report_done", "") == last.toString()) return
+        sp.edit().putString("report_done", last.toString()).apply()
+        val store = MoneyStore(this)
+        val line = store.reportLine(prefs.masterName, store.report(last), store.report(last.minusMonths(1)))
+        val open = {
+            startActivity(Intent(this, MoneyReportActivity::class.java)
+                .putExtra(MoneyReportActivity.EXTRA_MONTH, last.toString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        LiliBrain.phrase(this, line) { said ->
+            showRich(CardSpec(
+                icon = null, appLabel = "", title = "", body = null,
+                header = said,
+                actions = listOf("レポートを見る" to { open() }),
+                timeoutMs = 30_000,
+                tag = "money_report",
+            ))
+        }
+    }
+
     /** 10分ごとの見回りから: そっとしておくべき時以外は、ときどき自分から話しかける */
     private fun maybeLiliTalk(hour: Int) {
         if (!prefs.liliTalk || hidden || away || rich != null || bubbleShown || FocusService.running) return
@@ -923,6 +950,8 @@ class OverlayService : Service() {
             val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(now.time)
             val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
             if (FocusService.running) { handler.postDelayed(this, 10 * 60_000); return }
+            // 月がかわったら、先月の家計簿のまとめ
+            maybeMonthReport(hour)
             // リリから話しかける
             maybeLiliTalk(hour)
             // 家電: いつも起きる時間に照明、寝落ちしたら消す

@@ -48,6 +48,39 @@ class MoneyStore(context: Context) {
         }
     }
 
+    /** ある月の記録(年・月で指定) */
+    fun entriesOf(month: java.time.YearMonth): List<MoneyEntry> =
+        monthEntries(month.atDay(1).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+
+    /** 月のまとめ */
+    data class MonthReport(
+        val month: java.time.YearMonth,
+        val expense: Int,
+        val income: Int,
+        val byCategory: List<Pair<String, Int>>,
+        /** 払い方ごと: 通知のアプリ名 / 手入力 / 毎月の固定費 */
+        val bySource: List<Pair<String, Int>>,
+        val top: List<MoneyEntry>,
+        val count: Int,
+    ) {
+        val balance get() = income - expense
+    }
+
+    fun report(month: java.time.YearMonth): MonthReport {
+        val all = entriesOf(month)
+        val ex = all.filter { !it.income }
+        return MonthReport(
+            month,
+            ex.sumOf { it.amount },
+            all.filter { it.income }.sumOf { it.amount },
+            ex.groupBy { it.category }.map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second },
+            ex.groupBy { when (it.autoFrom) { null -> "手入力"; FIXED -> "毎月の固定費"; else -> it.autoFrom } }
+                .map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second },
+            ex.sortedByDescending { it.amount }.take(5),
+            ex.size,
+        )
+    }
+
     /** 今月の支出だけ */
     fun monthExpenses() = monthEntries().filter { !it.income }
 
@@ -141,6 +174,18 @@ class MoneyStore(context: Context) {
     fun isDuplicate(amount: Int, autoFrom: String, withinMs: Long = 3 * 60_000L): Boolean {
         val now = System.currentTimeMillis()
         return monthEntries().any { it.autoFrom == autoFrom && it.amount == amount && now - it.time < withinMs }
+    }
+
+    /** 月のまとめのひとこと(月はじめにリリが言う) */
+    fun reportLine(name: String, r: MonthReport, prev: MonthReport?): String {
+        if (r.count == 0) return "${r.month.monthValue}月は、家計簿の記録がありませんでした。今月はいっしょにつけてみましょう！"
+        val top = r.byCategory.firstOrNull()
+        val cmp = prev?.takeIf { it.expense > 0 }?.let {
+            val d = r.expense - it.expense
+            if (d > 0) "前の月より${yen(d)}多めでした。" else "前の月より${yen(-d)}少なくできました！"
+        } ?: ""
+        return "${name}、${r.month.monthValue}月のまとめです！使ったお金は${yen(r.expense)}。" +
+            (top?.let { "いちばん多かったのは${it.first}（${yen(it.second)}）でした。" } ?: "") + cmp
     }
 
     fun line(name: String): String {
