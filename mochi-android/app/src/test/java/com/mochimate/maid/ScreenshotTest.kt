@@ -62,6 +62,9 @@ class ScreenshotTest {
             val t = java.time.LocalDate.now()
             set(t.minusDays(3), 95.2); set(t.minusDays(2), 94.9); set(t.minusDays(1), 95.0); set(t, 94.6)
         }
+        Prefs(c).apply { careMoney = true; careSchedule = true; careTodo = true; careCalorie = true; careWeight = true; careCondition = true }
+        TodoStore(c).apply { add("洗濯する"); add("レポートを出す") }
+        ScheduleStore(c).put(Plan(1L, "歯医者", java.time.LocalDate.now(), java.time.LocalTime.of(23, 30), 30))
         val screens = listOf(
             "home" to MainActivity::class.java,
             "calorie" to CalorieActivity::class.java,
