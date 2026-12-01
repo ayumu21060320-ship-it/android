@@ -70,6 +70,9 @@ class MainActivity : Activity() {
         })
 
         setupCitySearch()
+        findViewById<Button>(R.id.backupExport).setOnClickListener { Backup.startExport(this) }
+        findViewById<Button>(R.id.backupImport).setOnClickListener { Backup.startImport(this) }
+        showBackupStatus()
         bindCheck(R.id.drift, prefs.driftEnabled) { prefs.driftEnabled = it }
         bindCheck(R.id.hideFullscreen, prefs.hideInFullscreen) { prefs.hideInFullscreen = it }
         home = HomeSettings(this, findViewById(R.id.homeCard)).also { it.build() }
@@ -174,9 +177,17 @@ class MainActivity : Activity() {
         home.onPermissionResult(requestCode)
     }
 
+    private fun showBackupStatus() {
+        val at = Backup.lastAt(this)
+        findViewById<TextView>(R.id.backupStatus)?.text =
+            "家計簿・体重・ごはん・リリのノートなどを、1つのファイルに保存します。機種変更の時は、新しいスマホでこのファイルから戻せます。" +
+                if (at > 0) "\n前回の保存：" + java.text.SimpleDateFormat("M月d日 H:mm", java.util.Locale.JAPAN).format(java.util.Date(at)) else "\nまだ保存したことはありません。"
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (voice.onResult(requestCode, resultCode, data)) return
+        if (Backup.onResult(this, requestCode, resultCode, data) { showBackupStatus() }) return
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
