@@ -47,7 +47,7 @@ class WeightActivity : MochiActivity() {
         card.addView(summary)
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(button("今日の体重を記録") { WeightDialogs.record(this) { refresh() } }, LinearLayout.LayoutParams(0, px(44), 1f))
+        buttons.addView(button("リリに伝える") { startActivity(android.content.Intent(this, QuickWeightActivity::class.java)) }, LinearLayout.LayoutParams(0, px(44), 1f))
         buttons.addView(button("目標を決める") { WeightDialogs.target(this) { refresh() } },
             LinearLayout.LayoutParams(0, px(44), 1f).apply { marginStart = px(8) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
@@ -74,6 +74,11 @@ class WeightActivity : MochiActivity() {
                 setOnClickListener { days = n; renderRanges(); refresh() }
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (ranges.childCount > 0) marginStart = px(5) })
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::chart.isInitialized) refresh() // リリに伝えたあと、グラフに反映
     }
 
     private fun refresh() {

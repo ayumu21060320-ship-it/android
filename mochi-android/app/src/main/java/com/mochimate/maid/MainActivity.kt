@@ -380,7 +380,7 @@ class MainActivity : Activity() {
 
         val options = listOf(
             Triple("🍙", "食事記録", "写真でもOK") to { startActivity(Intent(this, QuickMealActivity::class.java)) },
-            Triple("⚖️", "体重記録", "今日の体重") to { WeightDialogs.record(this) { refreshTab() } },
+            Triple("⚖️", "体重記録", "今日の体重") to { startActivity(Intent(this, QuickWeightActivity::class.java)) },
             Triple("💰", "家計簿", "使ったお金") to { startActivity(Intent(this, QuickMoneyActivity::class.java)) },
             Triple("😊", "体調・気分", "今日の調子") to { ConditionStore.dialog(this) { msg -> refreshTab(); toast(msg) } },
             Triple("📅", "予定表", "予定を入れる") to { startActivity(Intent(this, ScheduleActivity::class.java)) },

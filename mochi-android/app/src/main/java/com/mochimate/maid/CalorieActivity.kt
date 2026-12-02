@@ -120,6 +120,13 @@ class CalorieActivity : MochiActivity() {
     private fun renderMeals() {
         val box = findViewById<LinearLayout>(R.id.meals)
         box.removeAllViews()
+        // 入力はリリに頼む(写真・料理をさがす)。チャットで「お昼にラーメン」でもOK
+        box.addView(TextView(this).apply {
+            text = "リリにつけてもらう（写真でもOK）"
+            textSize = 16f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.WHITE); paint.isFakeBoldText = true
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.accent)); cornerRadius = px(24).toFloat() }
+            setOnClickListener { startActivity(Intent(this@CalorieActivity, QuickMealActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, px(52)).apply { topMargin = px(12) })
         val entries = store.todayEntries().withIndex().toList()
         for (meal in Meal.values()) {
             val list = entries.filter { it.value.meal == meal }
@@ -137,17 +144,6 @@ class CalorieActivity : MochiActivity() {
                 text = "${list.sumOf { it.value.kcal }} kcal"
                 textSize = 14f; setTextColor(getColor(R.color.ink_sub))
             })
-            head.addView(TextView(this).apply {
-                text = "＋ 追加"
-                textSize = 14f
-                setTextColor(getColor(R.color.accent))
-                paint.isFakeBoldText = true
-                setBackgroundResource(R.drawable.button_sub_bg)
-                setPadding(px(12), px(5), px(12), px(5))
-                setOnClickListener {
-                    startActivity(Intent(this@CalorieActivity, FoodSearchActivity::class.java).putExtra(FoodSearchActivity.EXTRA_MEAL, meal.name))
-                }
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(10) })
             card.addView(head)
             for ((i, e) in list) {
                 val row = LinearLayout(this).apply {

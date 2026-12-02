@@ -34,7 +34,7 @@ class MoneyActivity : MochiActivity() {
         say = findViewById(R.id.say)
         mochi.setOnClickListener { mochi.react(); say.text = store.line(prefs.masterName) }
 
-        buildQuickEntry()
+        buildAskLili()
         // 月のレポートへ
         (findViewById<TextView>(R.id.breakdown).parent as? LinearLayout)?.addView(TextView(this).apply {
             text = "カレンダーと月のレポートを見る ›"; textSize = 15f; paint.isFakeBoldText = true
@@ -153,6 +153,22 @@ class MoneyActivity : MochiActivity() {
     private var lastSaved: MoneyEntry? = null
 
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** 入力はリリに頼む: さっとつける画面(金額・分類・レシート)を開くボタンだけ */
+    private fun buildAskLili() {
+        val box = findViewById<LinearLayout>(R.id.quickEntry)
+        box.removeAllViews()
+        box.addView(TextView(this).apply {
+            text = "リリにつけてもらう"
+            textSize = 16f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.WHITE); paint.isFakeBoldText = true
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.accent)); cornerRadius = px(24).toFloat() }
+            setOnClickListener { startActivity(android.content.Intent(this@MoneyActivity, QuickMoneyActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, px(52)))
+        box.addView(TextView(this).apply {
+            text = "金額とボタンだけでも、レシートの写真でもOK。チャットで「ランチ1200円」と送っても、つけておきます。"
+            textSize = 12f; setTextColor(getColor(R.color.ink_sub)); setPadding(px(4), px(8), px(4), 0)
+        })
+    }
 
     private fun buildQuickEntry() {
         val box = findViewById<LinearLayout>(R.id.quickEntry)
