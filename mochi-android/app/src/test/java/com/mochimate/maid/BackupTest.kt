@@ -129,3 +129,21 @@ class GoingOutTest {
         assertTrue(GoingOut.reminders(c, null).isEmpty())
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class ReceiptTest {
+    @Test fun parseAndSave() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val r = Receipt.parse("""```json
+{"receipt": true, "store": "スギ薬局", "date": null, "total": 1280, "parts": [{"category": "日用品", "amount": 800}, {"category": "食費", "amount": 470}]}
+```""")!!
+        assertEquals(1280, r.parts.sumOf { it.second }) // 合計に合わせる
+        val n = MoneyStore(c).monthEntries().size
+        val s = Receipt.save(c, r)
+        println(s.message)
+        assertEquals(n + 2, MoneyStore(c).monthEntries().size)
+        s.undo()
+        assertEquals(n, MoneyStore(c).monthEntries().size)
+        assertEquals(null, Receipt.parse("""{"receipt": false}"""))
+    }
+}

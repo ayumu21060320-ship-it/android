@@ -57,11 +57,11 @@ object LiliBrain {
      * @param persona 毎回同じ部分(Claude では使い回して安くする) @param extra 毎回変わる部分
      * @param turns 会話(true = ご主人様)。最後はご主人様の発言
      */
-    private fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long): AiRes {
+    internal fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long, imageJpegB64: String? = null): AiRes {
         val prefs = Prefs(context)
         val key = prefs.aiKey ?: throw AiError(AiError.Kind.AUTH)
         if (prefs.useGemini) {
-            val r = Gemini.generate(key, persona + (extra?.let { "\n\n$it" } ?: ""), turns, maxTokens.toInt())
+            val r = Gemini.generate(key, persona + (extra?.let { "\n\n$it" } ?: ""), turns, maxTokens.toInt(), imageJpegB64 = imageJpegB64)
             AiUsage.recordGemini(context, r.inTokens, r.outTokens)
             return AiRes(r.text, r.cut, r.refused)
         }
@@ -76,7 +76,18 @@ object LiliBrain {
                         extra?.let { TextBlockParam.builder().text(it).build() },
                     ),
                 )
-                .apply { turns.forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
+                .apply {
+                    turns.forEachIndexed { i, (u, t) ->
+                        if (u && imageJpegB64 != null && i == turns.lastIndex) {
+                            addUserMessage(com.anthropic.models.messages.MessageContentParam.ofContentBlockParams(listOf(
+                                com.anthropic.models.messages.ContentBlockParam.ofImage(
+                                    com.anthropic.models.messages.Base64ImageSource.builder()
+                                        .mediaType(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_JPEG).data(imageJpegB64).build()),
+                                com.anthropic.models.messages.ContentBlockParam.ofText(t),
+                            )))
+                        } else if (u) addUserMessage(t) else addAssistantMessage(t)
+                    }
+                }
                 .build()
             val res = client(key).messages().create(params)
             AiUsage.record(context, res.usage())

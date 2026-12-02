@@ -20,10 +20,15 @@ object Gemini {
      * @param turns 会話(true = ご主人様)。最後はご主人様の発言で終わること
      * @throws LiliBrain.AiError
      */
-    fun generate(key: String, system: String, turns: List<Pair<Boolean, String>>, maxTokens: Int, thinking: Boolean = true): Res {
+    fun generate(key: String, system: String, turns: List<Pair<Boolean, String>>, maxTokens: Int, thinking: Boolean = true, imageJpegB64: String? = null): Res {
         val contents = JSONArray()
-        for ((user, text) in turns) contents.put(JSONObject().put("role", if (user) "user" else "model")
-            .put("parts", JSONArray().put(JSONObject().put("text", text))))
+        turns.forEachIndexed { i, (user, text) ->
+            val parts = JSONArray()
+            // 写真は最後のご主人様の発言につける
+            if (imageJpegB64 != null && i == turns.lastIndex) parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", imageJpegB64)))
+            parts.put(JSONObject().put("text", text))
+            contents.put(JSONObject().put("role", if (user) "user" else "model").put("parts", parts))
+        }
         val gen = JSONObject().put("maxOutputTokens", maxTokens + if (thinking) 1024 else 0)
         // 考える量は「少なめ」(会話は速さが大事)。受けつけないモデルなら、なしでやり直す
         if (thinking) gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
@@ -48,7 +53,7 @@ object Gemini {
         val raw = runCatching { (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
         conn.disconnect()
         if (code !in 200..299) {
-            if (code == 400 && thinking && raw.contains("thinking", ignoreCase = true)) return generate(key, system, turns, maxTokens, thinking = false)
+            if (code == 400 && thinking && raw.contains("thinking", ignoreCase = true)) return generate(key, system, turns, maxTokens, thinking = false, imageJpegB64 = imageJpegB64)
             throw LiliBrain.AiError(when {
                 code == 401 || code == 403 || (code == 400 && raw.contains("API key", ignoreCase = true)) -> LiliBrain.AiError.Kind.AUTH
                 code == 429 -> LiliBrain.AiError.Kind.RATE

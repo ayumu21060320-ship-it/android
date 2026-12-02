@@ -54,6 +54,25 @@ class QuickMoneyActivity : Activity() {
         }
         head.addView(say, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(8) })
         sheet.addView(head)
+        undo = TextView(this).apply {
+            text = "取り消す"; textSize = 13f; setTextColor(getColor(R.color.ink_sub)); gravity = Gravity.END
+            setPadding(0, px(4), px(6), 0); visibility = View.GONE
+        }
+        sheet.addView(undo, LinearLayout.LayoutParams(-1, -2))
+
+        // 現金で払った時: レシートを撮ると、リリが読んでつける
+        val photoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(10), 0, 0) }
+        fun photoBtn(icon: Int, label: String, onClick: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            background = round(0xFFFDE8EE.toInt(), 18)
+            setPadding(px(10), px(9), px(10), px(9))
+            addView(ImageView(this@QuickMoneyActivity).apply { setImageResource(icon); setColorFilter(getColor(R.color.accent)) }, LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(6) })
+            addView(TextView(this@QuickMoneyActivity).apply { text = label; textSize = 14f; setTextColor(getColor(R.color.accent)); paint.isFakeBoldText = true })
+            setOnClickListener { onClick() }
+        }
+        photoRow.addView(photoBtn(R.drawable.ic_ms_photo_camera_fill, "レシートを撮る") { takePhoto() }, LinearLayout.LayoutParams(0, -2, 1f))
+        photoRow.addView(photoBtn(R.drawable.ic_ms_photo_library_fill, "写真から") { pickPhoto() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(8) })
+        sheet.addView(photoRow)
 
         // 金額
         amount = TextView(this).apply { textSize = 40f; gravity = Gravity.END; paint.isFakeBoldText = true; setPadding(0, px(6), px(6), 0) }
@@ -101,6 +120,48 @@ class QuickMoneyActivity : Activity() {
         setContentView(root)
         render()
     }
+
+    // ---------- レシート ----------
+    private val reqCamera = 7501
+    private val reqPick = 7502
+
+    private fun takePhoto() {
+        val uri = PhotoProvider.uri(this)
+        val i = android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = android.content.ClipData.newRawUri("", uri)
+        runCatching { @Suppress("DEPRECATION") startActivityForResult(i, reqCamera) }
+            .onFailure { say.text = "カメラが開けませんでした…「写真から」選んでもらえますか？" }
+    }
+
+    private fun pickPhoto() {
+        @Suppress("DEPRECATION")
+        startActivityForResult(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE), reqPick)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = when (requestCode) { reqCamera -> PhotoProvider.uri(this); reqPick -> data?.data; else -> null } ?: return
+        say.text = "レシート、読んでますね…"
+        maid.react()
+        Receipt.readAndSave(this, uri) { saved, error ->
+            if (isFinishing) return@readAndSave
+            if (saved == null) { say.text = error; return@readAndSave }
+            say.text = saved.message
+            maid.react()
+            // まちがっていた時のために、少しのあいだ「取り消す」を出す
+            undo.visibility = View.VISIBLE
+            undo.setOnClickListener {
+                saved.undo(); say.text = "取り消しました！"; undo.visibility = View.GONE
+            }
+            say.postDelayed({ if (!isFinishing && undo.visibility == View.VISIBLE) finish() }, 6000)
+        }
+    }
+
+    private lateinit var undo: TextView
 
     private fun key(k: String) {
         digits = if (k == "⌫") digits.dropLast(1) else (digits + k).trimStart('0').take(7)
