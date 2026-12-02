@@ -170,7 +170,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             if (prefs.careScreenTime) add(Menu(R.drawable.ic_ms_mobile_fill, 0xFFEC4647.toInt(), "スマホ時間") { open(ScreenTimeActivity::class.java) })
             if (prefs.careGarbage) add(Menu(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し日") { open(GarbageActivity::class.java) })
             if (prefs.careFocus) add(Menu(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中タイマー") { open(FocusActivity::class.java) })
-            add(Menu(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), "リリの気づき") { open(InsightsActivity::class.java) })
         }
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -252,32 +251,43 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             setPadding(px(10), px(12), px(14), px(14))
         }
         col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // 会話: 前のやりとりは上に横いっぱいで、いちばん新しいリリのひと言は大きいリリのとなりに(上から古い順)
+        val talk = recentTalk()
+        val latest = talk.lastOrNull { !it.fromUser }
+        talk.takeWhile { it !== latest }.forEach { m ->
+            c.addView(text(m.text, 15f, ink).apply {
+                background = round(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, 18)
+                setPadding(px(14), px(10), px(14), px(10))
+                setLineSpacing(0f, 1.15f)
+                maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = px(6); gravity = if (m.fromUser) Gravity.END else Gravity.START
+                if (m.fromUser) marginStart = px(56) else marginEnd = px(56)
+            })
+        }
+        val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
-        row.addView(maid, LinearLayout.LayoutParams(px(124), px(170)))
-        val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        val bubble = text(latestLine(), 15f).apply {
+        top.addView(maid, LinearLayout.LayoutParams(px(132), px(180)))
+        val bubble = text(latest?.text ?: heroLine(), 16f, ink).apply {
             background = round(Color.WHITE, 18)
             elevation = px(2).toFloat()
             setPadding(px(14), px(12), px(14), px(12))
             setLineSpacing(0f, 1.2f)
         }
-        right.addView(bubble)
-        val buttons = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(bubble, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(2) })
+        c.addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
         val running = OverlayService.isRunning
-        buttons.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
-            setPadding(px(4), px(4), px(4), px(4))
+        c.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
+            setPadding(px(8), px(2), px(4), px(2))
             setOnClickListener { toggleOverlay() }
         })
-        right.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
-        row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(4) })
-        c.addView(row)
         // その場で返事ができる入力欄(送るとチャットで続きを話す)
-        val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(10), 0, 0) }
+        val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(8), 0, 0) }
         val input = android.widget.EditText(a).apply {
-            hint = "リリに返事する…"
-            textSize = 15f
+            hint = "リリに話しかける…"
+            textSize = 16f
+            minHeight = px(50)
             setTextColor(ink)
             setHintTextColor(sub)
             background = round(Color.WHITE, 22)
@@ -294,9 +304,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         inputRow.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        inputRow.addView(text("送る", 14f, Color.WHITE, bold = true).apply {
-            background = round(a.getColor(R.color.accent), 20)
-            setPadding(px(16), px(10), px(16), px(10))
+        inputRow.addView(text("送る", 15f, Color.WHITE, bold = true).apply {
+            background = round(a.getColor(R.color.accent), 22)
+            setPadding(px(18), px(13), px(18), px(13))
             setOnClickListener { send() }
             pressable()
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
@@ -334,13 +344,14 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         heroView = null
     }
 
-    /** 一番上のリリのひと言: さっきまで話していたら、その続き。なければ今日のひと言 */
-    private fun latestLine(): String {
-        val last = ChatStore(a).messages().lastOrNull()
-        // 「つけておきました」などの記録の知らせは、会話の続きとしては出さない
-        val record = Regex("つけておきました|入れておきました|記録しておきました|取り消しました|もうつけてあります")
-        if (last != null && !last.fromUser && !record.containsMatchIn(last.text) && System.currentTimeMillis() - last.time < 3 * 3_600_000L) return last.text
-        return heroLine()
+    /** ホームに出す会話: 6時間以内の会話の最後の4つ(リリの発言で終わるように)。なければ今日のひと言 */
+    private fun recentTalk(): List<ChatMessage> {
+        val now = System.currentTimeMillis()
+        // 「つけておきました」などの記録の知らせは、会話としては出さない
+        val record = Regex("つけておきました|入れておきました|記録しておきました|直しておきました|取り消しました|もうつけてあります|（さっきの記録")
+        val recent = ChatStore(a).messages().filter { now - it.time < 6 * 3_600_000L && !record.containsMatchIn(it.text) }.takeLast(4)
+        if (recent.isEmpty() || recent.none { !it.fromUser }) return recent + ChatMessage(false, heroLine(), now)
+        return recent
     }
 
     /** リリのひと言: あいさつ + 今日いちばん大事なこと(1つ) */

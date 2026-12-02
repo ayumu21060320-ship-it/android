@@ -114,6 +114,12 @@ class ScreenshotTest {
             cls.getDeclaredMethod("renderList").apply { isAccessible = true }.invoke(a)
         }
         c.getSharedPreferences("mochi_home", 0).edit().putBoolean("notebook_open", true).commit()
+        ChatStore(c).apply {
+            val t = System.currentTimeMillis() - 600_000
+            add(ChatMessage(false, "おかえりなさい！今日はゼミでしたよね。どうでした？", t))
+            add(ChatMessage(true, "発表うまくいった！", t + 60_000))
+            add(ChatMessage(false, "えーっ、すごいじゃないですか！準備がんばってましたもんね♪", t + 90_000))
+        }
         // タブの中身を、スクロールの下まで全部撮る
         for ((n, tab) in listOf("tab_home" to 0, "tab_health" to 1, "tab_money" to 2, "tab_settings" to 3)) {
             if (only != null && n !in only) continue
