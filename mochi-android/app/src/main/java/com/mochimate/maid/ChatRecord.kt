@@ -29,6 +29,10 @@ object ChatRecord {
                 val memo = r.memo
                 Suggestion("${"%,d".format(r.amount)}円（${memo.ifEmpty { cat }}）、家計簿につけておきますか？") {
                     val t = System.currentTimeMillis()
+                    // PayPay などの通知で、もう自動でつけてあれば二重にしない(3時間以内・同じ金額)
+                    MoneyStore(c).monthEntries().lastOrNull {
+                        it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && it.amount == r.amount && t - it.time < 3 * 3_600_000L
+                    }?.let { auto -> return@Suggestion Done("${auto.autoFrom}の通知で、もうつけてありますよ！ ${"%,d".format(r.amount)}円") {} }
                     MoneyStore(c).add(MoneyEntry(r.amount, cat, memo, t, null))
                     if (!prefs.careMoney) prefs.careMoney = true
                     Done("家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}") { MoneyStore(c).removeByTime(t) }

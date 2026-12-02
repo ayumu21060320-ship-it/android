@@ -65,3 +65,15 @@ class ChatRecordTest {
         assertTrue(ChatRecord.detect(c, "体重62.4キロだった")!!.ask.contains("62.4"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class ChatRecordDupTest {
+    @Test fun noDoubleWithPayPay() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        MoneyStore(c).add(MoneyEntry(780, "食費", "セブン", System.currentTimeMillis() - 600_000, "PayPay"))
+        val n = MoneyStore(c).monthEntries().size
+        val d = ChatRecord.detect(c, "コンビニで780円使った")!!.save()
+        assertTrue(d.message, d.message.contains("PayPay"))
+        assertEquals(n, MoneyStore(c).monthEntries().size)
+    }
+}
