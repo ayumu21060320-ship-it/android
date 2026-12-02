@@ -61,8 +61,10 @@ object DaySummary {
                 else -> "お金は目安（${MoneyStore.yen(perDay)}）を少しこえちゃいました"
             }
         }
-        val comment = (comments.joinToString("。").let { if (it.isBlank()) "" else "$it。" }) + "今日もおつかれさまでした、${p.masterName}！"
-        return Summary("リリから今日のまとめ", kcalLine, moneyLine, comment.replace("。。", "。"))
+        // ひと言をつなぐ(「♪」「！」で終わる文には「。」をつけない)
+        val comment = (comments + "今日もおつかれさまでした、${p.masterName}！")
+            .joinToString("") { if (it.last() in "。♪！？") it else "$it。" }
+        return Summary("リリから今日のまとめ", kcalLine, moneyLine, comment)
     }
 
     /** 23時のお知らせを予約し直す */
@@ -102,8 +104,8 @@ object DaySummary {
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_day_summary", Context.MODE_PRIVATE)
 
-    /** ホームにまとめを出す時間か(23時〜朝5時) */
-    fun showing(now: LocalDateTime = LocalDateTime.now()) = now.hour >= HOUR || now.hour < 5
+    /** ホームにまとめを出す時間か(23時台だけ。0時を過ぎたら消す) */
+    fun showing(now: LocalDateTime = LocalDateTime.now()) = now.hour == HOUR
 }
 
 class DaySummaryReceiver : BroadcastReceiver() {

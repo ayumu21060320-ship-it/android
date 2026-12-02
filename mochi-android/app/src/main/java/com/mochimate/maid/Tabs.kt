@@ -136,9 +136,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private fun todaySummary() {
         if (!prefs.careCalorie && !prefs.careMoney) return
         if (!DaySummary.showing()) return
-        val now = java.time.LocalDateTime.now()
-        val day = if (now.hour < 5) LocalDate.now().minusDays(1) else LocalDate.now()
-        val s = DaySummary.build(a, day)
+        val s = DaySummary.build(a)
         val c = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             background = round(Color.WHITE, 22)
