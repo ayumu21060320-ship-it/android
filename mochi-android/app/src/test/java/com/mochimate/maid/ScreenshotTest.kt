@@ -115,6 +115,7 @@ class ScreenshotTest {
             cls.getDeclaredMethod("renderList").apply { isAccessible = true }.invoke(a)
         }
         c.getSharedPreferences("mochi_home", 0).edit().putBoolean("notebook_open", true).commit()
+        CalorieStore(c).add(FoodEntry("イギリストースト", 394, System.currentTimeMillis() - 3_600_000, Meal.LUNCH))
         ChatStore(c).apply {
             val t = System.currentTimeMillis() - 600_000
             add(ChatMessage(false, "おかえりなさい！今日はゼミでしたよね。どうでした？", t))

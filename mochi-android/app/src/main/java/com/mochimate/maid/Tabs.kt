@@ -93,6 +93,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // リリと会話 → お願い → 気づき → リリの手帳(道具はここにしまう)
         hero()
         requests()
+        todaySummary()
         highlight()
         menu()
         col.addView(text("お世話することを変える", 13f, sub).apply {
@@ -130,6 +131,71 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
 
     // ---------- リリの気づき(ひとつだけ大きく) ----------
+
+    /** リリの今日のまとめ: 今日食べた量と、今日使ったお金。大きい数字2つとリリのひと言だけ */
+    private fun todaySummary() {
+        val showFood = prefs.careCalorie
+        val showMoney = prefs.careMoney
+        if (!showFood && !showMoney) return
+        val c = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(Color.WHITE, 22)
+            setPadding(px(16), px(14), px(16), px(14))
+        }
+        c.addView(text("リリの今日のまとめ", 13f, sub, bold = true))
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(8), 0, 0) }
+        val lines = ArrayList<String>()
+        fun tile(icon: Int, color: Int, label: String, value: String, detail: String, onClick: () -> Unit) = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(tint(color, 0x1A), 18)
+            setPadding(px(12), px(10), px(12), px(12))
+            setOnClickListener { onClick() }
+            pressable()
+            val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            head.addView(android.widget.ImageView(a).apply { setImageResource(icon); setColorFilter(color) }, LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(6) })
+            head.addView(text(label, 12f, sub, bold = true))
+            addView(head)
+            addView(text(value, 22f, ink, bold = true).apply { setPadding(0, px(6), 0, 0); maxLines = 1 })
+            addView(text(detail, 12f, sub).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        }
+        if (showFood) {
+            val cal = CalorieStore(a)
+            val all = cal.todayEntries()
+            val k = all.sumOf { it.kcal }
+            val goal = cal.goal
+            val meals = Meal.values().filter { m -> all.any { it.meal == m } }.joinToString("・") { m -> m.label.removeSuffix("ごはん") }
+            row.addView(tile(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食べた量", "%,d kcal".format(k),
+                if (all.isEmpty()) "まだ記録なし" else "目標 ${"%,d".format(goal)}・$meals") { open(CalorieActivity::class.java) }, LinearLayout.LayoutParams(0, -2, 1f))
+            lines += when {
+                all.isEmpty() -> "食べたものは、話してくれたら私がつけますね。"
+                k > goal -> "今日はちょっと食べすぎかも…明日、少し気をつけましょ。"
+                goal - k < 300 -> "あと${"%,d".format(goal - k)}kcalくらいなので、夜は軽めがいいかも。"
+                else -> "あと${"%,d".format(goal - k)}kcalくらい食べても大丈夫ですよ。"
+            }
+        }
+        if (showMoney) {
+            val m = MoneyStore(a)
+            val z = java.time.ZoneId.systemDefault()
+            val today = LocalDate.now()
+            val spentList = m.monthEntries().filter { !it.income && it.autoFrom != MoneyStore.FIXED && java.time.Instant.ofEpochMilli(it.time).atZone(z).toLocalDate() == today }
+            val spent = spentList.sumOf { it.amount }
+            val cats = spentList.groupBy { MoneyStore.normalizeCat(it.category) }.entries.sortedByDescending { e -> e.value.sumOf { it.amount } }.take(2).joinToString("・") { it.key }
+            val daysLeft = today.lengthOfMonth() - today.dayOfMonth + 1
+            val perDay = (m.monthlyBudget - m.monthTotal() + spent) / daysLeft
+            row.addView(tile(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "使ったお金", MoneyStore.yen(spent),
+                if (spentList.isEmpty()) "まだ記録なし" else cats) { open(MoneyActivity::class.java) }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (showFood) marginStart = px(10) })
+            lines += when {
+                spentList.isEmpty() -> ""
+                spent <= perDay -> "お金は今日の目安（${MoneyStore.yen(perDay)}）の中です♪"
+                else -> "お金は今日の目安（${MoneyStore.yen(perDay)}）を少しこえてます。"
+            }
+        }
+        c.addView(row)
+        lines.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { l ->
+            c.addView(text(l.joinToString("\n"), 14f, ink).apply { setPadding(px(2), px(10), 0, 0); setLineSpacing(0f, 1.15f) })
+        }
+        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
+    }
 
     private fun highlight() {
         val found = Insights.find(a, prefs.masterName).firstOrNull()
@@ -305,7 +371,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             setOnClickListener { (a as? MainActivity)?.takeHomePhoto() }
         }, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(8) })
         val input = android.widget.EditText(a).apply {
-            hint = "リリに話しかける…"
+            hint = "話しかける…"
             textSize = 16f
             minHeight = px(50)
             setTextColor(ink)
