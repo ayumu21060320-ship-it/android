@@ -129,7 +129,7 @@ class MainActivity : Activity() {
                 else "console.anthropic.com で作った API キー（sk-ant- で始まる文字）を入れてください。話すたびに少し料金がかかります。"
             keyInput.hint = if (g) "AIza..." else "sk-ant-..."
             val k = prefs.aiKey
-            keyStatus.text = if (k.isNullOrBlank()) "未設定（キーはこのスマホの中だけに保存されます）" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
+            keyStatus.text = if (k.isNullOrBlank()) "未設定（キーはこのスマホの中だけに保存されます）" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this) + (getSharedPreferences("mochi_ai_error", MODE_PRIVATE).getString("last", null)?.let { "\n\n最近のエラー（調べる用）：$it" } ?: "")
         }
         showKeyStatus()
         var quiet = false
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
     private fun refreshAiUsage() {
         val k = prefs.aiKey
         findViewById<TextView>(R.id.apiKeyStatus)?.text =
-            if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
+            if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this) + (getSharedPreferences("mochi_ai_error", MODE_PRIVATE).getString("last", null)?.let { "\n\n最近のエラー（調べる用）：$it" } ?: "")
     }
 
     /** ホームのカメラ: 撮るか、アルバムから選ぶ */
