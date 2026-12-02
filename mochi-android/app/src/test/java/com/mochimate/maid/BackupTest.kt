@@ -46,9 +46,11 @@ class ChatRecordTest {
 
     @Test fun money() {
         val s = ChatRecord.detect(c, "コンビニで500円使った")!!
-        assertTrue(s.ask, s.ask.contains("500円"))
-        s.save()
+        val n = MoneyStore(c).monthEntries().size
+        val d = s.save()
         assertEquals(500, MoneyStore(c).monthEntries().last().amount)
+        d.undo()
+        assertEquals(n, MoneyStore(c).monthEntries().size)
     }
 
     @Test fun notRecords() {

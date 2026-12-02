@@ -329,37 +329,31 @@ class ChatActivity : Activity() {
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
-    /** 記録のおさそい: リリのひと言と「つけて」「いい」のボタン。押したら結果を会話に残す */
+    /** 記録したよの吹き出し: リリがつけておいたことと、小さく「取り消す」 */
     private fun addRecordCard(s: ChatRecord.Suggestion) {
+        val done = runCatching { s.save() }.getOrNull() ?: return
+        store.add(ChatMessage(false, done.message, System.currentTimeMillis()))
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setBackgroundResource(R.drawable.bubble_card_bg)
-            setPadding(px(12), px(10), px(12), px(10))
+            setPadding(px(12), px(8), px(12), px(8))
         }
-        val msg = TextView(this).apply { text = s.ask; textSize = 15f; setTextColor(getColor(R.color.ink)); maxWidth = px(260) }
+        val msg = TextView(this).apply { text = done.message; textSize = 15f; setTextColor(getColor(R.color.ink)); maxWidth = px(220) }
         box.addView(msg)
-        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(8), 0, 0) }
-        fun btn(label: String, primary: Boolean, onClick: () -> Unit) = TextView(this).apply {
-            text = label; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(if (primary) android.graphics.Color.WHITE else getColor(R.color.ink))
-            if (primary) paint.isFakeBoldText = true
-            setBackgroundResource(if (primary) R.drawable.button_bg else R.drawable.chip_bg)
-            setPadding(px(16), px(7), px(16), px(7))
-            setOnClickListener { onClick() }
+        val undo = TextView(this).apply {
+            text = "取り消す"; textSize = 13f; setTextColor(getColor(R.color.ink_sub))
+            setPadding(px(12), px(4), 0, px(4))
+            setOnClickListener {
+                runCatching { done.undo() }
+                msg.text = "取り消しました！"
+                store.add(ChatMessage(false, "（さっきの記録は取り消しました）", System.currentTimeMillis()))
+                visibility = View.GONE
+            }
         }
-        btns.addView(btn("つけて", true) {
-            val done = runCatching { s.save() }.getOrElse { "ごめんなさい、うまくつけられませんでした…" }
-            box.removeView(btns)
-            msg.text = done
-            store.add(ChatMessage(false, done, System.currentTimeMillis()))
-            maid.react()
-        })
-        btns.addView(btn("いい", false) {
-            box.removeView(btns)
-            msg.text = "わかりました、つけないでおきますね！"
-        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
-        box.addView(btns)
+        box.addView(undo)
         list.addView(LinearLayout(this).apply { gravity = Gravity.START; setPadding(0, px(4), 0, px(4)); addView(box) }, LinearLayout.LayoutParams(-1, -2))
+        maid.react()
         scrollDown()
     }
 

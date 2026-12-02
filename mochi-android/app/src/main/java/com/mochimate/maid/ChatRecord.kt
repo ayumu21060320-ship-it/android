@@ -6,13 +6,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * チャットで言ったことから「記録できそうなこと」を見つける(お金・ごはん・体重・予定・やること)。
- * 勝手には保存しない。リリが「つけておきますか？」と聞いて、ご主人様がボタンを押したら保存する。
+ * チャットで言ったことから「記録できること」を見つける(お金・ごはん・体重・予定・やること)。
+ * メイドなので、聞かずにつけておく。まちがっていた時のために「取り消す」を用意する。
  */
 object ChatRecord {
 
-    /** @param ask リリのひと言  @param save 保存して、保存したあとのひと言を返す */
-    data class Suggestion(val ask: String, val save: () -> String)
+    /** 記録したあとのリリのひと言と、取り消す方法 */
+    data class Done(val message: String, val undo: () -> Unit)
+    /** save を呼ぶと記録する */
+    data class Suggestion(val ask: String, val save: () -> Done)
 
     /** 時間がかかることがある(食品をさがす)ので、メインスレッドでは呼ばない */
     fun detect(c: Context, raw: String): Suggestion? {
@@ -26,17 +28,19 @@ object ChatRecord {
                 val cat = MoneyStore.cat(r.category).name
                 val memo = r.memo
                 Suggestion("${"%,d".format(r.amount)}円（${memo.ifEmpty { cat }}）、家計簿につけておきますか？") {
-                    MoneyStore(c).add(MoneyEntry(r.amount, cat, memo, System.currentTimeMillis(), null))
+                    val t = System.currentTimeMillis()
+                    MoneyStore(c).add(MoneyEntry(r.amount, cat, memo, t, null))
                     if (!prefs.careMoney) prefs.careMoney = true
-                    "${"%,d".format(r.amount)}円、${cat}でつけておきました！"
+                    Done("家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}") { MoneyStore(c).removeByTime(t) }
                 }
             }
             is VoiceParser.Result.Food -> {
-                val found = r.items.mapNotNull { word ->
-                    val hit = FoodDb.search(c, word, 5).firstOrNull() ?: return@mapNotNull null
+                val base = System.currentTimeMillis()
+                val found = r.items.mapIndexedNotNull { i, word ->
+                    val hit = FoodDb.search(c, word, 5).firstOrNull() ?: return@mapIndexedNotNull null
                     val grams = hit.alias?.grams?.toDouble() ?: 100.0
                     val n = FoodDb.scaled(hit.food, grams)
-                    FoodEntry(word + (hit.alias?.unit?.let { "（$it）" } ?: "（100g）"), n.kcal, System.currentTimeMillis(), r.meal, grams, n.p, n.f, n.c, hit.food.id)
+                    FoodEntry(word + (hit.alias?.unit?.let { "（$it）" } ?: "（100g）"), n.kcal, base + i, r.meal, grams, n.p, n.f, n.c, hit.food.id)
                 }
                 if (found.isEmpty()) return null
                 val kcal = found.sumOf { it.kcal }
@@ -44,13 +48,15 @@ object ChatRecord {
                     val s = CalorieStore(c)
                     found.forEach { s.add(it) }
                     if (!prefs.careCalorie) prefs.careCalorie = true
-                    "${r.meal.label}、約${kcal}kcalでつけておきました！量がちがう時は「ごはん」の画面で直せます"
+                    Done("${r.meal.label}につけておきました！ 約${kcal}kcal") { val st = CalorieStore(c); found.forEach { st.removeByTime(it.time) } }
                 }
             }
             is VoiceParser.Result.Weight -> Suggestion("体重 %.1fkg、記録しておきますか？".format(r.kg)) {
-                WeightStore(c).set(LocalDate.now(), r.kg)
+                val ws = WeightStore(c)
+                val before = ws.all().firstOrNull { it.first == LocalDate.now() }?.second
+                ws.set(LocalDate.now(), r.kg)
                 if (!prefs.careWeight) prefs.careWeight = true
-                "体重 %.1fkg、記録しました！".format(r.kg)
+                Done("体重を記録しておきました！ %.1fkg".format(r.kg)) { if (before != null) ws.set(LocalDate.now(), before) else ws.remove(LocalDate.now()) }
             }
             is VoiceParser.Result.Plan -> {
                 // 「明日ひま」のような話は予定にしない。時刻があるか「予定」と言った時だけ
@@ -58,16 +64,19 @@ object ChatRecord {
                 val d = r.date.format(DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN))
                 val time = r.time?.let { "%d:%02d".format(it.hour, it.minute) } ?: "終日"
                 Suggestion("$d $time「${r.title}」、予定に入れておきますか？") {
-                    ScheduleStore(c).put(Plan(System.currentTimeMillis(), r.title, r.date, r.time, 30))
+                    val id = System.currentTimeMillis()
+                    ScheduleStore(c).put(Plan(id, r.title, r.date, r.time, 30))
                     ScheduleAlarm.schedule(c)
                     if (!prefs.careSchedule) prefs.careSchedule = true
-                    "$d の「${r.title}」、覚えておきますね！30分前に声をかけます"
+                    Done("予定に入れておきました！ $d $time「${r.title}」") { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
                 }
             }
             is VoiceParser.Result.Todo -> Suggestion("「${r.text}」、やることに入れておきますか？") {
-                TodoStore(c).add(r.text)
+                val ts = TodoStore(c)
+                ts.add(r.text)
+                val id = ts.all().filter { it.text == r.text.trim() }.maxOfOrNull { it.id }
                 if (!prefs.careTodo) prefs.careTodo = true
-                "「${r.text}」、やることに入れました！"
+                Done("やることに入れておきました！「${r.text}」") { id?.let { ts.remove(it) } }
             }
             else -> null
         }
