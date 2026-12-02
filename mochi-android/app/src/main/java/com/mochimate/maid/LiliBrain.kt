@@ -112,6 +112,7 @@ object LiliBrain {
         store.add(ChatMessage(true, userText, System.currentTimeMillis()))
         if (key.isNullOrBlank() || !prefs.aiChat) {
             // AI がない時・「AI を使わない」にしている時は、かんたんな決まった返事(お金はかからない)
+            FollowUp.fromRules(context, userText)
             finish(store, LiliOffline.reply(userText, prefs.masterName), callback)
             return
         }
@@ -131,7 +132,8 @@ object LiliBrain {
                         val cut = text.indexOfLast { it in "。！？!?♪…" }
                         if (cut > 0) text = text.substring(0, cut + 1)
                     }
-                    split(text)
+                    // 「＠あとで」の行は覚えておいて、表示からは消す
+                    split(FollowUp.extract(context, text.lines()).joinToString("\n"))
                 }
             } catch (e: AiError) {
                 when (e.kind) {
@@ -182,7 +184,8 @@ object LiliBrain {
                             "伝えたい内容：\n$content"
                 )), 200L)
                 if (r.refused) null
-                else r.text.trim().removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 && !r.cut }
+                else r.text.lines().filter { !it.trim().startsWith("＠") && !it.trim().startsWith("@") }.joinToString("\n").trim()
+                    .removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 && !r.cut }
             }.getOrNull()
             once(out ?: content)
         }
@@ -230,7 +233,7 @@ object LiliBrain {
     /** 返事を、チャットの吹き出し1つずつに分ける */
     fun split(text: String): List<String> =
         text.lines().map { it.trim().removePrefix("リリ：").removePrefix("リリ:").trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && !it.startsWith("＠あとで") && !it.startsWith("@あとで") }
             .take(2) // 一気にしゃべらない(ラリーにする)
             .ifEmpty { listOf("…えへへ") }
 
@@ -286,6 +289,7 @@ object LiliBrain {
         }
         WeatherRepository.cachedToday(prefs)?.let { b.append("【今日の天気】${it.label} ${it.temp.roundToInt()}℃\n") }
         if (prefs.homeEnabled) b.append("【いまおうちにいる？】${if (prefs.lastHomeEntered) "たぶんいる" else "たぶん外"}\n")
+        b.append("\n" + FollowUp.INSTRUCTION + "\n")
         val note = store.notebook
         b.append("\n【ご主人様ノート（あなたが覚えていること）】\n")
         b.append(if (note.isBlank()) "（まだ何も書いていない。会話の中で少しずつ聞いていく）" else note)

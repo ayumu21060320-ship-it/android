@@ -245,3 +245,16 @@ class ReminderTest {
         assertEquals(null, ChatRecord.reminder(c, "30分後に駅に着く"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class FollowUpTest {
+    @Test fun rulesAndExtract() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        FollowUp.fromRules(c, "今から洗濯回す")
+        assertTrue(FollowUp.all(c).any { it.line.startsWith("洗濯") })
+        val shown = FollowUp.extract(c, listOf("面接がんばってください！", "＠あとで 120 | 面接、どうでした？"))
+        assertEquals(listOf("面接がんばってください！"), shown)
+        assertTrue(FollowUp.all(c).any { it.line.contains("面接") })
+        assertTrue(FollowUp.takeDue(c, System.currentTimeMillis() + 3 * 3_600_000L).size >= 2)
+    }
+}

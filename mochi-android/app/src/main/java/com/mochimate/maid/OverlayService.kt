@@ -1012,6 +1012,12 @@ class OverlayService : Service() {
             // (メイドさんが隠れている時は、通知で知らせる)
             ScreenTime.check(this@OverlayService)
             val pm = getSystemService(android.os.PowerManager::class.java)
+            // 会話から覚えておいた「あとで声をかけること」(洗濯が終わるころ・面接のあと など)
+            if (prefs.liliTalk && rich == null) FollowUp.takeDue(this@OverlayService).firstOrNull()?.let { f ->
+                ChatStore(this@OverlayService).add(ChatMessage(false, f.line, System.currentTimeMillis()))
+                if (pm?.isInteractive == true && !hidden && !away) { body?.react(); talkLili(f.line) }
+                else HomeGeofence.notify(this@OverlayService, "リリから", f.line)
+            }
             // しばらく話しかけてもらえない時: リリがボイスメッセージを置いていく(12〜21時・1日1回)
             if (prefs.liliTalk && hour in 12..21 && pm?.isInteractive == true && rich == null) {
                 Absence.due(this@OverlayService)?.let { (step, line) -> showAbsence(step, line) }
