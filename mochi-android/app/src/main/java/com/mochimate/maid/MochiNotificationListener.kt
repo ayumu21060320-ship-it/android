@@ -61,7 +61,7 @@ class MochiNotificationListener : NotificationListenerService() {
                 val money = MoneyStore(this)
                 if (isTest || !money.isDuplicate(pay.amount, label)) {
                     val time = System.currentTimeMillis()
-                    val category = MoneyStore.guessCategory(pay.store)
+                    val category = money.guess(pay.store)
                     money.add(MoneyEntry(pay.amount, category, pay.store ?: label, time, label))
                     CareLog.add(this, "${label}の${MoneyStore.yen(pay.amount)}を家計簿につけました")
                     val shown = OverlayService.showCard(

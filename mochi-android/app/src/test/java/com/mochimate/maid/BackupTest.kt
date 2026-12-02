@@ -147,3 +147,20 @@ class ReceiptTest {
         assertEquals(null, Receipt.parse("""{"receipt": false}"""))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class CategoryFixTest {
+    @Test fun fixAndLearn() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val t = System.currentTimeMillis() - 60_000
+        MoneyStore(c).add(MoneyEntry(780, "食費", "セブン", t, "PayPay"))
+        val d = ChatRecord.detect(c, "さっきのセブン、日用品だった")!!.save()
+        println(d.message)
+        assertEquals("日用品", MoneyStore(c).monthEntries().first { it.time == t }.category)
+        assertEquals("日用品", MoneyStore(c).guess("セブン"))
+        d.undo()
+        assertEquals("食費", MoneyStore(c).monthEntries().first { it.time == t }.category)
+        // ふつうの話は直さない
+        assertEquals(null, ChatRecord.detect(c, "日用品って高いよね"))
+    }
+}

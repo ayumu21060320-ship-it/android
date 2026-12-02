@@ -143,10 +143,22 @@ class MoneyStore(context: Context) {
         if (index in list.indices) { list.removeAt(index); save(list) }
     }
 
-    /** 記録した時刻で1件を探して、分類を変える(通知カードから) */
-    fun setCategory(time: Long, category: String) {
-        save(monthEntries().map { if (it.time == time) it.copy(category = category) else it })
+    /** 記録した時刻で1件を探して、分類を変える(通知カード・チャットから)。そのお店の分類として覚える */
+    fun setCategory(time: Long, category: String, learn: Boolean = true) {
+        val list = monthEntries(time)
+        list.firstOrNull { it.time == time }?.let { e -> if (learn && !e.income) learn(e.memo, category) }
+        save(list.map { if (it.time == time) it.copy(category = category) else it }, time)
     }
+
+    // ---------- お店ごとの分類を覚える(一度直したら、次からその分類でつける) ----------
+    private fun storeKey(store: String?) = store?.replace(Regex("\\s"), "")?.take(16)?.takeIf { it.length >= 2 }
+    fun learned(store: String?): String? = storeKey(store)?.let { sp.getString("learn_$it", null) }
+    fun learn(store: String?, category: String?) {
+        val k = storeKey(store) ?: return
+        if (category == null) sp.edit().remove("learn_$k").apply() else sp.edit().putString("learn_$k", category).apply()
+    }
+    /** 覚えた分類があればそれ、なければお店の名前から推測 */
+    fun guess(store: String?): String = learned(store) ?: guessCategory(store)
 
     /** 記録した時刻で1件を消す(通知カードの「取り消し」) */
     fun removeByTime(time: Long) {

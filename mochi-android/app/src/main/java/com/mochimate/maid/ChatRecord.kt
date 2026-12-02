@@ -16,12 +16,40 @@ object ChatRecord {
     /** save を呼ぶと記録する */
     data class Suggestion(val ask: String, val save: () -> Done)
 
+    /**
+     * 分類の直し:「さっきのセブン、日用品だった」「今のは交通にして」など。
+     * いちばん最近(24時間以内)の支出か、お店の名前が出てきた支出を直して、そのお店の分類として覚える。
+     */
+    private fun correction(c: Context, text: String): Suggestion? {
+        val cats = MoneyStore.EXPENSE_CATS.map { it.name } + listOf("固定費", "サブスク")
+        val cat = cats.filter { text.contains(it) }.maxByOrNull { it.length } ?: return null
+        if (!Regex("だった|に直して|になおして|に変えて|にかえて|にして|じゃなくて|じゃない|です$|だよ$|の間違い|のまちがい").containsMatchIn(text)) return null
+        val store = MoneyStore(c)
+        val now = System.currentTimeMillis()
+        val recent = store.monthEntries().filter { !it.income && it.autoFrom != MoneyStore.FIXED && now - it.time < 24 * 3_600_000L }.sortedByDescending { it.time }
+        val target = recent.firstOrNull { it.memo.length >= 2 && text.contains(it.memo.take(6)) }
+            ?: if (Regex("さっき|今の|いまの|それ|あれ|最後|前の|直前").containsMatchIn(text)) recent.firstOrNull() else null
+        target ?: return null
+        val newCat = MoneyStore.normalizeCat(cat)
+        if (target.category == newCat) return null
+        return Suggestion("") {
+            val oldLearned = store.learned(target.memo)
+            store.setCategory(target.time, newCat)
+            val name = target.memo.ifBlank { target.autoFrom ?: "さっきの支払い" }
+            Done("${name}の${MoneyStore.yen(target.amount)}、${newCat}に直しておきました！" + if (target.memo.length >= 2) "次から${target.memo}は${newCat}でつけますね" else "") {
+                store.setCategory(target.time, target.category, learn = false)
+                store.learn(target.memo, oldLearned)
+            }
+        }
+    }
+
     /** 時間がかかることがある(食品をさがす)ので、メインスレッドでは呼ばない */
     fun detect(c: Context, raw: String): Suggestion? {
         val text = raw.trim()
         // 質問やお願い(「〜かな？」「〜して」)は記録しない
         if (text.endsWith("？") || text.endsWith("?") || text.length > 80) return null
         val prefs = Prefs(c)
+        correction(c, text)?.let { return it }
         return when (val r = VoiceParser.parse(text)) {
             is VoiceParser.Result.Money -> {
                 if (!Regex("使った|払った|買った|かかった|払いました|使いました|買いました|でした|だった|円$").containsMatchIn(VoiceParser.normalize(text))) return null
