@@ -39,3 +39,27 @@ class BackupTest {
         assertEquals(1.5f, c.getSharedPreferences("mochi_lili_memory", 0).getFloat("x", 0f), 0.001f)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class ChatRecordTest {
+    private val c get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test fun money() {
+        val s = ChatRecord.detect(c, "コンビニで500円使った")!!
+        assertTrue(s.ask, s.ask.contains("500円"))
+        s.save()
+        assertEquals(500, MoneyStore(c).monthEntries().last().amount)
+    }
+
+    @Test fun notRecords() {
+        for (t in listOf("らぶこめ", "明日ひま？", "今日は楽しかった", "100円ショップってどう思う？", "ラブコメ読んでる")) {
+            assertEquals(t, null, ChatRecord.detect(c, t))
+        }
+    }
+
+    @Test fun planAndTodoAndWeight() {
+        assertTrue(ChatRecord.detect(c, "明日10時に歯医者")!!.ask.contains("歯医者"))
+        assertTrue(ChatRecord.detect(c, "牛乳買わなきゃ")!!.ask.contains("牛乳"))
+        assertTrue(ChatRecord.detect(c, "体重62.4キロだった")!!.ask.contains("62.4"))
+    }
+}

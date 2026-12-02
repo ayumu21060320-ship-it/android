@@ -329,6 +329,40 @@ class ChatActivity : Activity() {
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
+    /** 記録のおさそい: リリのひと言と「つけて」「いい」のボタン。押したら結果を会話に残す */
+    private fun addRecordCard(s: ChatRecord.Suggestion) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bubble_card_bg)
+            setPadding(px(12), px(10), px(12), px(10))
+        }
+        val msg = TextView(this).apply { text = s.ask; textSize = 15f; setTextColor(getColor(R.color.ink)); maxWidth = px(260) }
+        box.addView(msg)
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(8), 0, 0) }
+        fun btn(label: String, primary: Boolean, onClick: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(if (primary) android.graphics.Color.WHITE else getColor(R.color.ink))
+            if (primary) paint.isFakeBoldText = true
+            setBackgroundResource(if (primary) R.drawable.button_bg else R.drawable.chip_bg)
+            setPadding(px(16), px(7), px(16), px(7))
+            setOnClickListener { onClick() }
+        }
+        btns.addView(btn("つけて", true) {
+            val done = runCatching { s.save() }.getOrElse { "ごめんなさい、うまくつけられませんでした…" }
+            box.removeView(btns)
+            msg.text = done
+            store.add(ChatMessage(false, done, System.currentTimeMillis()))
+            maid.react()
+        })
+        btns.addView(btn("いい", false) {
+            box.removeView(btns)
+            msg.text = "わかりました、つけないでおきますね！"
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+        box.addView(btns)
+        list.addView(LinearLayout(this).apply { gravity = Gravity.START; setPadding(0, px(4), 0, px(4)); addView(box) }, LinearLayout.LayoutParams(-1, -2))
+        scrollDown()
+    }
+
     private fun scrollDown() = scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
 
     private fun sendMessage() {
@@ -342,6 +376,11 @@ class ChatActivity : Activity() {
         // 自分の吹き出しは保存せずに表示だけ(保存は LiliBrain がする)
         addBubble(ChatMessage(true, text, System.currentTimeMillis()), save = false)
         scrollDown()
+        // 記録できそうなこと(お金・ごはん・体重・予定・やること)なら、リリが「つけておきますか？」と聞く
+        Thread {
+            val s = runCatching { ChatRecord.detect(applicationContext, text) }.getOrNull() ?: return@Thread
+            list.post { if (!isFinishing) addRecordCard(s) }
+        }.start()
         waiting = true
         send.isEnabled = false
         typing.text = "入力中…"
