@@ -94,7 +94,7 @@ class DailyCareTest {
         println(e.say); println(e.lines)
         assertTrue(e.lines.toString(), e.lines.any { it.contains("1つ終わり") })
         assertTrue(e.lines.toString(), e.lines.any { it.contains("800円") })
-        assertTrue(e.say, e.say.contains("歯医者"))
+        assertTrue(e.lines.toString(), e.lines.any { it.contains("歯医者") })
     }
 }
 

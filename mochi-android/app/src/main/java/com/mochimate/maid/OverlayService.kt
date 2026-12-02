@@ -1085,8 +1085,9 @@ class OverlayService : Service() {
         LiliBrain.phrase(this, b.say) { said ->
             showRich(CardSpec(
                 icon = null, appLabel = "", title = "",
-                body = b.lines.joinToString("\n").ifEmpty { null },
+                body = null,
                 header = said,
+                visual = if (b.items.isEmpty()) null else { ctx -> DailyCare.itemsView(ctx, b.items) },
                 actions = listOf(
                     "リリと話す" to {
                         startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_OPENER, said.lines().last())
@@ -1097,7 +1098,6 @@ class OverlayService : Service() {
                     },
                 ),
                 timeoutMs = 45_000,
-                bodyLines = 8,
                 tag = "daily",
             ))
         }

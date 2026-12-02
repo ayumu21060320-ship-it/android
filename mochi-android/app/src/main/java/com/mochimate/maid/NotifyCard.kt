@@ -116,8 +116,8 @@ object CardContent {
         top.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(TextView(context).apply {
             text = "✕"
-            textSize = 15f
-            setTextColor(sub)
+            textSize = 13f
+            setTextColor(0xFFB9AEB5.toInt())
             setPadding(px(10), 0, px(2), px(4))
             contentDescription = "閉じる"
             setOnClickListener { onClose() }
@@ -159,15 +159,19 @@ object CardContent {
             spec.onOpen?.let { open -> add("ひらく" to { open(); onClose() }) }
         }
         if (buttons.isNotEmpty()) {
-            val row = FlowLayout(context).apply { setPadding(0, px(10), 0, 0) }
-            for ((label, run) in buttons) {
+            // 枠線のボタンにしない。最後のボタン(いちばんよく押す)をピンクでぬって、ほかは淡い色に
+            val row = FlowLayout(context).apply { setPadding(0, px(12), 0, 0) }
+            buttons.forEachIndexed { i, (label, run) ->
+                val main = i == buttons.lastIndex
                 row.addView(TextView(context).apply {
                     text = label
                     textSize = 14f
-                    setTextColor(context.getColor(R.color.accent))
+                    setTextColor(if (main) android.graphics.Color.WHITE else context.getColor(R.color.accent))
                     paint.isFakeBoldText = true
-                    setBackgroundResource(R.drawable.button_sub_bg)
-                    setPadding(px(16), px(7), px(16), px(7))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (main) context.getColor(R.color.accent) else 0xFFFDE8EE.toInt()); cornerRadius = px(20).toFloat()
+                    }
+                    setPadding(px(18), px(8), px(18), px(8))
                     setOnClickListener { run() }
                 })
             }

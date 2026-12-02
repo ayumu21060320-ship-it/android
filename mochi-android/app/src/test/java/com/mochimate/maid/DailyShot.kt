@@ -27,10 +27,11 @@ class DailyShot {
         ScheduleStore(c).put(Plan(6L, "ゼミ", java.time.LocalDate.now(), java.time.LocalTime.of(13, 0), 30))
         MoneyStore(c).add(MoneyEntry(800, "食費", "コンビニ", System.currentTimeMillis(), null))
         for ((name, b, ev) in listOf(Triple("daily_morning", DailyCare.morning(c), false), Triple("daily_evening", DailyCare.evening(c), true))) {
-            val spec = CardSpec(icon = null, appLabel = "", title = "", body = b.lines.joinToString("\n"), header = b.say,
-                actions = listOf("リリと話す" to {}, (if (ev) "おやすみ" else "ありがとう") to {}), bodyLines = 8)
+            val spec = CardSpec(icon = null, appLabel = "", title = "", body = null, header = b.say,
+                visual = { ctx -> DailyCare.itemsView(ctx, b.items) },
+                actions = listOf("リリと話す" to {}, (if (ev) "おやすみ" else "ありがとう") to {}))
             val v = CardContent.build(c, spec, {}, {}).apply { setBackgroundResource(R.drawable.notify_card_bg); setPadding(40, 36, 40, 36) }
-            val frame = FrameLayout(c).apply { setBackgroundColor(0xFFDDE6EE.toInt()); setPadding(40, 60, 40, 60); addView(v) }
+            val frame = FrameLayout(c).apply { setBackgroundColor(0xFFCFD8E3.toInt()); setPadding(40, 60, 40, 60); addView(v) }
             frame.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             frame.layout(0, 0, 1080, frame.measuredHeight)
             val bmp = Bitmap.createBitmap(1080, frame.measuredHeight, Bitmap.Config.ARGB_8888)
