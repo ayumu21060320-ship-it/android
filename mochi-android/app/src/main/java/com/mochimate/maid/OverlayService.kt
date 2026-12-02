@@ -876,10 +876,6 @@ class OverlayService : Service() {
                 val next = ScheduleStore(this@OverlayService).upcoming().firstOrNull { it.date == java.time.LocalDate.now() }
                 if (next != null) add { talkLili("今日は${next.timeText()}から「${next.title}」がありますよ！") }
             }
-            if (prefs.careTodo) {
-                val left = TodoStore(this@OverlayService).today().filter { !it.done }
-                if (left.isNotEmpty()) add { talkLili("今日のやること、あと${left.size}つです。「${left.first().text}」からいきましょ！") }
-            }
         }
         val i = (talkCount - 1) % (topics.size + 1)
         when {
@@ -1026,7 +1022,7 @@ class OverlayService : Service() {
                     talkLili(line)
                 }
             }
-            // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(ToDo・お金・食事・歩数・明日のこと)
+            // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(お金・食事・歩数・明日のこと)
             if (prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
                 DailyCare.mark(this@OverlayService, "evening")
                 prefs.lastDietReview = today // 食事のふり返りもここにまとめる
@@ -1087,7 +1083,6 @@ class OverlayService : Service() {
     private fun showDaily(b: DailyCare.Brief, evening: Boolean) {
         if (rich != null || hidden) return
         CareLog.add(this, if (evening) "今日のふり返りをしました" else "朝の段取りをお伝えしました")
-        if (evening && b.items.any { it.label == "ToDo" && it.value.contains("明日") }) CareLog.add(this, "残りのToDoを明日にまわしました")
         body?.react()
         LiliBrain.phrase(this, b.say) { said ->
             showRich(CardSpec(

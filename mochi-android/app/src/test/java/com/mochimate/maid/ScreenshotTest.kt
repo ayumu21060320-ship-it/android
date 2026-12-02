@@ -62,8 +62,7 @@ class ScreenshotTest {
             val t = java.time.LocalDate.now()
             set(t.minusDays(3), 95.2); set(t.minusDays(2), 94.9); set(t.minusDays(1), 95.0); set(t, 94.6)
         }
-        Prefs(c).apply { careMoney = true; careSchedule = true; careTodo = true; careCalorie = true; careWeight = true; careCondition = true }
-        TodoStore(c).apply { add("洗濯する"); add("レポートを出す") }
+        Prefs(c).apply { careMoney = true; careSchedule = true; careCalorie = true; careWeight = true; careCondition = true }
         run {
             val d0 = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
             CareLog.add(c, "朝の段取りをお伝えしました", d0 + (7 * 60 + 10) * 60_000L)
@@ -79,7 +78,6 @@ class ScreenshotTest {
             "money" to MoneyActivity::class.java,
             "moneyreport" to MoneyReportActivity::class.java,
             "insights" to InsightsActivity::class.java,
-            "todo" to TodoActivity::class.java,
             "schedule" to ScheduleActivity::class.java,
             "focus" to FocusActivity::class.java,
             "garbage" to GarbageActivity::class.java,

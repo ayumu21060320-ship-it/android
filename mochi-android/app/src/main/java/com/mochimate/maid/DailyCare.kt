@@ -69,9 +69,6 @@ object DailyCare {
             lines += Item(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し", GarbageStore.names(it))
             if (tip == null) tip = "今日は${GarbageStore.names(it)}の日です！出し忘れないように〜"
         }
-        if (p.careTodo) TodoStore(c).today().filter { !it.done }.takeIf { it.isNotEmpty() }?.let { left ->
-            lines += Item(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), "ToDo", "${left.size}つ（${left.first().text}" + if (left.size > 1) " など）" else "）")
-        }
         val sleep = runCatching { Routine.history(c, 2)[today]?.sleepMinutes }.getOrNull()
         if (sleep != null) {
             lines += Item(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "ゆうべの睡眠", "${sleep / 60}時間${sleep % 60}分")
@@ -97,19 +94,6 @@ object DailyCare {
         val lines = ArrayList<Item>()
         val praise = ArrayList<String>()
 
-        if (p.careTodo) {
-            val all = TodoStore(c).today()
-            val doneN = all.count { it.done }
-            val left = all.count { !it.done }
-            if (all.isNotEmpty()) {
-                lines += Item(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), "ToDo", when {
-                    left == 0 -> "全部終わり！"
-                    doneN == 0 -> "残り${left}つは明日にまわします"
-                    else -> "${doneN}つ終わり・残り${left}つは明日に"
-                })
-                if (left == 0) praise += "ToDo、全部終わらせてえらいです！" else if (doneN > 0) praise += "ToDoも${doneN}つ片づきましたね。"
-            }
-        }
         if (p.careMoney) {
             val m = MoneyStore(c)
             val spent = m.monthEntries().filter { !it.income && it.autoFrom != MoneyStore.FIXED &&

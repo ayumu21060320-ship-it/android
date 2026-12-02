@@ -383,7 +383,6 @@ class MainActivity : Activity() {
             Triple("⚖️", "体重記録", "今日の体重") to { WeightDialogs.record(this) { refreshTab() } },
             Triple("💰", "家計簿", "使ったお金") to { startActivity(Intent(this, QuickMoneyActivity::class.java)) },
             Triple("😊", "体調・気分", "今日の調子") to { ConditionStore.dialog(this) { msg -> refreshTab(); toast(msg) } },
-            Triple("✅", "ToDoリスト", "今日やること") to { startActivity(Intent(this, TodoActivity::class.java)) },
             Triple("📅", "予定表", "予定を入れる") to { startActivity(Intent(this, ScheduleActivity::class.java)) },
             Triple("💬", "リリと話す", "声でおしゃべり") to { startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_VOICE, true)) },
         )

@@ -61,7 +61,7 @@ class ChatRecordTest {
 
     @Test fun planAndTodoAndWeight() {
         assertTrue(ChatRecord.detect(c, "明日10時に歯医者")!!.ask.contains("歯医者"))
-        assertTrue(ChatRecord.detect(c, "牛乳買わなきゃ")!!.ask.contains("牛乳"))
+        assertEquals(null, ChatRecord.detect(c, "牛乳買わなきゃ")) // ToDoリストはなくした
         assertTrue(ChatRecord.detect(c, "体重62.4キロだった")!!.ask.contains("62.4"))
     }
 }
@@ -82,17 +82,14 @@ class ChatRecordDupTest {
 class DailyCareTest {
     @Test fun briefs() {
         val c = ApplicationProvider.getApplicationContext<android.content.Context>()
-        Prefs(c).apply { masterName = "あゆむ"; careTodo = true; careMoney = true; careSchedule = true }
-        TodoStore(c).add("洗濯する"); TodoStore(c).add("レポート")
-        TodoStore(c).today().first().let { TodoStore(c).toggle(it.id) }
+        Prefs(c).apply { masterName = "あゆむ"; careMoney = true; careSchedule = true }
         ScheduleStore(c).put(Plan(5L, "歯医者", java.time.LocalDate.now().plusDays(1), java.time.LocalTime.of(10, 0), 30))
         MoneyStore(c).add(MoneyEntry(800, "食費", "コンビニ", System.currentTimeMillis(), null))
         val m = DailyCare.morning(c)
         assertTrue(m.say, m.say.startsWith("おはようございます、あゆむ"))
-        assertTrue(m.lines.toString(), m.lines.any { it.startsWith("ToDo") })
+        assertTrue(m.lines.toString(), m.lines.none { it.startsWith("ToDo") })
         val e = DailyCare.evening(c)
         println(e.say); println(e.lines)
-        assertTrue(e.lines.toString(), e.lines.any { it.contains("1つ終わり") })
         assertTrue(e.lines.toString(), e.lines.any { it.contains("800円") })
         assertTrue(e.lines.toString(), e.lines.any { it.contains("歯医者") })
     }

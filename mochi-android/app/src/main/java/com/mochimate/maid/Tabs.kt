@@ -162,7 +162,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private fun menu() {
         val items = buildList {
             if (prefs.careSchedule) add(Menu(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表") { open(ScheduleActivity::class.java) })
-            if (prefs.careTodo) add(Menu(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), "ToDoリスト") { open(TodoActivity::class.java) })
             if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿") { open(MoneyActivity::class.java) })
             if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録") { open(CalorieActivity::class.java) })
             if (prefs.careWeight) add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録") { open(WeightActivity::class.java) })
@@ -189,7 +188,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         head.addView(iconCircle(R.drawable.ic_ms_edit_note_fill, 0xFFB07A4A.toInt(), 36, 20))
         val ht = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, 0, 0) }
         ht.addView(text("リリの手帳", 16f, ink, bold = true))
-        ht.addView(text("家計簿・食事・体重・予定・ToDo など、リリがつけている記録", 12f, sub))
+        ht.addView(text("家計簿・食事・体重・予定など、リリがつけている記録", 12f, sub))
         head.addView(ht, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(text(if (opened) "とじる" else "ひらく", 13f, a.getColor(R.color.accent), bold = true))
         box.addView(head)
@@ -351,12 +350,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val w = if (prefs.careWeather) WeatherRepository.cachedToday(prefs) else null
         val plan = if (prefs.careSchedule) ScheduleStore(a).upcoming().firstOrNull { it.date == today } else null
         val garbage = if (prefs.careGarbage) GarbageStore(a).on(today).firstOrNull() else null
-        val todo = if (prefs.careTodo) TodoStore(a).today().count { !it.done } else 0
         val tip = when {
             w != null && (w.isRainy || w.rainChance >= 50) -> "今日は雨みたいです。傘、忘れないでくださいね！"
             plan != null && plan.time != null -> "${plan.timeText()}から「${plan.title}」ですよ！"
             garbage != null -> "今日は${garbage.name}の日です！"
-            todo > 0 -> "やることが${todo}つ残ってます。いっしょにがんばりましょ！"
             w != null -> "今日は${w.label}、${w.temp.roundToInt()}℃です♪"
             else -> null
         }
@@ -401,7 +398,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             Triple("ゴミ出し日", prefs.careGarbage) { prefs.careGarbage = !prefs.careGarbage; GarbageAlarm.schedule(a); refresh() },
             Triple("集中タイマー", prefs.careFocus) { prefs.careFocus = !prefs.careFocus; refresh() },
             Triple("予定表", prefs.careSchedule) { prefs.careSchedule = !prefs.careSchedule; refresh() },
-            Triple("ToDoリスト", prefs.careTodo) { prefs.careTodo = !prefs.careTodo; refresh() },
             Triple("スマホ時間", prefs.careScreenTime) { prefs.careScreenTime = !prefs.careScreenTime; refresh() },
             Triple("睡眠リズム", prefs.careRoutine) { prefs.careRoutine = !prefs.careRoutine; refresh() },
         ))

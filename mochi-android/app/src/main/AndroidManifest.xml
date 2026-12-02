@@ -115,12 +115,6 @@
             android:label="🕰️ 睡眠と生活リズム" />
 
         <activity
-            android:name=".TodoActivity"
-            android:exported="false"
-            android:label="✅ ToDoリスト"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name=".ScheduleActivity"
             android:exported="false"
             android:label="📅 予定表" />

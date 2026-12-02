@@ -20,9 +20,7 @@ class DailyShot {
     @Test fun shots() {
         assumeTrue(System.getProperty("mochi.shots") == "1")
         val c = ApplicationProvider.getApplicationContext<android.content.Context>()
-        Prefs(c).apply { masterName = "あゆむ"; careTodo = true; careMoney = true; careSchedule = true; careGarbage = true }
-        TodoStore(c).add("洗濯する"); TodoStore(c).add("レポートを出す")
-        TodoStore(c).today().first().let { TodoStore(c).toggle(it.id) }
+        Prefs(c).apply { masterName = "あゆむ"; careMoney = true; careSchedule = true; careGarbage = true }
         ScheduleStore(c).put(Plan(5L, "歯医者", java.time.LocalDate.now().plusDays(1), java.time.LocalTime.of(10, 0), 30))
         ScheduleStore(c).put(Plan(6L, "ゼミ", java.time.LocalDate.now(), java.time.LocalTime.of(13, 0), 30))
         MoneyStore(c).add(MoneyEntry(800, "食費", "コンビニ", System.currentTimeMillis(), null))

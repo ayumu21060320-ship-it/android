@@ -103,13 +103,6 @@ object ChatRecord {
                     Done("予定に入れておきました！ $d $time「${r.title}」") { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
                 }
             }
-            is VoiceParser.Result.Todo -> Suggestion("「${r.text}」、ToDoリストに入れておきますか？") {
-                val ts = TodoStore(c)
-                ts.add(r.text)
-                val id = ts.all().filter { it.text == r.text.trim() }.maxOfOrNull { it.id }
-                if (!prefs.careTodo) prefs.careTodo = true
-                Done("ToDoリストに入れておきました！「${r.text}」") { id?.let { ts.remove(it) } }
-            }
             else -> null
         }
     }

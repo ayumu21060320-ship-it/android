@@ -23,7 +23,7 @@ object Backup {
     /** バックアップするデータ(スマホの中の保存場所の名前) */
     private val STORES = listOf(
         "mochi_prefs", "mochi_money", "mochi_weight", "mochi_calorie", "mochi_condition", "mochi_chat", "mochi_lili_memory",
-        "mochi_routine", "mochi_schedule", "mochi_todo", "mochi_garbage", "mochi_focus", "mochi_history", "mochi_screen",
+        "mochi_routine", "mochi_schedule", "mochi_garbage", "mochi_focus", "mochi_history", "mochi_screen",
         "mochi_steps_hist", "mochi_setup", "mochi_smarthome", "mochi_tv", "mochi_ai_usage", "mochi_onboarding",
     )
 

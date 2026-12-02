@@ -43,11 +43,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("care_focus", true)
         set(value) = sp.edit().putBoolean("care_focus", value).apply()
 
-    /** やることリスト */
-    var careTodo: Boolean
-        get() = sp.getBoolean("care_todo", true)
-        set(value) = sp.edit().putBoolean("care_todo", value).apply()
-
     /** 予定 */
     var careSchedule: Boolean
         get() = sp.getBoolean("care_schedule", true)

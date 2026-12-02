@@ -97,7 +97,7 @@ class OnboardingActivity : Activity() {
 
     private val allCares = listOf(
         Care("weather", "☀️ 天気"), Care("calorie", "🍙 カロリー"), Care("weight", "⚖️ 体重"), Care("condition", "😊 調子"),
-        Care("money", "💰 お金"), Care("schedule", "📅 予定"), Care("todo", "✅ やること"), Care("garbage", "🗑️ ゴミの日"),
+        Care("money", "💰 お金"), Care("schedule", "📅 予定"), Care("garbage", "🗑️ ゴミの日"),
         Care("focus", "⏱️ 集中"), Care("screen", "📱 スマホ時間"), Care("home", "🏠 おかえり"),
     )
 
@@ -107,9 +107,9 @@ class OnboardingActivity : Activity() {
                 // 見直しの時は、今お世話しているものから
                 if (prefs.careWeather) wants += "weather"; if (prefs.careCalorie) wants += "calorie"; if (prefs.careWeight) wants += "weight"
                 if (prefs.careCondition) wants += "condition"; if (prefs.careMoney) wants += "money"; if (prefs.careSchedule) wants += "schedule"
-                if (prefs.careTodo) wants += "todo"; if (prefs.careGarbage) wants += "garbage"; if (prefs.careFocus) wants += "focus"
+                if (prefs.careGarbage) wants += "garbage"; if (prefs.careFocus) wants += "focus"
                 if (prefs.careScreenTime) wants += "screen"; if (prefs.homeEnabled) wants += "home"
-            } else wants += listOf("weather", "money", "schedule", "todo")
+            } else wants += listOf("weather", "money", "schedule")
         }
         val picked = linkedSetOf<String>().apply { addAll(wants) }
         say("わたしにお世話してほしいこと、えらんでください！") {
@@ -139,7 +139,6 @@ class OnboardingActivity : Activity() {
         prefs.careCondition = "condition" in picked
         prefs.careMoney = "money" in picked
         prefs.careSchedule = "schedule" in picked
-        prefs.careTodo = "todo" in picked
         prefs.careGarbage = "garbage" in picked
         prefs.careFocus = "focus" in picked
         prefs.careScreenTime = "screen" in picked
