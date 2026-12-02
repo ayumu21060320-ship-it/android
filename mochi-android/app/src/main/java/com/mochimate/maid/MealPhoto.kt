@@ -14,14 +14,34 @@ import java.util.concurrent.Executors
  */
 object MealPhoto {
 
-    data class Item(val name: String, val kcal: Int, val p: Double, val f: Double, val c: Double, val fromSite: Boolean = false)
+    data class Item(val name: String, val kcal: Int, val p: Double, val f: Double, val c: Double, val fromSite: Boolean = false,
+                    /** 市販品なら「メーカー 商品名」 */ val product: String? = null, /** 写真に栄養成分の表示が写っていて読めたか */ val fromLabel: Boolean = false)
+
+    /** メーカーやコンビニの名前(市販品として公式の値を調べる目印) */
+    val BRANDS = Regex("セブン|ファミマ|ファミリーマート|ローソン|ミニストップ|ヤマザキ|山崎|パスコ|Pasco|フジパン|明治|森永|カルビー|ロッテ|日清|グリコ|ブルボン|不二家|湖池屋|東ハト|サントリー|伊藤園|キリン|アサヒ|コカ・コーラ|ポッカ|雪印|メグミルク|プリマ|日本ハム|マルちゃん|ハーゲンダッツ|井村屋|ガーナ|ポテトチップス|カップヌードル|ペヤング|イギリストースト")
+
+    /** 最近の会話(1時間以内のご主人様の発言)から、朝・昼・夜・おやつのどれの話か */
+    fun mealFromTalk(c: Context): Meal? {
+        val now = System.currentTimeMillis()
+        val said = ChatStore(c).messages().filter { it.fromUser && now - it.time < 60 * 60_000L }.takeLast(4).asReversed()
+        for (m in said) {
+            val t = m.text
+            when {
+                Regex("朝(ごはん|ご飯|食)|あさごはん|朝に").containsMatchIn(t) -> return Meal.BREAKFAST
+                Regex("昼(ごはん|ご飯|食)|お昼|ランチ|ひるごはん").containsMatchIn(t) -> return Meal.LUNCH
+                Regex("夜(ごはん|ご飯)|晩(ごはん|ご飯)|夕(ごはん|ご飯|飯|食)|ディナー").containsMatchIn(t) -> return Meal.DINNER
+                Regex("おやつ|間食|デザート").containsMatchIn(t) -> return Meal.SNACK
+            }
+        }
+        return null
+    }
 
     private val io = Executors.newSingleThreadExecutor()
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     private val PROMPT = """
 この写真は食べもの・飲みものですか？そうなら、写っている料理を読み取って、次の形の JSON だけを出力してください（説明や ``` はつけない）。
-{"food": true, "items": [{"name": "料理の名前（日本語で短く）", "kcal": だいたいのカロリー（整数）, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g}]}
+{"food": true, "items": [{"name": "料理の名前（日本語で短く）", "kcal": だいたいのカロリー（整数）, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g, "product": "市販品ならメーカーと商品名（例：ヤマザキ イギリストースト）。手作りや店の料理なら null", "label_kcal": "栄養成分表示が写っていて読めればその kcal（1個・1食分）。なければ null"}]}
 - 料理ごとに分ける（例：ラーメンと餃子なら2つ）。
 - 量は写真の見た目から考える。油・調味料・ソースのカロリーも入れて、少なめに見積もらないようにする。
 - 食べものではない写真の時は {"food": false} だけを出力。
@@ -35,6 +55,8 @@ object MealPhoto {
         if (Prefs(c).aiKey.isNullOrBlank()) return null
         // 外食チェーンのメニューは、お店の公式サイトをネットで調べる(一度調べたメニューは覚えておく)
         AutoMeal.chainIn(said)?.let { (store, _) -> lookupMenu(c, store, said)?.let { return it } }
+        // 市販の商品(コンビニ・パン・お菓子など)も、メーカーの公式の値を調べる
+        BRANDS.find(said)?.let { m -> lookupMenu(c, m.value, said)?.let { return it } }
         return runCatching {
             val prompt = "次の文で食べたものの、だいたいのカロリーを見積もって、次の形の JSON だけを出力してください（説明や ``` はつけない）。\n" +
                 "{\"food\": true, \"items\": [{\"name\": \"料理の名前（お店の名前があれば先につける・短く）\", \"kcal\": 整数, \"p\": たんぱく質g, \"f\": 脂質g, \"c\": 炭水化物g}]}\n" +
@@ -53,7 +75,7 @@ object MealPhoto {
         val key = menuKey(said)
         cacheSp(c).getString(key, null)?.let { cached -> parse(cached)?.let { l -> return l.map { it.copy(fromSite = true) } } }
         return runCatching {
-            val prompt = "「$said」で食べたメニューの栄養成分を、$store の公式サイト（なければ信頼できるサイト）で調べてください。\n" +
+            val prompt = "「$said」の栄養成分（1食・1個あたり）を、$store の公式サイト（なければ信頼できるサイト）で調べてください。市販の商品なら、パッケージに書かれている公式の値を使ってください。\n" +
                 "調べたあと、次の形の JSON だけを最後に出力してください（説明や ``` はつけない）。\n" +
                 "{\"food\": true, \"items\": [{\"name\": \"$store メニュー名\", \"kcal\": 整数, \"p\": たんぱく質g, \"f\": 脂質g, \"c\": 炭水化物g}]}\n" +
                 "見つからない時は、だいたいの値で同じ形にする。"
@@ -72,13 +94,23 @@ object MealPhoto {
         (0 until arr.length()).mapNotNull { i ->
             val x = arr.getJSONObject(i)
             val name = x.optString("name").take(20).ifBlank { return@mapNotNull null }
-            val kcal = x.optInt("kcal", 0).takeIf { it in 1..5000 } ?: return@mapNotNull null
-            Item(name, kcal, x.optDouble("p", 0.0), x.optDouble("f", 0.0), x.optDouble("c", 0.0))
+            val label = x.optInt("label_kcal", 0).takeIf { it in 1..5000 }
+            val kcal = label ?: x.optInt("kcal", 0).takeIf { it in 1..5000 } ?: return@mapNotNull null
+            Item(name, kcal, x.optDouble("p", 0.0), x.optDouble("f", 0.0), x.optDouble("c", 0.0),
+                product = x.optString("product").takeIf { it.isNotBlank() && it != "null" }, fromLabel = label != null)
         }.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
+    /** 写真で読んだもののうち、市販品で栄養表示が読めなかったものは、公式の値を調べて置きかえる */
+    fun officialize(c: Context, items: List<Item>): List<Item> = items.map { it ->
+        val p = it.product ?: return@map it
+        if (it.fromLabel) return@map it
+        val brand = BRANDS.find(p)?.value ?: p.substringBefore(" ").ifBlank { p }
+        lookupMenu(c, brand, p)?.firstOrNull()?.let { o -> o.copy(name = it.name, fromSite = true, product = p) } ?: it
+    }
+
     /** つけて、つけた記録(時刻で直せる)を返す */
-    fun save(c: Context, items: List<Item>, meal: Meal = Meal.now()): List<FoodEntry> {
+    fun save(c: Context, items: List<Item>, meal: Meal = mealFromTalk(c) ?: Meal.now()): List<FoodEntry> {
         val store = CalorieStore(c)
         val base = System.currentTimeMillis()
         val saved = items.mapIndexed { i, it -> FoodEntry(it.name, it.kcal, base + i, meal, 0.0, it.p, it.f, it.c) }
@@ -97,7 +129,7 @@ object MealPhoto {
             val result: Pair<List<FoodEntry>?, String?> = if (jpeg == null) null to "写真がうまく開けませんでした…もう一回撮ってもらえますか？" else try {
                 val res = LiliBrain.ask(app, "あなたは料理の写真からカロリーを見積もる係です。", null, listOf(true to PROMPT), 700L,
                     imageJpegB64 = Base64.encodeToString(jpeg, Base64.NO_WRAP))
-                val items = if (res.refused) null else parse(res.text)
+                val items = if (res.refused) null else parse(res.text)?.let { officialize(app, it) }
                 if (items == null) null to "うーん、なんの料理かわかりませんでした…もう少し近くから撮ってみてください。"
                 else save(app, items) to null
             } catch (e: LiliBrain.AiError) {

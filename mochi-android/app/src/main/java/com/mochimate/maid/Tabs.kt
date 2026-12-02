@@ -372,6 +372,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     // ---------- ホームの会話(ここに打てば、リリが記録して返事する) ----------
     private var waiting = false
+    /** 送ったけれど、まだ会話に残っていない発言(記録を調べている間) */
+    private var pendingUser: String? = null
     private var lastUndo: (() -> Unit)? = null
     private var lastUndoAt = 0L
     private var homeInput: android.widget.EditText? = null
@@ -387,15 +389,17 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** ホームで話しかけた: 会話として残し、記録できることはつけて、返事をもらう */
     private fun sendHome(t: String) {
         waiting = true
-        // 返事を作る(ご主人様の発言はここで会話に残る。AI がなければ決まった返事)
-        LiliBrain.reply(a, t) { _ -> waiting = false; refresh() }
+        pendingUser = t
         refresh()
+        // 先に記録できることをつけて、それをリリ(AI)に伝えてから返事をもらう(やっていないことを「やった」と言わないように)
         Thread {
             val rec = runCatching { ChatRecord.detect(a.applicationContext, t) }.getOrNull()
             val cond = runCatching { ChatRecord.condition(a.applicationContext, t) }.getOrNull()
             a.runOnUiThread {
-                for (s in listOfNotNull(rec, cond)) {
-                    val d = runCatching { s.save() }.getOrNull() ?: continue
+                val done = listOfNotNull(rec, cond).mapNotNull { s -> runCatching { s.save() }.getOrNull() }
+                pendingUser = null
+                LiliBrain.reply(a, t, done.joinToString("／") { it.message }.ifEmpty { null }) { _ -> waiting = false; refresh() }
+                for (d in done) {
                     val at = System.currentTimeMillis()
                     ChatStore(a).add(ChatMessage(false, d.message, at))
                     CareLog.add(a, "話してくれたことを記録しました（" + d.message.substringAfter("！").trim().take(24) + "）")
@@ -421,7 +425,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private fun recentTalk(): List<ChatMessage> {
         val now = System.currentTimeMillis()
         val recent = ChatStore(a).messages().filter { now - it.time < 6 * 3_600_000L && !it.text.startsWith("（さっきの記録") }.takeLast(5)
-        if (waiting) return recent + ChatMessage(false, TYPING, now)
+        if (waiting) return recent + listOfNotNull(pendingUser?.let { ChatMessage(true, it, now) }) + ChatMessage(false, TYPING, now)
         if (recent.isEmpty() || recent.none { !it.fromUser }) return recent + ChatMessage(false, heroLine(), now)
         // リリの返事で終わるように(最後がご主人様なら、その前までのリリの発言をとなりに出す)
         return recent

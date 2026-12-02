@@ -105,7 +105,7 @@ object LiliBrain {
     }
 
     /** ご主人様のメッセージに返事をする。返事は1〜3個の短いメッセージ(行ごと)に分かれて返る */
-    fun reply(context: Context, userText: String, callback: (List<String>) -> Unit) {
+    fun reply(context: Context, userText: String, appDid: String? = null, callback: (List<String>) -> Unit) {
         val prefs = Prefs(context)
         val store = ChatStore(context)
         val key = prefs.aiKey
@@ -122,7 +122,9 @@ object LiliBrain {
         }
         io.execute {
             val lines = try {
-                val r = ask(context, LiliPersona.SYSTEM, situation(context, store), history(store, prefs.aiKeyAt), 200L)
+                val did = "\n【いまアプリがやったこと】" + (appDid ?: "なし（記録・直し・取り消しは何もしていない）") +
+                    "\n記録をつける・直す・消すのはアプリがやる。あなたはこれに書かれていないことを「つけました」「直しておきます」「取り消しておきます」と言わない。うまく直せていない時は「ごめんなさい、うまく直せませんでした…」と正直に言う。"
+                val r = ask(context, LiliPersona.SYSTEM, situation(context, store) + did, history(store, prefs.aiKeyAt), 200L)
                 if (r.refused) {
                     listOf("うーん…その話は、わたしからはちょっとやめておきますね。", "ほかのお話ししましょ？")
                 } else {

@@ -340,9 +340,8 @@ class ChatActivity : Activity() {
     }
 
     /** 記録したよの吹き出し: リリがつけておいたことと、小さく「取り消す」 */
-    private fun addRecordCard(s: ChatRecord.Suggestion) {
-        val done = runCatching { s.save() }.getOrNull() ?: return
-        store.add(ChatMessage(false, done.message, System.currentTimeMillis()))
+    private fun addRecordCard(s: ChatRecord.Suggestion): String? {
+        val done = runCatching { s.save() }.getOrNull() ?: return null
         CareLog.add(this, "話してくれたことを記録しました（" + done.message.substringAfter("！").trim().take(24) + "）")
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -366,6 +365,7 @@ class ChatActivity : Activity() {
         list.addView(LinearLayout(this).apply { gravity = Gravity.START; setPadding(0, px(4), 0, px(4)); addView(box) }, LinearLayout.LayoutParams(-1, -2))
         maid.react()
         scrollDown()
+        return done.message
     }
 
     private fun scrollDown() = scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -389,14 +389,16 @@ class ChatActivity : Activity() {
             val cond = runCatching { ChatRecord.condition(applicationContext, text) }.getOrNull()
             list.post {
                 if (isFinishing) return@post
-                s?.let { addRecordCard(it) }
-                cond?.let { addRecordCard(it) }
+                val did = listOfNotNull(s, cond).mapNotNull { sg -> addRecordCard(sg) }
+                // 記録したことをリリに伝えてから、返事をもらう
+                LiliBrain.reply(this, text, did.joinToString("／").ifEmpty { null }) { lines -> showLines(lines) }
+                // 会話の記録の順番: ご主人様の発言 → 記録のお知らせ → リリの返事
+                did.forEach { m -> store.add(ChatMessage(false, m, System.currentTimeMillis())) }
             }
         }.start()
         waiting = true
         send.isEnabled = false
         typing.text = "入力中…"
-        LiliBrain.reply(this, text) { lines -> showLines(lines) }
     }
 
     /** 人がチャットするみたいに、少し間をあけて1行ずつ出す */

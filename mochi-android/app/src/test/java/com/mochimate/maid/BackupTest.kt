@@ -258,3 +258,21 @@ class FollowUpTest {
         assertTrue(FollowUp.takeDue(c, System.currentTimeMillis() + 3 * 3_600_000L).size >= 2)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class MealFixTest {
+    @Test fun moveToLunchAndFixKcal() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val t = System.currentTimeMillis()
+        CalorieStore(c).add(FoodEntry("イギリストースト", 467, t, Meal.DINNER))
+        val d = ChatRecord.detect(c, "昼ごはんだって")!!.save()
+        println(d.message)
+        assertEquals(Meal.LUNCH, CalorieStore(c).todayEntries().first { it.time == t }.meal)
+        val k = ChatRecord.detect(c, "イギリストーストは394kcalだよ")!!.save()
+        println(k.message)
+        assertEquals(394, CalorieStore(c).todayEntries().first { it.time == t }.kcal)
+        // 会話から朝昼夜を決める
+        ChatStore(c).add(ChatMessage(true, "お昼ごはんの写真送るね", System.currentTimeMillis()))
+        assertEquals(Meal.LUNCH, MealPhoto.mealFromTalk(c))
+    }
+}

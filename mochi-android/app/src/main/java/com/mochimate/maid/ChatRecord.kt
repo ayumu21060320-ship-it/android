@@ -86,6 +86,47 @@ object ChatRecord {
 
     /** 食品の一覧にない食事: AI で見積もる。AI がなければ、知っているお店の1食の目安 */
     /**
+     * 食事の直し:「昼ごはんだって」「夜じゃなくて昼」→ さっきつけた食事を昼ごはんに。「400kcalだった」→ カロリーを直す。
+     * 直すのは、いちばん最近(3時間以内)につけたひとまとまり。
+     */
+    fun mealCorrection(c: Context, raw: String): Suggestion? {
+        val t = VoiceParser.normalize(raw)
+        val store = CalorieStore(c)
+        val now = System.currentTimeMillis()
+        val today = store.todayEntries().filter { now - it.time < 3 * 3_600_000L }
+        if (today.isEmpty()) return null
+        val lastTime = today.maxOf { it.time }
+        val batch = today.filter { lastTime - it.time < 60_000L }
+        // カロリーの直し
+        Regex("(\\d{2,4})\\s*(kcal|キロカロリー|カロリー)").find(t)?.let { m ->
+            if (!Regex("だった|だよ|です|でした|だって|に直して|になおして|じゃない|の間違い|が正しい").containsMatchIn(t)) return@let
+            val k = m.groupValues[1].toInt().takeIf { it in 1..5000 } ?: return null
+            val target = batch.firstOrNull { e -> t.contains(e.name.substringBefore("（").take(4)) } ?: batch.maxByOrNull { it.kcal }!!
+            return Suggestion("") {
+                val ratio = if (target.kcal > 0) k.toDouble() / target.kcal else 1.0
+                store.replace(target.time, target.copy(kcal = k, p = target.p * ratio, f = target.f * ratio, c = target.c * ratio))
+                Done("「${target.name.substringBefore("（")}」を${k}kcalに直しておきました！") { store.replace(target.time, target) }
+            }
+        }
+        // 朝・昼・夜の直し
+        val meal = when {
+            Regex("朝(ごはん|ご飯|食)?").containsMatchIn(t) -> Meal.BREAKFAST
+            Regex("昼(ごはん|ご飯|食)?|お昼|ランチ").containsMatchIn(t) -> Meal.LUNCH
+            Regex("夜(ごはん|ご飯)?|晩(ごはん|ご飯)?|夕(ごはん|ご飯|飯|食)").containsMatchIn(t) -> Meal.DINNER
+            Regex("おやつ|間食").containsMatchIn(t) -> Meal.SNACK
+            else -> return null
+        }
+        if (!Regex("だって|だよ$|です$|でした|の間違い|のまちがい|にして|に直して|になおして|じゃなくて|じゃない|だった$").containsMatchIn(t)) return null
+        val wrong = batch.filter { it.meal != meal }.ifEmpty { return null }
+        return Suggestion("") {
+            wrong.forEach { store.replace(it.time, it.copy(meal = meal)) }
+            Done("${wrong.joinToString("・") { it.name.substringBefore("（") }}を、${meal.label}に直しておきました！") {
+                wrong.forEach { store.replace(it.time, it) }
+            }
+        }
+    }
+
+    /**
      * 「30分後に洗濯物を取りこむって教えて」「1時間後に起こして」: 時間がたったら、リリから知らせに来る。
      */
     fun reminder(c: Context, raw: String): Suggestion? {
@@ -139,6 +180,7 @@ object ChatRecord {
         if (text.endsWith("？") || text.endsWith("?") || text.length > 80) return null
         val prefs = Prefs(c)
         correction(c, text)?.let { return it }
+        mealCorrection(c, text)?.let { return it }
         reminder(c, text)?.let { return it }
         // 「大戸屋でチキンかあさん煮定食」のように、食べたと言わなくても外食のメニューなら食事としてつける
         val parsed = VoiceParser.parse(text)

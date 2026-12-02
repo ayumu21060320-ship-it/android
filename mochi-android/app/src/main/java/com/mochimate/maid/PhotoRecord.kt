@@ -23,7 +23,7 @@ object PhotoRecord {
 {"receipt": true, "store": "お店の名前（短く）", "date": "YYYY-MM-DD か null", "total": 合計金額（税込・整数）, "parts": [{"category": "分類", "amount": 金額}]}
   分類は 食費 / 外食 / 日用品 / 交通 / 趣味 / 服・美容 / 交際 / 固定費・サブスク / その他 のどれか。食べ物と日用品などを一緒に買っていたら分ける。parts の合計は total と同じ。
 2) 料理・食べもの・飲みものの時:
-{"food": true, "items": [{"name": "料理の名前（短く）", "kcal": だいたいのカロリー, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g}]}
+{"food": true, "items": [{"name": "料理の名前（短く）", "kcal": だいたいのカロリー, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g, "product": "市販品ならメーカーと商品名（例：ヤマザキ イギリストースト）。手作りや店の料理なら null", "label_kcal": "栄養成分表示が写っていて読めればその kcal（1個・1食分）。なければ null"}]}
   料理ごとに分ける。油や調味料も入れて、少なめに見積もらない。
 3) どちらでもない時: {"other": true}
 """.trimIndent()
@@ -38,9 +38,13 @@ object PhotoRecord {
                     imageJpegB64 = Base64.encodeToString(jpeg, Base64.NO_WRAP))
                 if (res.refused) return@runCatching Result("ごめんなさい、この写真は読めませんでした…", null)
                 Receipt.parse(res.text)?.let { rec -> val s = Receipt.save(app, rec); return@runCatching Result(s.message, s.undo) }
-                MealPhoto.parse(res.text)?.let { items ->
+                MealPhoto.parse(res.text)?.let { raw ->
+                    // 市販品は公式の値に置きかえる。朝・昼・夜は、最近の会話から
+                    val items = MealPhoto.officialize(app, raw)
                     val saved = MealPhoto.save(app, items)
-                    return@runCatching Result("${saved.first().meal.label}に、${saved.joinToString("と") { it.name }}（約${saved.sumOf { it.kcal }}kcal）をつけておきました！") {
+                    val official = items.any { it.fromSite || it.fromLabel }
+                    return@runCatching Result("${saved.first().meal.label}に、${saved.joinToString("と") { it.name }}（${if (official) "" else "約"}${saved.sumOf { it.kcal }}kcal）をつけておきました！" +
+                        (if (official) "（パッケージ・公式の値です）" else "")) {
                         val st = CalorieStore(app); saved.forEach { st.removeByTime(it.time) }
                     }
                 }
