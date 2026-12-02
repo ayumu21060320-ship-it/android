@@ -84,6 +84,10 @@ class MainActivity : Activity() {
             android.widget.Toast.makeText(this, "3Dのリリをもう一度読み込みます", android.widget.Toast.LENGTH_SHORT).show()
         }
         bindCheck(R.id.liliTalk, prefs.liliTalk) { prefs.liliTalk = it }
+        findViewById<android.widget.RadioGroup>(R.id.sulk).apply {
+            check(when (prefs.sulkLevel) { Absence.NONE -> R.id.sulkNone; Absence.LOT -> R.id.sulkLot; else -> R.id.sulkLittle })
+            setOnCheckedChangeListener { _, id -> prefs.sulkLevel = when (id) { R.id.sulkNone -> Absence.NONE; R.id.sulkLot -> Absence.LOT; else -> Absence.LITTLE } }
+        }
         findViewById<android.widget.RadioGroup>(R.id.aiMode).apply {
             check(when (prefs.aiMode) { Prefs.AI_OFF -> R.id.aiOff; Prefs.AI_ALL -> R.id.aiAll; else -> R.id.aiChatOnly })
             setOnCheckedChangeListener { _, id ->
@@ -270,6 +274,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handleTalkIntent()
+        // 開いてくれた: しばらくぶりなら、リリがよろこぶ(ホームの会話に出る)
+        Absence.touch(this)
         if (::prefs.isInitialized) refreshAiUsage()
         if (::home.isInitialized) {
             home.refresh()

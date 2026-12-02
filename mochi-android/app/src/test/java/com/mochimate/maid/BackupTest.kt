@@ -199,3 +199,23 @@ class AutoCareTest {
         assertEquals(null, AutoMeal.fromPayment(c, "セブンイレブン", 500, "食費", noon))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class AbsenceTest {
+    @Test fun sulkAndReturn() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs(c).masterName = "あゆむ"
+        val day = 24 * 3_600_000L
+        val start = System.currentTimeMillis()
+        c.getSharedPreferences("mochi_absence", 0).edit().putLong("last", start - 3 * day - 1000).commit()
+        val (step, line) = Absence.due(c)!!
+        println(line)
+        assertEquals(3, step)
+        Absence.markSent(c, step, line)
+        assertEquals(null, Absence.due(c)) // 同じ日には2回言わない
+        val back = Absence.touch(c)
+        println(back)
+        assertTrue(back!!.contains("おかえり"))
+        assertEquals(null, Absence.due(c))
+    }
+}

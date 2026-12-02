@@ -265,6 +265,7 @@ class OverlayService : Service() {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     lastTouchAt = System.currentTimeMillis()
+                    Absence.touch(this@OverlayService)?.let { line -> handler.postDelayed({ talk(line) }, 300) }
                     cancelApproach()
                     stopFling(save = false) // 飛んでいる途中ならキャッチ
                     tracker?.recycle()
@@ -1011,6 +1012,10 @@ class OverlayService : Service() {
             // (メイドさんが隠れている時は、通知で知らせる)
             ScreenTime.check(this@OverlayService)
             val pm = getSystemService(android.os.PowerManager::class.java)
+            // しばらく話しかけてもらえない時: リリがボイスメッセージを置いていく(12〜21時・1日1回)
+            if (prefs.liliTalk && hour in 12..21 && pm?.isInteractive == true && rich == null) {
+                Absence.due(this@OverlayService)?.let { (step, line) -> showAbsence(step, line) }
+            }
             // 出かける前のお世話: 家にいて、ふだん家を出る時間の15分前〜5分後に、忘れもの(傘・電池・ゴミ)があれば1回
             val leave = if (prefs.homeEnabled && prefs.lastHomeEntered) Routine.today(this@OverlayService).leave else null
             if (leave != null && prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden && !GoingOut.remindedToday(this@OverlayService)) {
@@ -1057,6 +1062,24 @@ class OverlayService : Service() {
             Routine.markGreeted(this@OverlayService)
             handler.postDelayed({ showDaily(DailyCare.morning(this@OverlayService), evening = false) }, 1500)
         }
+    }
+
+    /** すねたひと言を、ボイスメッセージとして置いていく。「聞く」で声が流れる */
+    private fun showAbsence(step: Int, line: String) {
+        Absence.markSent(this, step, line)
+        CareLog.add(this, "しばらく話せていないので、ボイスメッセージを置きました")
+        if (hidden || away) {
+            // リリが見えていない時は通知で
+            HomeGeofence.notify(this, "リリからボイスメッセージ", line)
+            return
+        }
+        body?.react()
+        showRich(CardSpec(icon = null, appLabel = "", title = "", body = null,
+            header = "リリからボイスメッセージが届いています",
+            actions = listOf(
+                "あとで" to {},
+                "聞く" to { handler.post { talk(line); MaidVoice.speak(this, line, force = true) } },
+            ), timeoutMs = 60_000, tag = "absence"))
     }
 
     private fun showBedtime(n: Bedtime.Nudge) {

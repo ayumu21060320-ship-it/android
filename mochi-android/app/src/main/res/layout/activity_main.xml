@@ -173,6 +173,23 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingTop="10dp"
+                android:text="しばらく話さない時のリリ"
+                android:textColor="@color/ink"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <RadioGroup
+                android:id="@+id/sulk"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <RadioButton android:id="@+id/sulkNone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="すねない" android:textColor="@color/ink" android:textSize="15sp" />
+                <RadioButton android:id="@+id/sulkLittle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ちょっと" android:textColor="@color/ink" android:textSize="15sp" />
+                <RadioButton android:id="@+id/sulkLot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="けっこう" android:textColor="@color/ink" android:textSize="15sp" />
+            </RadioGroup>
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="10dp"
                 android:text="AIを使うところ（AIは使った分だけお金がかかります）"
                 android:textColor="@color/ink"
                 android:textSize="16sp"

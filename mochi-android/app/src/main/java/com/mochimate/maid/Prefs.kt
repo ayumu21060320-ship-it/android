@@ -243,6 +243,11 @@ class Prefs(context: Context) {
 
     val anthropicKeyAt: Long get() = sp.getLong("anthropic_key_at", 0L)
 
+    /** しばらく話さない時のすね具合(Absence.NONE / LITTLE / LOT) */
+    var sulkLevel: Int
+        get() = sp.getInt("sulk_level", Absence.LITTLE)
+        set(v) = sp.edit().putInt("sulk_level", v).apply()
+
     /** どのAIで話すか: "claude" / "gemini" */
     var aiProvider: String
         get() = sp.getString("ai_provider", "claude") ?: "claude"

@@ -142,6 +142,18 @@ object HomeGeofence {
         }
     }
 
+    /** リリからの知らせを通知で出す(リリが見えていない時) */
+    fun notify(c: Context, title: String, line: String) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("lili_message", "リリからのメッセージ", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(c, 5, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        runCatching {
+            nm.notify(12, Notification.Builder(c, "lili_message").setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title).setContentText(line).setStyle(Notification.BigTextStyle().bigText(line))
+                .setContentIntent(open).setAutoCancel(true).build())
+        }
+    }
+
     private fun deliver(c: Context, line: String, title: String) {
         if (OverlayService.isRunning) {
             OverlayService.say(line)

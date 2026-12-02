@@ -378,6 +378,7 @@ class ChatActivity : Activity() {
     }
 
     private fun sendText(text: String) {
+        Absence.touch(this)
         // 自分の吹き出しは保存せずに表示だけ(保存は LiliBrain がする)
         addBubble(ChatMessage(true, text, System.currentTimeMillis()), save = false)
         scrollDown()
