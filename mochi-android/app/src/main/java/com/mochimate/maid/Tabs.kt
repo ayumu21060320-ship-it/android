@@ -255,6 +255,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val talk = recentTalk()
         val latest = talk.lastOrNull { !it.fromUser }
         talk.takeWhile { it !== latest }.forEach { m ->
+            if (m.text == TYPING) return@forEach
             c.addView(text(m.text, 15f, ink).apply {
                 background = round(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, 18)
                 setPadding(px(14), px(10), px(14), px(10))
@@ -269,21 +270,40 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
         top.addView(maid, LinearLayout.LayoutParams(px(132), px(180)))
-        val bubble = text(latest?.text ?: heroLine(), 16f, ink).apply {
+        val bubble = text(if (waiting) "…" else latest?.text ?: heroLine(), 16f, ink).apply {
             background = round(Color.WHITE, 18)
             elevation = px(2).toFloat()
             setPadding(px(14), px(12), px(14), px(12))
             setLineSpacing(0f, 1.2f)
         }
-        top.addView(bubble, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(2) })
+        val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        right.addView(bubble)
+        // さっきつけた記録を取り消す
+        val undo = lastUndo
+        if (undo != null && latest != null && latest.time == lastUndoAt && !waiting) right.addView(text("取り消す", 13f, sub).apply {
+            gravity = Gravity.END; setPadding(0, px(6), px(6), 0)
+            setOnClickListener {
+                runCatching { undo() }
+                lastUndo = null
+                ChatStore(a).add(ChatMessage(false, "取り消しました！", System.currentTimeMillis()))
+                refresh()
+            }
+        }, LinearLayout.LayoutParams(-1, -2))
+        top.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(2) })
         c.addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
         val running = OverlayService.isRunning
         c.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
             setPadding(px(8), px(2), px(4), px(2))
             setOnClickListener { toggleOverlay() }
         })
-        // その場で返事ができる入力欄(送るとチャットで続きを話す)
+        // ホームの会話の入力欄: ここに打てば、リリがその場で記録して返事する(チャット画面に移らない)
         val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(8), 0, 0) }
+        inputRow.addView(android.widget.ImageView(a).apply {
+            setImageResource(R.drawable.ic_ms_photo_camera_fill); setColorFilter(a.getColor(R.color.accent))
+            background = circle(Color.WHITE); setPadding(px(12), px(12), px(12), px(12))
+            contentDescription = "写真をリリにわたす"
+            setOnClickListener { (a as? MainActivity)?.takeHomePhoto() }
+        }, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(8) })
         val input = android.widget.EditText(a).apply {
             hint = "リリに話しかける…"
             textSize = 16f
@@ -296,11 +316,13 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setSingleLine(false)
         }
+        homeInput = input
         fun send() {
             val t = input.text.toString().trim()
-            if (t.isEmpty()) { open(ChatActivity::class.java); return }
+            if (t.isEmpty() || waiting) return
             input.setText("")
-            a.startActivity(Intent(a, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_SEND, t).putExtra(ChatActivity.EXTRA_OPENER, bubble.text.toString()))
+            a.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+            sendHome(t)
         }
         input.setOnEditorActionListener { _, _, _ -> send(); true }
         inputRow.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
@@ -311,6 +333,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             pressable()
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
         c.addView(inputRow)
+        c.addView(text("チャット画面でゆっくり話す ›", 12f, sub).apply {
+            gravity = Gravity.END; setPadding(0, px(8), px(6), 0)
+            setOnClickListener { open(ChatActivity::class.java) }
+        }, LinearLayout.LayoutParams(-1, -2))
         maid.setOnClickListener {
             (maid as MaidBody).react()
             bubble.text = MochiLines.random(prefs.masterName)
@@ -344,13 +370,60 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         heroView = null
     }
 
+    // ---------- ホームの会話(ここに打てば、リリが記録して返事する) ----------
+    private var waiting = false
+    private var lastUndo: (() -> Unit)? = null
+    private var lastUndoAt = 0L
+    private var homeInput: android.widget.EditText? = null
+    private val TYPING = "\u0000typing"
+
+    /** 入力欄にカーソルを置いてキーボードを出す(手帳の画面の「リリに伝える」から) */
+    fun focusInput() {
+        val i = homeInput ?: return
+        i.requestFocus()
+        i.post { a.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(i, 0) }
+    }
+
+    /** ホームで話しかけた: 会話として残し、記録できることはつけて、返事をもらう */
+    private fun sendHome(t: String) {
+        waiting = true
+        // 返事を作る(ご主人様の発言はここで会話に残る。AI がなければ決まった返事)
+        LiliBrain.reply(a, t) { _ -> waiting = false; refresh() }
+        refresh()
+        Thread {
+            val rec = runCatching { ChatRecord.detect(a.applicationContext, t) }.getOrNull()
+            val cond = runCatching { ChatRecord.condition(a.applicationContext, t) }.getOrNull()
+            a.runOnUiThread {
+                for (s in listOfNotNull(rec, cond)) {
+                    val d = runCatching { s.save() }.getOrNull() ?: continue
+                    val at = System.currentTimeMillis()
+                    ChatStore(a).add(ChatMessage(false, d.message, at))
+                    CareLog.add(a, "話してくれたことを記録しました（" + d.message.substringAfter("！").trim().take(24) + "）")
+                    lastUndo = d.undo; lastUndoAt = at
+                }
+                refresh()
+            }
+        }.start()
+    }
+
+    /** 写真を読んだ結果を、ホームの会話に出す */
+    fun photoResult(r: PhotoRecord.Result) {
+        val at = System.currentTimeMillis()
+        ChatStore(a).add(ChatMessage(false, r.message, at))
+        lastUndo = r.undo; lastUndoAt = if (r.undo != null) at else 0L
+        waiting = false
+        refresh()
+    }
+
+    fun photoReading() { waiting = true; refresh() }
+
     /** ホームに出す会話: 6時間以内の会話の最後の4つ(リリの発言で終わるように)。なければ今日のひと言 */
     private fun recentTalk(): List<ChatMessage> {
         val now = System.currentTimeMillis()
-        // 「つけておきました」などの記録の知らせは、会話としては出さない
-        val record = Regex("つけておきました|入れておきました|記録しておきました|直しておきました|取り消しました|もうつけてあります|（さっきの記録")
-        val recent = ChatStore(a).messages().filter { now - it.time < 6 * 3_600_000L && !record.containsMatchIn(it.text) }.takeLast(4)
+        val recent = ChatStore(a).messages().filter { now - it.time < 6 * 3_600_000L && !it.text.startsWith("（さっきの記録") }.takeLast(5)
+        if (waiting) return recent + ChatMessage(false, TYPING, now)
         if (recent.isEmpty() || recent.none { !it.fromUser }) return recent + ChatMessage(false, heroLine(), now)
+        // リリの返事で終わるように(最後がご主人様なら、その前までのリリの発言をとなりに出す)
         return recent
     }
 

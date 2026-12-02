@@ -159,13 +159,13 @@ class MoneyActivity : MochiActivity() {
         val box = findViewById<LinearLayout>(R.id.quickEntry)
         box.removeAllViews()
         box.addView(TextView(this).apply {
-            text = "リリにつけてもらう"
+            text = "ホームでリリに伝える"
             textSize = 16f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.WHITE); paint.isFakeBoldText = true
             background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.accent)); cornerRadius = px(24).toFloat() }
-            setOnClickListener { startActivity(android.content.Intent(this@MoneyActivity, QuickMoneyActivity::class.java)) }
+            setOnClickListener { MainActivity.openTalk(this@MoneyActivity) }
         }, LinearLayout.LayoutParams(-1, px(52)))
         box.addView(TextView(this).apply {
-            text = "金額とボタンだけでも、レシートの写真でもOK。チャットで「ランチ1200円」と送っても、つけておきます。"
+            text = "ホームの会話で「ランチ1200円」と打つか、カメラでレシートを撮ってわたせば、リリがつけておきます。"
             textSize = 12f; setTextColor(getColor(R.color.ink_sub)); setPadding(px(4), px(8), px(4), 0)
         })
     }

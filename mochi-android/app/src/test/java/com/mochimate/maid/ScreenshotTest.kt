@@ -120,6 +120,9 @@ class ScreenshotTest {
             add(ChatMessage(false, "おかえりなさい！今日はゼミでしたよね。どうでした？", t))
             add(ChatMessage(true, "発表うまくいった！", t + 60_000))
             add(ChatMessage(false, "えーっ、すごいじゃないですか！準備がんばってましたもんね♪", t + 90_000))
+            add(ChatMessage(true, "ランチ1200円", t + 300_000))
+            add(ChatMessage(false, "家計簿につけておきました！ 1,200円・外食", t + 301_000))
+            add(ChatMessage(false, "お祝いランチですね♪ なに食べたんですか？", t + 305_000))
         }
         // タブの中身を、スクロールの下まで全部撮る
         for ((n, tab) in listOf("tab_home" to 0, "tab_health" to 1, "tab_money" to 2, "tab_settings" to 3)) {

@@ -122,10 +122,10 @@ class CalorieActivity : MochiActivity() {
         box.removeAllViews()
         // 入力はリリに頼む(写真・料理をさがす)。チャットで「お昼にラーメン」でもOK
         box.addView(TextView(this).apply {
-            text = "リリにつけてもらう（写真でもOK）"
+            text = "ホームでリリに伝える（写真でもOK）"
             textSize = 16f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.WHITE); paint.isFakeBoldText = true
             background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.accent)); cornerRadius = px(24).toFloat() }
-            setOnClickListener { startActivity(Intent(this@CalorieActivity, QuickMealActivity::class.java)) }
+            setOnClickListener { MainActivity.openTalk(this@CalorieActivity) }
         }, LinearLayout.LayoutParams(-1, px(52)).apply { topMargin = px(12) })
         val entries = store.todayEntries().withIndex().toList()
         for (meal in Meal.values()) {

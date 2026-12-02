@@ -213,6 +213,14 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (voice.onResult(requestCode, resultCode, data)) return
         if (Backup.onResult(this, requestCode, resultCode, data) { showBackupStatus() }) return
+        if (requestCode == REQ_HOME_PHOTO || requestCode == REQ_HOME_PICK) {
+            if (resultCode != RESULT_OK) return
+            val uri = if (requestCode == REQ_HOME_PHOTO) PhotoProvider.uri(this) else data?.data ?: return
+            showTab(0)
+            homeTab.photoReading()
+            PhotoRecord.readAndSave(this, uri) { r -> if (!isFinishing) homeTab.photoResult(r) }
+            return
+        }
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -228,8 +236,40 @@ class MainActivity : Activity() {
             if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
     }
 
+    /** ホームのカメラ: 撮るか、アルバムから選ぶ */
+    fun takeHomePhoto() {
+        android.app.AlertDialog.Builder(this)
+            .setItems(arrayOf("写真を撮る", "アルバムから選ぶ")) { _, w ->
+                if (w == 0) {
+                    val uri = PhotoProvider.uri(this)
+                    val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    i.clipData = android.content.ClipData.newRawUri("", uri)
+                    @Suppress("DEPRECATION") runCatching { startActivityForResult(i, REQ_HOME_PHOTO) }
+                } else {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), REQ_HOME_PICK)
+                }
+            }.show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleTalkIntent()
+    }
+
+    /** 手帳の画面の「リリに伝える」から来た時: ホームの入力欄を開く */
+    private fun handleTalkIntent() {
+        if (intent?.getBooleanExtra(EXTRA_TALK, false) != true || !::homeTab.isInitialized) return
+        intent.removeExtra(EXTRA_TALK)
+        showTab(0)
+        homeTab.focusInput()
+    }
+
     override fun onResume() {
         super.onResume()
+        handleTalkIntent()
         if (::prefs.isInitialized) refreshAiUsage()
         if (::home.isInitialized) {
             home.refresh()
@@ -551,5 +591,15 @@ class MainActivity : Activity() {
             isChecked = initial
             setOnCheckedChangeListener { _, checked -> onChange(checked) }
         }
+    }
+
+    companion object {
+        const val EXTRA_TALK = "talk"
+        private const val REQ_HOME_PHOTO = 7701
+        private const val REQ_HOME_PICK = 7702
+
+        /** ホームの会話に打ちこむために、ホームを開く */
+        fun openTalk(c: android.content.Context) = c.startActivity(Intent(c, MainActivity::class.java).putExtra(EXTRA_TALK, true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 }

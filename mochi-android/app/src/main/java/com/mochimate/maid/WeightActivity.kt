@@ -47,7 +47,7 @@ class WeightActivity : MochiActivity() {
         card.addView(summary)
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(button("リリに伝える") { startActivity(android.content.Intent(this, QuickWeightActivity::class.java)) }, LinearLayout.LayoutParams(0, px(44), 1f))
+        buttons.addView(button("ホームでリリに伝える") { MainActivity.openTalk(this) }, LinearLayout.LayoutParams(0, px(44), 1f))
         buttons.addView(button("目標を決める") { WeightDialogs.target(this) { refresh() } },
             LinearLayout.LayoutParams(0, px(44), 1f).apply { marginStart = px(8) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
