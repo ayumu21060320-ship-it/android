@@ -90,10 +90,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         col.removeAllViews()
-        // リリと会話 → お願い → リリの今日のお仕事 → 気づき → リリの手帳(道具はここにしまう)
+        // リリと会話 → お願い → 気づき → リリの手帳(道具はここにしまう)
         hero()
         requests()
-        workLog()
         highlight()
         menu()
         col.addView(text("お世話することを変える", 13f, sub).apply {
@@ -129,34 +128,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 android.widget.FrameLayout.LayoutParams(px(iconDp), px(iconDp), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp))
         }
-
-    // ---------- リリの今日のお仕事(やったこと・これからやること) ----------
-
-    private fun workLog() {
-        val done = CareLog.today(a).takeLast(6)
-        val next = CareLog.upcoming(a).take(3)
-        val c = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            background = round(Color.WHITE, 22)
-            setPadding(px(16), px(14), px(16), px(12))
-        }
-        c.addView(text("リリの今日のお仕事", 16f, ink, bold = true))
-        fun row(time: String, what: String, upcoming: Boolean) {
-            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(9), 0, 0) }
-            r.addView(View(a).apply { background = circle(if (upcoming) 0xFFE6DDE2.toInt() else a.getColor(R.color.accent)) },
-                LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(10) })
-            r.addView(text(time, 13f, sub).apply { minWidth = px(48) })
-            r.addView(text(what, 14f, if (upcoming) sub else ink), LinearLayout.LayoutParams(0, -2, 1f))
-            c.addView(r)
-        }
-        if (done.isEmpty() && next.isEmpty()) c.addView(text("今日はまだお仕事していません。スマホをそばに置いておいてくださいね♪", 13f, sub).apply { setPadding(0, px(8), 0, 0) })
-        done.forEach { row(it.clock, it.text, false) }
-        if (next.isNotEmpty()) {
-            c.addView(text("これから", 12f, sub, bold = true).apply { setPadding(0, px(12), 0, 0) })
-            next.forEach { (t, w) -> row(t, w, true) }
-        }
-        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
-    }
 
     // ---------- リリの気づき(ひとつだけ大きく) ----------
 

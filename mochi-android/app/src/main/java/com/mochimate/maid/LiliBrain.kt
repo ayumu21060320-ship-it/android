@@ -268,6 +268,9 @@ object LiliBrain {
         Insights.facts(context, prefs.masterName)?.let {
             b.append("【記録から見えたクセ（話の流れが合う時だけ使う。責めない）】\n$it\n")
         }
+        CareLog.today(context).takeLast(5).takeIf { it.isNotEmpty() }?.let { log ->
+            b.append("【今日あなたがやったお世話（聞かれたり話の流れが合う時だけ触れる）】\n" + log.joinToString("\n") { "${it.clock} ${it.text}" } + "\n")
+        }
         WeatherRepository.cachedToday(prefs)?.let { b.append("【今日の天気】${it.label} ${it.temp.roundToInt()}℃\n") }
         if (prefs.homeEnabled) b.append("【いまおうちにいる？】${if (prefs.lastHomeEntered) "たぶんいる" else "たぶん外"}\n")
         val note = store.notebook
