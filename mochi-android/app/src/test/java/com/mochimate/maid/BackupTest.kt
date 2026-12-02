@@ -219,3 +219,17 @@ class AbsenceTest {
         assertEquals(null, Absence.due(c))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class DiningTest {
+    @Test fun ootoyaWithoutAi() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val before = CalorieStore(c).todayTotal()
+        val d = ChatRecord.detect(c, "大戸屋でチキンかあさん煮定食食べた")!!.save()
+        println(d.message)
+        assertTrue(CalorieStore(c).todayTotal() > before)
+        val d2 = ChatRecord.detect(c, "大戸屋で1200円使った")!!.save()
+        println(d2.message)
+        assertTrue(d2.message, d2.message.contains("kcal"))
+    }
+}

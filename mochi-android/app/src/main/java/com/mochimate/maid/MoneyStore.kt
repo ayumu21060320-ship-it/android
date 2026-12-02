@@ -158,7 +158,9 @@ class MoneyStore(context: Context) {
         if (category == null) sp.edit().remove("learn_$k").apply() else sp.edit().putString("learn_$k", category).apply()
     }
     /** 覚えた分類があればそれ、なければお店の名前から推測 */
-    fun guess(store: String?): String = learned(store) ?: guessCategory(store)
+    fun guess(store: String?): String = learned(store) ?: guessCategory(store).let { g ->
+        if (g == "その他" && store != null && AutoMeal.chainIn(store) != null) "外食" else g
+    }
 
     /** 記録した時刻で1件を消す(通知カードの「取り消し」) */
     fun removeByTime(time: Long) {

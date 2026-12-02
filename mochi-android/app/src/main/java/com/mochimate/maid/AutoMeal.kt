@@ -21,6 +21,11 @@ object AutoMeal {
 
     data class Added(val meal: Meal, val kcal: Int, val time: Long)
 
+    /** 文の中によく知られたお店があれば、その名前と1食のだいたいのカロリー */
+    fun chainIn(text: String): Pair<String, Int>? = CHAINS.firstNotNullOfOrNull { (re, kcal) ->
+        Regex(re, RegexOption.IGNORE_CASE).find(text)?.let { it.value to kcal }
+    }
+
     /** 外食の支払いなら食事もつけて、何をつけたかを返す(つけなかったら null) */
     fun fromPayment(c: Context, store: String?, amount: Int, category: String, paidAt: Long): Added? {
         val p = Prefs(c)

@@ -57,11 +57,11 @@ object LiliBrain {
      * @param persona 毎回同じ部分(Claude では使い回して安くする) @param extra 毎回変わる部分
      * @param turns 会話(true = ご主人様)。最後はご主人様の発言
      */
-    internal fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long, imageJpegB64: String? = null): AiRes {
+    internal fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long, imageJpegB64: String? = null, webSearch: Boolean = false): AiRes {
         val prefs = Prefs(context)
         val key = prefs.aiKey ?: throw AiError(AiError.Kind.AUTH)
         if (prefs.useGemini) {
-            val r = Gemini.generate(key, persona + (extra?.let { "\n\n$it" } ?: ""), turns, maxTokens.toInt(), imageJpegB64 = imageJpegB64)
+            val r = Gemini.generate(key, persona + (extra?.let { "\n\n$it" } ?: ""), turns, maxTokens.toInt(), imageJpegB64 = imageJpegB64, webSearch = webSearch)
             AiUsage.recordGemini(context, r.inTokens, r.outTokens)
             return AiRes(r.text, r.cut, r.refused)
         }
@@ -70,6 +70,8 @@ object LiliBrain {
                 .model(MODEL)
                 .maxTokens(maxTokens)
                 .thinking(ThinkingConfigDisabled.builder().build())
+                // お店の公式サイトなどを調べる時だけ、ネット検索を使えるようにする(1回あたり少し料金がかかる)
+                .apply { if (webSearch) addTool(com.anthropic.models.messages.WebSearchTool20250305.builder().maxUses(2L).build()) }
                 .systemOfTextBlockParams(
                     listOfNotNull(
                         TextBlockParam.builder().text(persona).cacheControl(CacheControlEphemeral.builder().build()).build(),
@@ -93,7 +95,7 @@ object LiliBrain {
             AiUsage.record(context, res.usage())
             val stop = res.stopReason().orElse(null)
             val text = res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
-            return AiRes(text, stop == StopReason.MAX_TOKENS, stop == StopReason.REFUSAL)
+            return AiRes(text, stop == StopReason.MAX_TOKENS || stop == StopReason.PAUSE_TURN, stop == StopReason.REFUSAL)
         } catch (e: UnauthorizedException) { throw AiError(AiError.Kind.AUTH)
         } catch (e: PermissionDeniedException) { throw AiError(AiError.Kind.AUTH)
         } catch (e: RateLimitException) { throw AiError(AiError.Kind.RATE)

@@ -20,7 +20,7 @@ object Gemini {
      * @param turns 会話(true = ご主人様)。最後はご主人様の発言で終わること
      * @throws LiliBrain.AiError
      */
-    fun generate(key: String, system: String, turns: List<Pair<Boolean, String>>, maxTokens: Int, thinking: Boolean = true, imageJpegB64: String? = null): Res {
+    fun generate(key: String, system: String, turns: List<Pair<Boolean, String>>, maxTokens: Int, thinking: Boolean = true, imageJpegB64: String? = null, webSearch: Boolean = false): Res {
         val contents = JSONArray()
         turns.forEachIndexed { i, (user, text) ->
             val parts = JSONArray()
@@ -36,6 +36,7 @@ object Gemini {
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", contents)
             .put("generationConfig", gen)
+            .apply { if (webSearch) put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject()))) }
 
         val conn = try {
             (URL("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent").openConnection() as HttpURLConnection).apply {
@@ -53,7 +54,7 @@ object Gemini {
         val raw = runCatching { (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
         conn.disconnect()
         if (code !in 200..299) {
-            if (code == 400 && thinking && raw.contains("thinking", ignoreCase = true)) return generate(key, system, turns, maxTokens, thinking = false, imageJpegB64 = imageJpegB64)
+            if (code == 400 && thinking && raw.contains("thinking", ignoreCase = true)) return generate(key, system, turns, maxTokens, thinking = false, imageJpegB64 = imageJpegB64, webSearch = webSearch)
             throw LiliBrain.AiError(when {
                 code == 401 || code == 403 || (code == 400 && raw.contains("API key", ignoreCase = true)) -> LiliBrain.AiError.Kind.AUTH
                 code == 429 -> LiliBrain.AiError.Kind.RATE
