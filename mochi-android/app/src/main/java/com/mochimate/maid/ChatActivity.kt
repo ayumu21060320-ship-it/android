@@ -395,7 +395,7 @@ class ChatActivity : Activity() {
     private fun statusText(): String {
         val p = Prefs(this)
         return when {
-            p.anthropicKey.isNullOrBlank() -> "AIなし（決まった返事）・APIキーは設定タブで"
+            p.aiKey.isNullOrBlank() -> "AIなし（決まった返事）・APIキーは設定タブで"
             !p.aiChat -> "AIオフ（決まった返事・0円）"
             else -> "オンライン（AI）"
         }

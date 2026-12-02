@@ -217,16 +217,34 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
-                android:text="AIのキー"
+                android:text="話すAI"
                 android:textColor="@color/ink"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+            <RadioGroup
+                android:id="@+id/aiProvider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <RadioButton
+                    android:id="@+id/providerClaude"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Claude（Anthropic）"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+                <RadioButton
+                    android:id="@+id/providerGemini"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Gemini（Google・無料枠あり）"
+                    android:textColor="@color/ink"
+                    android:textSize="15sp" />
+            </RadioGroup>
             <TextView
+                android:id="@+id/aiKeyNote"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="console.anthropic.com で作った API キー（sk-ant- で始まる文字）を入れてください。キーはこのスマホの中だけに保存されます。話すたびに少し料金がかかります。"
+                android:layout_marginTop="4dp"
                 android:textColor="@color/ink_sub"
                 android:textSize="13sp" />
             <EditText

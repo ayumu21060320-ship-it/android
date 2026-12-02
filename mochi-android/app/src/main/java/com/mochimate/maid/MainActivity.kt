@@ -117,17 +117,42 @@ class MainActivity : Activity() {
             b.show()
         }
         val keyStatus = findViewById<TextView>(R.id.apiKeyStatus)
+        val keyInput = findViewById<EditText>(R.id.apiKey)
+        val keyNote = findViewById<TextView>(R.id.aiKeyNote)
         fun showKeyStatus() {
-            val k = prefs.anthropicKey
-            keyStatus.text = if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
+            val g = prefs.useGemini
+            keyNote.text = if (g) "Google AI Studio（aistudio.google.com）で作った API キー（AIza で始まる文字）を入れてください。無料枠の中なら0円です（使える回数に制限があります）。無料枠では、送った内容がGoogleのサービス改善に使われることがあります。"
+                else "console.anthropic.com で作った API キー（sk-ant- で始まる文字）を入れてください。話すたびに少し料金がかかります。"
+            keyInput.hint = if (g) "AIza..." else "sk-ant-..."
+            val k = prefs.aiKey
+            keyStatus.text = if (k.isNullOrBlank()) "未設定（キーはこのスマホの中だけに保存されます）" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
         }
         showKeyStatus()
-        findViewById<EditText>(R.id.apiKey).addTextChangedListener(object : TextWatcher {
+        var quiet = false
+        val providerGroup = findViewById<android.widget.RadioGroup>(R.id.aiProvider).apply {
+            check(if (prefs.useGemini) R.id.providerGemini else R.id.providerClaude)
+            setOnCheckedChangeListener { _, id ->
+                prefs.aiProvider = if (id == R.id.providerGemini) "gemini" else "claude"
+                if (!quiet) keyInput.setText("")
+                showKeyStatus()
+            }
+        }
+        keyInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 val v = s?.toString()?.trim().orEmpty()
-                if (v.startsWith("sk-ant-") && v.length > 30) { prefs.anthropicKey = v; showKeyStatus() }
+                // キーの形から、どちらのAIのキーか決める(選んでいるAIもそちらに合わせる)
+                val gemini = when {
+                    v.startsWith("sk-ant-") && v.length > 30 -> { prefs.anthropicKey = v; false }
+                    v.startsWith("AIza") && v.length > 30 -> { prefs.geminiKey = v; true }
+                    else -> return
+                }
+                quiet = true
+                providerGroup.check(if (gemini) R.id.providerGemini else R.id.providerClaude)
+                quiet = false
+                prefs.aiProvider = if (gemini) "gemini" else "claude"
+                showKeyStatus()
             }
         })
         findViewById<Button>(R.id.openChat).setOnClickListener { startActivity(Intent(this, ChatActivity::class.java)) }
@@ -198,7 +223,7 @@ class MainActivity : Activity() {
 
     /** 設定の API キー欄の下: 設定済みか、AI の使用量(目安) */
     private fun refreshAiUsage() {
-        val k = prefs.anthropicKey
+        val k = prefs.aiKey
         findViewById<TextView>(R.id.apiKeyStatus)?.text =
             if (k.isNullOrBlank()) "未設定" else "✅ 設定済み（…${k.takeLast(4)}）\n\n" + AiUsage.summary(this)
     }

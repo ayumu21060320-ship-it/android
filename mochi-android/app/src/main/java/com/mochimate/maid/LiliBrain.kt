@@ -47,11 +47,55 @@ object LiliBrain {
         return client!!
     }
 
+    /** AI がうまく返事できなかった時の理由 */
+    class AiError(val kind: Kind) : Exception(kind.name) { enum class Kind { AUTH, RATE, CREDIT, NET, OTHER } }
+
+    data class AiRes(val text: String, val cut: Boolean, val refused: Boolean)
+
+    /**
+     * 設定で選んだ AI(Claude か Gemini)に聞く。
+     * @param persona 毎回同じ部分(Claude では使い回して安くする) @param extra 毎回変わる部分
+     * @param turns 会話(true = ご主人様)。最後はご主人様の発言
+     */
+    private fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long): AiRes {
+        val prefs = Prefs(context)
+        val key = prefs.aiKey ?: throw AiError(AiError.Kind.AUTH)
+        if (prefs.useGemini) {
+            val r = Gemini.generate(key, persona + (extra?.let { "\n\n$it" } ?: ""), turns, maxTokens.toInt())
+            AiUsage.recordGemini(context, r.inTokens, r.outTokens)
+            return AiRes(r.text, r.cut, r.refused)
+        }
+        try {
+            val params = MessageCreateParams.builder()
+                .model(MODEL)
+                .maxTokens(maxTokens)
+                .thinking(ThinkingConfigDisabled.builder().build())
+                .systemOfTextBlockParams(
+                    listOfNotNull(
+                        TextBlockParam.builder().text(persona).cacheControl(CacheControlEphemeral.builder().build()).build(),
+                        extra?.let { TextBlockParam.builder().text(it).build() },
+                    ),
+                )
+                .apply { turns.forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
+                .build()
+            val res = client(key).messages().create(params)
+            AiUsage.record(context, res.usage())
+            val stop = res.stopReason().orElse(null)
+            val text = res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
+            return AiRes(text, stop == StopReason.MAX_TOKENS, stop == StopReason.REFUSAL)
+        } catch (e: UnauthorizedException) { throw AiError(AiError.Kind.AUTH)
+        } catch (e: PermissionDeniedException) { throw AiError(AiError.Kind.AUTH)
+        } catch (e: RateLimitException) { throw AiError(AiError.Kind.RATE)
+        } catch (e: AnthropicServiceException) {
+            throw AiError(if (e.statusCode() == 400 && e.message.orEmpty().contains("credit", ignoreCase = true)) AiError.Kind.CREDIT else AiError.Kind.OTHER)
+        } catch (e: AnthropicIoException) { throw AiError(AiError.Kind.NET) }
+    }
+
     /** ご主人様のメッセージに返事をする。返事は1〜3個の短いメッセージ(行ごと)に分かれて返る */
     fun reply(context: Context, userText: String, callback: (List<String>) -> Unit) {
         val prefs = Prefs(context)
         val store = ChatStore(context)
-        val key = prefs.anthropicKey
+        val key = prefs.aiKey
         store.add(ChatMessage(true, userText, System.currentTimeMillis()))
         if (key.isNullOrBlank() || !prefs.aiChat) {
             // AI がない時・「AI を使わない」にしている時は、かんたんな決まった返事(お金はかからない)
@@ -64,53 +108,31 @@ object LiliBrain {
         }
         io.execute {
             val lines = try {
-                val params = MessageCreateParams.builder()
-                    .model(MODEL)
-                    .maxTokens(200L)
-                    .thinking(ThinkingConfigDisabled.builder().build())
-                    .systemOfTextBlockParams(
-                        listOf(
-                            // 毎回同じ部分(性格)は使い回してもらって安くする
-                            TextBlockParam.builder().text(LiliPersona.SYSTEM)
-                                .cacheControl(CacheControlEphemeral.builder().build()).build(),
-                            TextBlockParam.builder().text(situation(context, store)).build(),
-                        ),
-                    )
-                    .apply { history(store, Prefs(context).anthropicKeyAt).forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
-                    .build()
-                val res = client(key).messages().create(params)
-                AiUsage.record(context, res.usage())
-                if (res.stopReason().orElse(null) == StopReason.REFUSAL) {
+                val r = ask(context, LiliPersona.SYSTEM, situation(context, store), history(store, prefs.aiKeyAt), 200L)
+                if (r.refused) {
                     listOf("うーん…その話は、わたしからはちょっとやめておきますね。", "ほかのお話ししましょ？")
                 } else {
-                    var text = res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
+                    var text = r.text
                     // 長すぎて途中で切れた時は、最後の「。！？」までにする
-                    if (res.stopReason().orElse(null) == StopReason.MAX_TOKENS) {
+                    if (r.cut) {
                         val cut = text.indexOfLast { it in "。！？!?♪…" }
                         if (cut > 0) text = text.substring(0, cut + 1)
                     }
                     split(text)
                 }
-            } catch (e: UnauthorizedException) {
-                listOf("あれ…API キーがちがうみたいです。", "設定でもう一度確かめてもらえますか？")
-            } catch (e: PermissionDeniedException) {
-                listOf("あれ…API キーがちがうみたいです。", "設定でもう一度確かめてもらえますか？")
-            } catch (e: RateLimitException) {
-                listOf("ちょっと待ってください、今いっぱいいっぱいで…", "少ししてからもう一回話しかけてくださいね。")
-            } catch (e: AnthropicServiceException) {
-                val msg = e.message.orEmpty()
-                if (e.statusCode() == 400 && msg.contains("credit", ignoreCase = true)) {
-                    listOf("あっ…お話しするためのクレジットがなくなっちゃったみたいです。", "Anthropic のサイトで補充してもらえますか？")
-                } else {
-                    listOf("ごめんなさい、うまくお返事できませんでした…", "もう一回言ってもらえますか？")
+            } catch (e: AiError) {
+                when (e.kind) {
+                    AiError.Kind.AUTH -> listOf("あれ…API キーがちがうみたいです。", "設定でもう一度確かめてもらえますか？")
+                    AiError.Kind.RATE -> listOf("ちょっと待ってください、今いっぱいいっぱいで…", "少ししてからもう一回話しかけてくださいね。")
+                    AiError.Kind.CREDIT -> listOf("あっ…お話しするためのクレジットがなくなっちゃったみたいです。", "Anthropic のサイトで補充してもらえますか？")
+                    AiError.Kind.NET -> listOf("あれ、電波が届いてないみたいです…", "Wi-Fi のあるところでまたお話ししましょ！")
+                    AiError.Kind.OTHER -> listOf("ごめんなさい、うまくお返事できませんでした…", "もう一回言ってもらえますか？")
                 }
-            } catch (e: AnthropicIoException) {
-                listOf("あれ、電波が届いてないみたいです…", "Wi-Fi のあるところでまたお話ししましょ！")
             } catch (e: Exception) {
                 listOf("ごめんなさい、うまくお返事できませんでした…", "もう一回言ってもらえますか？")
             }
             main.post { finish(store, lines, callback) }
-            maybeUpdateNotebook(context, key, store)
+            maybeUpdateNotebook(context, store)
         }
     }
 
@@ -125,7 +147,7 @@ object LiliBrain {
      */
     fun phrase(context: Context, content: String, done: (String) -> Unit) {
         val prefs = Prefs(context)
-        val key = prefs.anthropicKey
+        val key = prefs.aiKey
         val sp = context.getSharedPreferences("mochi_phrase", Context.MODE_PRIVATE)
         val today = java.time.LocalDate.now().toString()
         val count = if (sp.getString("date", "") == today) sp.getInt("n", 0) else 0
@@ -134,35 +156,20 @@ object LiliBrain {
         var finished = false
         fun once(s: String) = main.post { if (!finished) { finished = true; done(s) } }
         // 6秒で返ってこなければ、もとの文で話す
-        main.postDelayed({ once(content) }, 6000)
+        main.postDelayed({ once(content) }, if (prefs.useGemini) 9000 else 6000)
         val store = ChatStore(context)
         io.execute {
             val out = runCatching {
-                val params = MessageCreateParams.builder()
-                    .model(MODEL)
-                    .maxTokens(200L)
-                    .thinking(ThinkingConfigDisabled.builder().build())
-                    .systemOfTextBlockParams(
-                        listOf(
-                            TextBlockParam.builder().text(LiliPersona.SYSTEM)
-                                .cacheControl(CacheControlEphemeral.builder().build()).build(),
-                            TextBlockParam.builder().text(situation(context, store)).build(),
-                        ),
-                    )
-                    .addUserMessage(
+                val r = ask(context, LiliPersona.SYSTEM, situation(context, store), listOf(true to (
                         "【ホーム画面の吹き出し】あなた(リリ)が、ホーム画面からご主人様に自分から話しかける一言を書いてください。\n" +
                             "伝えたい内容は下のとおりです。\n" +
                             "- 友達に話しかけるみたいに、リリの口調で。天気予報やアナウンスみたいに数字を全部並べない。大事なことを1つか2つだけ。\n" +
                             "- 数字・日時・予定の名前などの事実は、変えたり作ったりしない。\n" +
                             "- 1〜2文、60文字くらいまで。吹き出し1つ分だけを出力（かぎかっこや説明はつけない）。\n\n" +
-                            "伝えたい内容：\n$content",
-                    )
-                    .build()
-                val res = client(key).messages().create(params)
-                AiUsage.record(context, res.usage())
-                if (res.stopReason().orElse(null) == StopReason.REFUSAL) null
-                else res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n").trim()
-                    .removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 }
+                            "伝えたい内容：\n$content"
+                )), 200L)
+                if (r.refused) null
+                else r.text.trim().removePrefix("「").removeSuffix("」").takeIf { it.isNotBlank() && it.length <= 160 && !r.cut }
             }.getOrNull()
             once(out ?: content)
         }
@@ -174,7 +181,7 @@ object LiliBrain {
      */
     fun opener(context: Context, where: String, done: (String?) -> Unit) {
         val prefs = Prefs(context)
-        val key = prefs.anthropicKey
+        val key = prefs.aiKey
         val sp = context.getSharedPreferences("mochi_opener", Context.MODE_PRIVATE)
         val today = java.time.LocalDate.now().toString()
         val count = if (sp.getString("date", "") == today) sp.getInt("n", 0) else 0
@@ -189,26 +196,11 @@ object LiliBrain {
                     "- 前の会話の続き（その後どうなったか、聞きそびれたこと）\n- 今日の様子（時間・天気・記録・気づいたクセ）\n- ノートに書いてあるご主人様のこと\n- リリ自身のちょっとした出来事\n" +
                     "あいさつだけで終わらせず、相手が返しやすい一言にする。1行、40文字くらいまで。吹き出し1つ分だけを出力。\n" +
                     (if (recentOpeners.isNotBlank()) "最近こう話しかけたので、同じ話題はさける：$recentOpeners" else "")
-                val hist = history(store, prefs.anthropicKeyAt).toMutableList()
+                val hist = history(store, prefs.aiKeyAt).toMutableList()
                 if (hist.isNotEmpty() && hist.last().first) hist[hist.size - 1] = true to (hist.last().second + "\n\n" + ask) else hist += true to ask
-                val params = MessageCreateParams.builder()
-                    .model(MODEL)
-                    .maxTokens(150L)
-                    .thinking(ThinkingConfigDisabled.builder().build())
-                    .systemOfTextBlockParams(
-                        listOf(
-                            TextBlockParam.builder().text(LiliPersona.SYSTEM)
-                                .cacheControl(CacheControlEphemeral.builder().build()).build(),
-                            TextBlockParam.builder().text(situation(context, store)).build(),
-                        ),
-                    )
-                    .apply { hist.forEach { (u, t) -> if (u) addUserMessage(t) else addAssistantMessage(t) } }
-                    .build()
-                val res = client(key).messages().create(params)
-                AiUsage.record(context, res.usage())
-                if (res.stopReason().orElse(null) != StopReason.END_TURN) null
-                else res.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("\n")
-                    .lines().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+                val r = ask(context, LiliPersona.SYSTEM, situation(context, store), hist, 150L)
+                if (r.refused || r.cut) null
+                else r.text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() }
                     ?.removePrefix("リリ：")?.removePrefix("「")?.removeSuffix("」")?.takeIf { it.length <= 120 }
             }.getOrNull()
             out?.let { sp.edit().putString("recent", (listOf(it) + recentOpeners.split(" / ").filter { s -> s.isNotBlank() }).take(3).joinToString(" / ")).apply() }
@@ -286,22 +278,14 @@ object LiliBrain {
 
     // ---------- ノートを書き直す(何回か話すごとに) ----------
 
-    private fun maybeUpdateNotebook(context: Context, key: String, store: ChatStore) {
+    private fun maybeUpdateNotebook(context: Context, store: ChatStore) {
         if (store.sinceNote < 6) return
         store.sinceNote = 0
         runCatching {
             val convo = store.messages().takeLast(16).joinToString("\n") { (if (it.fromUser) "ご主人様: " else "リリ: ") + it.text }
-            val params = MessageCreateParams.builder()
-                .model(MODEL)
-                .maxTokens(900L)
-                .thinking(ThinkingConfigDisabled.builder().build())
-                .system(LiliPersona.NOTE_SYSTEM)
-                .addUserMessage("今日は${java.time.LocalDate.now()}です。\n\n【今のノート】\n${store.notebook.ifBlank { "（空）" }}\n\n【最近の会話】\n$convo\n\n新しいノートを書いてください。")
-                .build()
-            val res = client(key).messages().create(params)
-                AiUsage.record(context, res.usage())
-            val text = res.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("\n").trim()
-            if (text.isNotBlank() && res.stopReason().orElse(null) != StopReason.REFUSAL) store.notebook = text
+            val r = ask(context, LiliPersona.NOTE_SYSTEM, null, listOf(true to "今日は${java.time.LocalDate.now()}です。\n\n【今のノート】\n${store.notebook.ifBlank { "（空）" }}\n\n【最近の会話】\n$convo\n\n新しいノートを書いてください。"), 900L)
+            val text = r.text.trim()
+            if (text.isNotBlank() && !r.refused && !r.cut) store.notebook = text
         }
     }
 }

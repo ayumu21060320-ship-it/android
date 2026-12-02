@@ -29,7 +29,7 @@ object Backup {
 
     /** 入れない項目 */
     private val SKIP = mapOf(
-        "mochi_prefs" to setOf("anthropic_key", "anthropic_key_at", "steps_sensor_last", "maid_3d_strikes", "maid_3d_loading", "maid_3d_failed"),
+        "mochi_prefs" to setOf("anthropic_key", "anthropic_key_at", "gemini_key", "gemini_key_at", "steps_sensor_last", "maid_3d_strikes", "maid_3d_loading", "maid_3d_failed"),
         "mochi_smarthome" to setOf("token", "secret"),
     )
 

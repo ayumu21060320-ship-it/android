@@ -210,10 +210,10 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt("ai_mode", value).apply()
 
     /** チャットで AI を使うか(キーがあって、モードが「使わない」でない) */
-    val aiChat: Boolean get() = !anthropicKey.isNullOrBlank() && aiMode >= AI_CHAT
+    val aiChat: Boolean get() = !aiKey.isNullOrBlank() && aiMode >= AI_CHAT
 
     /** ホーム画面の吹き出しも AI で言い直すか */
-    val aiHomeTalk: Boolean get() = !anthropicKey.isNullOrBlank() && aiMode >= AI_ALL
+    val aiHomeTalk: Boolean get() = !aiKey.isNullOrBlank() && aiMode >= AI_ALL
 
     /** リリから話しかける(話題をふる・あなたのことを聞いて覚える) */
     var liliTalk: Boolean
@@ -247,6 +247,26 @@ class Prefs(context: Context) {
         }
 
     val anthropicKeyAt: Long get() = sp.getLong("anthropic_key_at", 0L)
+
+    /** どのAIで話すか: "claude" / "gemini" */
+    var aiProvider: String
+        get() = sp.getString("ai_provider", "claude") ?: "claude"
+        set(v) = sp.edit().putString("ai_provider", v).apply()
+
+    /** Gemini の API キー(スマホの中だけに保存) */
+    var geminiKey: String?
+        get() = sp.getString("gemini_key", null)
+        set(v) {
+            val changed = v?.trim() != sp.getString("gemini_key", null)
+            val e = sp.edit().putString("gemini_key", v?.trim())
+            if (changed) e.putLong("gemini_key_at", System.currentTimeMillis())
+            e.apply()
+        }
+
+    val useGemini: Boolean get() = aiProvider == "gemini"
+    /** いま使うAIのキー */
+    val aiKey: String? get() = if (useGemini) geminiKey else anthropicKey
+    val aiKeyAt: Long get() = if (useGemini) sp.getLong("gemini_key_at", 0L) else anthropicKeyAt
 
     /** ほかのアプリが全画面の時は隠れるか */
     var hideInFullscreen: Boolean
