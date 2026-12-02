@@ -40,6 +40,7 @@ object RecordAgent {
 - {"op":"plan","date":"YYYY-MM-DD","time":"HH:MM かnull","title":"予定"}
 - {"op":"remind","minutes":今からの分,"text":"知らせること"}
 - {"op":"condition","body":1〜5かnull,"mood":1〜5かnull}   （1=つらい 5=元気）
+- {"op":"ask","text":"ご主人様に聞くひと言"}   （記録に足りないことを聞く時だけ）
 
 大事なルール:
 - ご主人様がはっきり言った事実だけを記録する。質問・予定の相談・「〜したい」・たとえ話は記録しない。迷ったら何もしない。
@@ -48,6 +49,8 @@ object RecordAgent {
 - すでに同じ記録がある時（支払い通知で自動でついた分など）は、二重につけない。
 - kcal は、ご主人様が数字を言った時だけ入れる。言っていなければ null（アプリが調べる）。市販品・チェーン店なら official にお店やメーカーの名前を入れる。
 - 金額は、ご主人様が言った数字だけを使う。作らない。
+- 食べた・飲んだものが、買ってきた市販品やお店のもの（パン・お弁当・お菓子・外食など）で、その支払いが家計簿にない（最近の記録にも、通知で自動でついた分にも見当たらない）時は、食事をつけたうえで {"op":"ask","text":"〇〇、いくらでしたか？家計簿にもつけておきますね"} を入れる。家で作ったもの・家にあったもの・もらったものなら聞かない。
+- 前にリリが値段を聞いていて、ご主人様が金額だけ答えた時（「180円」など）は、その品物の add_money にする（memo は品物の名前）。
 """.trimIndent()
 
     /** 今ある記録の一覧(AI に見せる。id は記録の時刻) */
@@ -230,6 +233,10 @@ object RecordAgent {
                         ScheduleStore(c).put(Plan(id, text, at.toLocalDate(), at.toLocalTime().withSecond(0).withNano(0), 0)); ScheduleAlarm.schedule(c)
                         msgs += "わかりました！${"%d:%02d".format(at.hour, at.minute)}に「$text」って声をかけますね"
                         undos += { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
+                    }
+                    "ask" -> {
+                        // 記録に足りないこと(値段など)をリリが聞く。次の返事を、会話の流れから記録する
+                        o.optString("text").take(60).takeIf { it.isNotBlank() }?.let { msgs += it }
                     }
                     "condition" -> {
                         val body = o.optInt("body", 0).takeIf { it in 1..5 }
