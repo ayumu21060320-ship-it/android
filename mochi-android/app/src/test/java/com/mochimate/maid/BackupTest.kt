@@ -174,3 +174,28 @@ class MealPhotoTest {
         assertEquals(null, MealPhoto.parse("""{"food": false}"""))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class AutoCareTest {
+    private val c get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test fun conditionFromChat() {
+        val s = ChatRecord.condition(c, "今日めっちゃ疲れた")!!
+        val d = s.save()
+        println(d.message)
+        assertEquals(2, ConditionStore(c).get().body)
+        d.undo()
+        assertEquals(null, ConditionStore(c).get().body)
+        assertEquals(null, ChatRecord.condition(c, "全然疲れてないよ"))
+        assertEquals(null, ChatRecord.condition(c, "疲れた？"))
+        assertEquals(4, ChatRecord.condition(c, "発表うまくいった！")!!.save().let { ConditionStore(c).get().mood })
+    }
+
+    @Test fun mealFromPayment() {
+        Prefs(c).careCalorie = true
+        val noon = java.time.LocalDate.now().atTime(12, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val a = AutoMeal.fromPayment(c, "マクドナルド 渋谷店", 690, "外食", noon)!!
+        assertEquals(Meal.LUNCH, a.meal)
+        assertEquals(null, AutoMeal.fromPayment(c, "セブンイレブン", 500, "食費", noon))
+    }
+}

@@ -64,11 +64,14 @@ class MochiNotificationListener : NotificationListenerService() {
                     val category = money.guess(pay.store)
                     money.add(MoneyEntry(pay.amount, category, pay.store ?: label, time, label))
                     CareLog.add(this, "${label}の${MoneyStore.yen(pay.amount)}を家計簿につけました")
+                    // 外食なら、食事記録もつけておく
+                    val meal = runCatching { AutoMeal.fromPayment(this, pay.store, pay.amount, category, time) }.getOrNull()
                     val shown = OverlayService.showCard(
                         CardSpec(
                             icon = appIcon(pkg),
                             appLabel = label,
-                            header = "${label}で払いましたね！家計簿につけておきました。",
+                            header = "${label}で払いましたね！家計簿につけておきました。" +
+                                (meal?.let { "\n${it.meal.label}も、だいたい${it.kcal}kcalでつけておきますね。" } ?: ""),
                             title = MoneyStore.yen(pay.amount),
                             body = pay.store,
                             chips = MoneyStore.CATEGORIES,
@@ -76,6 +79,7 @@ class MochiNotificationListener : NotificationListenerService() {
                             onChip = { c -> MoneyStore(this).setCategory(time, c) },
                             onUndo = {
                                 MoneyStore(this).removeByTime(time)
+                                meal?.let { CalorieStore(this).removeByTime(it.time) }
                                 OverlayService.say("取り消しておきました！")
                             },
                         ),

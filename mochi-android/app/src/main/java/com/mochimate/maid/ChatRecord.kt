@@ -43,6 +43,47 @@ object ChatRecord {
         }
     }
 
+    /**
+     * 会話から今日の体調・気分をつける(「疲れた」「今日は元気！」「うれしい」など)。
+     * 打ち消し(「疲れてない」)や質問はつけない。記録とは別に呼ぶ。
+     */
+    fun condition(c: Context, raw: String): Suggestion? {
+        val t = raw.trim()
+        if (t.endsWith("？") || t.endsWith("?") || t.length > 80) return null
+        fun hit(re: String) = Regex(re).find(t)?.let { m -> !Regex("^[^。、！!]{0,6}(ない|なかった|じゃない)").containsMatchIn(t.substring(m.range.last + 1)) } == true
+        var body: Int? = null
+        var mood: Int? = null
+        when {
+            hit("熱|風邪|かぜ引|体調(が)?悪") -> body = 1
+            hit("疲れ|つかれ|だる|しんど|眠い|ねむい|頭痛|頭(が)?いた") -> body = 2
+            hit("絶好調") -> { body = 5; mood = 5 }
+            hit("元気|体調(が)?いい|調子(が)?いい") -> body = 4
+        }
+        when {
+            hit("最悪") -> mood = 1
+            hit("落ち込|悲しい|かなしい|つらい|辛い|イライラ|いらいら|へこ|凹ん") -> mood = 2
+            hit("最高") -> mood = 5
+            hit("うれしい|嬉しい|楽しい|たのしい|よかった|やった！|うまくいった") -> mood = 4
+        }
+        if (body == null && mood == null) return null
+        val store = ConditionStore(c)
+        val before = store.get()
+        val nb = body ?: before.body
+        val nm = mood ?: before.mood
+        if (nb == before.body && nm == before.mood) return null
+        val prefs = Prefs(c)
+        return Suggestion("") {
+            store.set(nb, nm)
+            if (!prefs.careCondition) prefs.careCondition = true
+            val words = listOfNotNull(
+                body?.let { "体調" + when (it) { 1 -> "わるい"; 2 -> "つかれ気味"; 4 -> "いい"; else -> "絶好調" } },
+                mood?.let { "気分" + when (it) { 1 -> "最悪"; 2 -> "しずみ気味"; 4 -> "いい"; else -> "最高" } },
+            )
+            CareLog.add(c, "会話から今日の調子をつけました（${words.joinToString("・")}）")
+            Done("今日の調子、${words.joinToString("・")}でつけておきますね") { store.set(before.body, before.mood) }
+        }
+    }
+
     /** 時間がかかることがある(食品をさがす)ので、メインスレッドでは呼ばない */
     fun detect(c: Context, raw: String): Suggestion? {
         val text = raw.trim()

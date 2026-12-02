@@ -383,8 +383,14 @@ class ChatActivity : Activity() {
         scrollDown()
         // 記録できそうなこと(お金・ごはん・体重・予定・やること)なら、リリが「つけておきますか？」と聞く
         Thread {
-            val s = runCatching { ChatRecord.detect(applicationContext, text) }.getOrNull() ?: return@Thread
-            list.post { if (!isFinishing) addRecordCard(s) }
+            val s = runCatching { ChatRecord.detect(applicationContext, text) }.getOrNull()
+            // 体調・気分も、会話からつける
+            val cond = runCatching { ChatRecord.condition(applicationContext, text) }.getOrNull()
+            list.post {
+                if (isFinishing) return@post
+                s?.let { addRecordCard(it) }
+                cond?.let { addRecordCard(it) }
+            }
         }.start()
         waiting = true
         send.isEnabled = false
