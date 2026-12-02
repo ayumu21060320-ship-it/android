@@ -221,6 +221,25 @@ object ChatRecord {
         return listOf(FoodEntry("${chain.first}の食事（だいたい）", chain.second, base, meal))
     }
 
+    /**
+     * 記録のいちばんの入口。AI があれば記録係(RecordAgent)が会話の流れから判断して実行する。
+     * なければ、決まった言い方のルールで動く。メインスレッドでは呼ばない。
+     * AI が判断した時は、体調も含めて全部やるので condition() は呼ばなくていい(usedAgent が true)。
+     */
+    @Volatile var usedAgent = false
+        private set
+
+    fun detectAll(c: Context, raw: String): List<Suggestion> {
+        usedAgent = false
+        RecordAgent.run(c, raw.trim())?.let { r ->
+            usedAgent = true
+            if (r.messages.isEmpty()) return emptyList()
+            // 実行はもう済んでいるので、save はその結果を返すだけ
+            return listOf(Suggestion("") { Done(r.messages.joinToString("\n"), r.undo) })
+        }
+        return listOfNotNull(detect(c, raw), condition(c, raw))
+    }
+
     /** 時間がかかることがある(食品をさがす)ので、メインスレッドでは呼ばない */
     fun detect(c: Context, raw: String): Suggestion? {
         val text = raw.trim()

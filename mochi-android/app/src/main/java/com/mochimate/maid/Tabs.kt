@@ -393,10 +393,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         refresh()
         // 先に記録できることをつけて、それをリリ(AI)に伝えてから返事をもらう(やっていないことを「やった」と言わないように)
         Thread {
-            val rec = runCatching { ChatRecord.detect(a.applicationContext, t) }.getOrNull()
-            val cond = runCatching { ChatRecord.condition(a.applicationContext, t) }.getOrNull()
+            val sugs = runCatching { ChatRecord.detectAll(a.applicationContext, t) }.getOrDefault(emptyList())
             a.runOnUiThread {
-                val done = listOfNotNull(rec, cond).mapNotNull { s -> runCatching { s.save() }.getOrNull() }
+                val done = sugs.mapNotNull { s -> runCatching { s.save() }.getOrNull() }
                 pendingUser = null
                 LiliBrain.reply(a, t, done.joinToString("／") { it.message }.ifEmpty { null }) { _ -> waiting = false; refresh() }
                 for (d in done) {

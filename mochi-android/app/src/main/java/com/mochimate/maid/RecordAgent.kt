@@ -1,0 +1,252 @@
+package com.mochimate.maid
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Date
+
+/**
+ * 記録係(AI)。会話の流れと、今ある記録(今日・昨日・おととい)を見て、
+ * 「何をつける・直す・消すか」を AI に決めてもらい、アプリがそのとおりに実行する。
+ * 決まった言い方を探すのではなく、流れを読むので「あれ昼のやつね」「それおとといだわ」なども分かる。
+ * AI がない時は null(ChatRecord の決まったルールで動く)。
+ */
+object RecordAgent {
+
+    private val z: ZoneId get() = ZoneId.systemDefault()
+    private fun dateOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(z).toLocalDate()
+    private fun mealOf(s: String?): Meal? = when (s) { "朝" -> Meal.BREAKFAST; "昼" -> Meal.LUNCH; "夜" -> Meal.DINNER; "おやつ" -> Meal.SNACK; else -> null }
+    private fun mealName(m: Meal) = when (m) { Meal.BREAKFAST -> "朝"; Meal.LUNCH -> "昼"; Meal.DINNER -> "夜"; else -> "おやつ" }
+    private fun mealHour(m: Meal) = when (m) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }
+    private fun dayDate(d: LocalDate) = Date.from(d.atStartOfDay(z).toInstant())
+
+    private val RULES = """
+あなたは、メイドアプリの「記録係」です。ご主人様の最新の発言を、それまでの会話の流れと今ある記録と合わせて読み、
+家計簿・食事・体重・予定・体調の記録を「つける・直す・消す」必要があるかを判断して、JSON だけを出力します（説明や ``` はつけない）。
+
+出力の形: {"ops": [ … ]}   何もしなくていい時は {"ops": []}
+使える op:
+- {"op":"add_food","date":"YYYY-MM-DD","meal":"朝|昼|夜|おやつ","items":[{"name":"料理名","kcal":整数かnull,"official":"お店やメーカーの名前（市販品・チェーン店の時）かnull"}]}
+- {"op":"add_money","date":"YYYY-MM-DD","amount":整数,"category":"食費|外食|日用品|交通|趣味|服・美容|交際|固定費・サブスク|その他","memo":"お店や中身（短く）"}
+- {"op":"edit_food","id":記録のid,"date":"YYYY-MM-DD か省略","meal":"朝|昼|夜|おやつ か省略","kcal":整数か省略,"name":"か省略"}
+- {"op":"edit_money","id":記録のid,"date":"か省略","amount":整数か省略,"category":"か省略","memo":"か省略"}
+- {"op":"delete_food","id":記録のid}   {"op":"delete_money","id":記録のid}
+- {"op":"weight","kg":数}
+- {"op":"plan","date":"YYYY-MM-DD","time":"HH:MM かnull","title":"予定"}
+- {"op":"remind","minutes":今からの分,"text":"知らせること"}
+- {"op":"condition","body":1〜5かnull,"mood":1〜5かnull}   （1=つらい 5=元気）
+
+大事なルール:
+- ご主人様がはっきり言った事実だけを記録する。質問・予定の相談・「〜したい」・たとえ話は記録しない。迷ったら何もしない。
+- 日付と朝昼夜は、この発言だけでなく会話の流れから決める（前の発言で「昨日の昼」の話をしていたら、その続き）。
+- 「ちがう」「やっぱり」「それ昼の話」「おとといだった」など、前の記録の訂正なら add ではなく edit / delete を使う。id は下の一覧から選ぶ。
+- すでに同じ記録がある時（支払い通知で自動でついた分など）は、二重につけない。
+- kcal は、ご主人様が数字を言った時だけ入れる。言っていなければ null（アプリが調べる）。市販品・チェーン店なら official にお店やメーカーの名前を入れる。
+- 金額は、ご主人様が言った数字だけを使う。作らない。
+""".trimIndent()
+
+    /** 今ある記録の一覧(AI に見せる。id は記録の時刻) */
+    private fun records(c: Context): String {
+        val today = LocalDate.now()
+        val cal = CalorieStore(c)
+        val b = StringBuilder("【食事の記録】\n")
+        for (d in listOf(today, today.minusDays(1), today.minusDays(2))) {
+            cal.entries(dayDate(d)).forEach { e -> b.append("id=${e.time} ${d} ${mealName(e.meal)} ${e.name} ${e.kcal}kcal\n") }
+        }
+        b.append("【家計簿の記録（最近3日）】\n")
+        val since = today.minusDays(2)
+        val money = MoneyStore(c)
+        (money.entriesOf(java.time.YearMonth.from(since)) + if (java.time.YearMonth.from(since) != java.time.YearMonth.now()) money.monthEntries() else emptyList())
+            .distinctBy { it.time }.filter { !dateOf(it.time).isBefore(since) }.forEach { e ->
+                b.append("id=${e.time} ${dateOf(e.time)} ${if (e.income) "収入" else "支出"} ${e.amount}円 ${e.category} ${e.memo}" + (e.autoFrom?.let { " （$it から自動）" } ?: "") + "\n")
+            }
+        return b.toString()
+    }
+
+    data class Result(val messages: List<String>, val undo: () -> Unit)
+
+    /** 記録係に聞いて、実行する。AI がない・失敗した時は null */
+    fun run(c: Context, said: String): Result? {
+        val p = Prefs(c)
+        if (p.aiKey.isNullOrBlank() || !p.aiChat) return null
+        val now = LocalDateTime.now()
+        val talk = ChatStore(c).messages().filter { System.currentTimeMillis() - it.time < 12 * 3_600_000L }.takeLast(8)
+            .joinToString("\n") { (if (it.fromUser) "ご主人様: " else "リリ: ") + it.text }
+        val prompt = "いまは ${now.toLocalDate()}（${"日月火水木金土"[now.dayOfWeek.value % 7]}）${"%d:%02d".format(now.hour, now.minute)}。\n\n" +
+            records(c) + "\n【最近の会話】\n" + talk.ifBlank { "（なし）" } + "\n\n【ご主人様の最新の発言】\n" + said
+        val r = runCatching { LiliBrain.ask(c, RULES, null, listOf(true to prompt), 600L) }.getOrNull() ?: return null
+        if (r.refused) return null
+        val ops = runCatching { JSONObject(r.text.substring(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).getJSONArray("ops") }.getOrNull() ?: return null
+        return execute(c, ops, said)
+    }
+
+    private fun parseDate(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.takeIf { !it.isAfter(LocalDate.now().plusDays(365)) && it.isAfter(LocalDate.now().minusDays(60)) }
+
+    /** AI が決めた op を実行して、リリのひと言と取り消し方を返す */
+    fun execute(c: Context, ops: JSONArray, said: String): Result? {
+        val p = Prefs(c)
+        val cal = CalorieStore(c)
+        val money = MoneyStore(c)
+        val msgs = ArrayList<String>()
+        val undos = ArrayList<() -> Unit>()
+        val today = LocalDate.now()
+        fun dn(d: LocalDate) = when (d) { today -> ""; today.minusDays(1) -> "昨日の"; today.minusDays(2) -> "おとといの"; else -> "${d.monthValue}/${d.dayOfMonth}の" }
+        fun findFood(id: Long): Pair<FoodEntry, LocalDate>? {
+            for (d in listOf(today, today.minusDays(1), today.minusDays(2))) cal.entries(dayDate(d)).firstOrNull { it.time == id }?.let { return it to d }
+            return null
+        }
+        fun findMoney(id: Long): MoneyEntry? = (money.monthEntries() + money.entriesOf(java.time.YearMonth.now().minusMonths(1))).firstOrNull { it.time == id }
+
+        for (i in 0 until ops.length()) {
+            val o = ops.optJSONObject(i) ?: continue
+            runCatching {
+                when (o.optString("op")) {
+                    "add_food" -> {
+                        val d = parseDate(o.optString("date")) ?: today
+                        val meal = mealOf(o.optString("meal")) ?: Meal.now()
+                        val items = o.optJSONArray("items") ?: return@runCatching
+                        val base = if (d == today) System.currentTimeMillis() else d.atTime(mealHour(meal), 0).atZone(z).toInstant().toEpochMilli()
+                        val added = ArrayList<FoodEntry>()
+                        var official = false
+                        fun one(j: Int): FoodEntry? {
+                            val it = items.getJSONObject(j)
+                            val name = it.optString("name").take(30).ifBlank { return null }
+                            var kcal = it.optInt("kcal", 0).takeIf { k -> k in 1..5000 }
+                            // ご主人様が言った数字はそのまま使って、覚えておく
+                            if (kcal != null) { official = true; MealPhoto.teach(c, name, kcal!!) }
+                            var pfc = Triple(0.0, 0.0, 0.0)
+                            if (kcal == null) {
+                                // 調べる: 教えてもらった値 → 公式(市販品・チェーン店) → AI の見積もり
+                                val brand = it.optString("official").takeIf { s -> s.isNotBlank() && s != "null" }
+                                val found = MealPhoto.taught(c, name)?.let { t -> listOf(t) }
+                                    ?: brand?.let { b -> MealPhoto.lookupMenu(c, b, "$b $name") }
+                                    ?: MealPhoto.estimateText(c, name)
+                                found?.firstOrNull()?.let { f -> kcal = found.sumOf { x -> x.kcal }; pfc = Triple(f.p, f.f, f.c); official = official || f.fromSite }
+                            }
+                            return FoodEntry(name, kcal ?: return null, base + j, meal, 0.0, pfc.first, pfc.second, pfc.third)
+                        }
+                        for (j in 0 until items.length()) {
+                            val e = one(j) ?: continue
+                            if (d == today) cal.add(e) else cal.addOn(e, d)
+                            added += e
+                        }
+                        if (added.isEmpty()) return@runCatching
+                        if (!p.careCalorie) p.careCalorie = true
+                        msgs += "${dn(d)}${meal.label}に「${added.joinToString("・") { it.name }}」（${if (official) "" else "約"}${added.sumOf { it.kcal }}kcal）をつけておきました！" +
+                            ""
+                        undos += { added.forEach { e -> cal.removeOn(e.time, d) } }
+                    }
+                    "add_money" -> {
+                        val amount = o.optInt("amount", 0).takeIf { it in 1..10_000_000 } ?: return@runCatching
+                        val d = parseDate(o.optString("date")) ?: today
+                        val t = if (d == today) System.currentTimeMillis() else d.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + System.currentTimeMillis() % 1000
+                        // 通知で自動でついた同じ金額(3時間以内)があれば二重にしない
+                        money.monthEntries().firstOrNull { it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && it.amount == amount && kotlin.math.abs(t - it.time) < 3 * 3_600_000L }
+                            ?.let { msgs += "${it.autoFrom}の通知で、もうつけてありますよ！ ${MoneyStore.yen(amount)}"; return@runCatching }
+                        val cat = MoneyStore.cat(o.optString("category")).name
+                        val e = MoneyEntry(amount, cat, o.optString("memo").take(30), t, null)
+                        money.add(e)
+                        if (!p.careMoney) p.careMoney = true
+                        msgs += "${dn(d)}家計簿につけておきました！ ${MoneyStore.yen(amount)}・$cat"
+                        undos += { money.removeByTime(t) }
+                    }
+                    "edit_food" -> {
+                        val (e, d) = findFood(o.optLong("id")) ?: return@runCatching
+                        val nd = parseDate(o.optString("date")) ?: d
+                        val nm = mealOf(o.optString("meal")) ?: e.meal
+                        val nk = o.optInt("kcal", 0).takeIf { it in 1..5000 } ?: e.kcal
+                        val nn = o.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: e.name
+                        val ratio = if (e.kcal > 0) nk.toDouble() / e.kcal else 1.0
+                        val t2 = if (nd == d && nm == e.meal) e.time else nd.atTime(mealHour(nm), 0).atZone(z).toInstant().toEpochMilli() + e.time % 1000
+                        val ne = e.copy(name = nn, kcal = nk, meal = nm, time = t2, p = e.p * ratio, f = e.f * ratio, c = e.c * ratio)
+                        cal.removeOn(e.time, d)
+                        if (nd == today) cal.add(ne) else cal.addOn(ne, nd)
+                        if (nk != e.kcal) MealPhoto.teach(c, nn, nk)
+                        val what = listOfNotNull(
+                            if (nd != d) (if (nd == today) "今日" else dn(nd).removeSuffix("の")) + "の分" else null,
+                            if (nm != e.meal) nm.label else null,
+                            if (nk != e.kcal) "${nk}kcal" else null,
+                            if (nn != e.name) "「$nn」" else null,
+                        )
+                        if (what.isEmpty()) return@runCatching
+                        msgs += "「${e.name}」を${what.joinToString("・")}に直しておきました！"
+                        undos += { cal.removeOn(ne.time, nd); if (d == today) cal.add(e) else cal.addOn(e, d) }
+                    }
+                    "edit_money" -> {
+                        val e = findMoney(o.optLong("id")) ?: return@runCatching
+                        val nd = parseDate(o.optString("date"))
+                        val na = o.optInt("amount", 0).takeIf { it in 1..10_000_000 } ?: e.amount
+                        val nc = o.optString("category").takeIf { it.isNotBlank() && it != "null" }?.let { MoneyStore.cat(it).name } ?: e.category
+                        val nmemo = o.optString("memo").takeIf { it.isNotBlank() && it != "null" } ?: e.memo
+                        val nt = if (nd != null && nd != dateOf(e.time)) nd.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + e.time % 1000 else e.time
+                        val ne = e.copy(amount = na, category = nc, memo = nmemo, time = nt)
+                        money.removeByTime(e.time); money.add(ne)
+                        if (nc != e.category) money.learn(e.memo, nc)
+                        msgs += "家計簿の「${e.memo.ifBlank { e.category }} ${MoneyStore.yen(e.amount)}」を直しておきました！（${MoneyStore.yen(na)}・$nc" + (nd?.let { "・${dn(it).removeSuffix("の").ifBlank { "今日" }}" } ?: "") + "）"
+                        undos += { money.removeByTime(ne.time); money.add(e) }
+                    }
+                    "delete_food" -> {
+                        val (e, d) = findFood(o.optLong("id")) ?: return@runCatching
+                        cal.removeOn(e.time, d)
+                        msgs += "食事の「${e.name}」を消しておきました！"
+                        undos += { if (d == today) cal.add(e) else cal.addOn(e, d) }
+                    }
+                    "delete_money" -> {
+                        val e = findMoney(o.optLong("id")) ?: return@runCatching
+                        money.removeByTime(e.time)
+                        msgs += "家計簿の「${e.memo.ifBlank { e.category }} ${MoneyStore.yen(e.amount)}」を消しておきました！"
+                        undos += { money.add(e) }
+                    }
+                    "weight" -> {
+                        val kg = o.optDouble("kg", 0.0).takeIf { it in 20.0..300.0 } ?: return@runCatching
+                        val ws = WeightStore(c)
+                        val before = ws.all().firstOrNull { it.first == today }?.second
+                        ws.set(today, Math.round(kg * 10) / 10.0)
+                        if (!p.careWeight) p.careWeight = true
+                        msgs += "体重を記録しておきました！ %.1fkg".format(kg)
+                        undos += { if (before != null) ws.set(today, before) else ws.remove(today) }
+                    }
+                    "plan" -> {
+                        val d = parseDate(o.optString("date")) ?: return@runCatching
+                        val time = o.optString("time").takeIf { it.matches(Regex("\\d{1,2}:\\d{2}")) }?.let { LocalTime.parse(it.padStart(5, '0')) }
+                        val title = o.optString("title").take(30).ifBlank { return@runCatching }
+                        val id = System.currentTimeMillis() + i
+                        ScheduleStore(c).put(Plan(id, title, d, time, 30)); ScheduleAlarm.schedule(c)
+                        if (!p.careSchedule) p.careSchedule = true
+                        msgs += "予定に入れておきました！ ${d.monthValue}/${d.dayOfMonth} ${time?.let { "%d:%02d".format(it.hour, it.minute) } ?: "終日"}「$title」"
+                        undos += { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
+                    }
+                    "remind" -> {
+                        val mins = o.optInt("minutes", 0).takeIf { it in 1..(24 * 60) } ?: return@runCatching
+                        val text = o.optString("text").take(30).ifBlank { "お知らせ" }
+                        val at = LocalDateTime.now().plusMinutes(mins.toLong())
+                        val id = System.currentTimeMillis() + i
+                        ScheduleStore(c).put(Plan(id, text, at.toLocalDate(), at.toLocalTime().withSecond(0).withNano(0), 0)); ScheduleAlarm.schedule(c)
+                        msgs += "わかりました！${"%d:%02d".format(at.hour, at.minute)}に「$text」って声をかけますね"
+                        undos += { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
+                    }
+                    "condition" -> {
+                        val body = o.optInt("body", 0).takeIf { it in 1..5 }
+                        val mood = o.optInt("mood", 0).takeIf { it in 1..5 }
+                        if (body == null && mood == null) return@runCatching
+                        val cs = ConditionStore(c)
+                        val before = cs.get()
+                        cs.set(body ?: before.body, mood ?: before.mood)
+                        if (!p.careCondition) p.careCondition = true
+                        msgs += "今日の調子、つけておきますね（" + listOfNotNull(body?.let { "体調${ConditionStore.face(it)}" }, mood?.let { "気分${ConditionStore.face(it)}" }).joinToString("・") + "）"
+                        undos += { cs.set(before.body, before.mood) }
+                    }
+                }
+            }
+        }
+        if (msgs.isEmpty()) return Result(emptyList()) {}
+        CareLog.add(c, "話してくれたことから記録しました（" + msgs.first().take(24) + "）")
+        return Result(msgs) { undos.asReversed().forEach { u -> runCatching { u() } } }
+    }
+}

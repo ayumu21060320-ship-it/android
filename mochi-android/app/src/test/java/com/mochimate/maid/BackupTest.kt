@@ -309,3 +309,27 @@ class NameFixTest {
         assertEquals(394, MealPhoto.taught(c, "ヤマザキのイギリストースト")!!.kcal)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class RecordAgentTest {
+    @Test fun executeOps() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val y = java.time.LocalDate.now().minusDays(1)
+        val r = RecordAgent.execute(c, org.json.JSONArray("""[
+            {"op":"add_food","date":"$y","meal":"昼","items":[{"name":"イギリストースト","kcal":394,"official":"ヤマザキ"}]},
+            {"op":"add_money","date":"$y","amount":180,"category":"食費","memo":"イギリストースト"}
+        ]"""), "")!!
+        println(r.messages)
+        val z = java.time.ZoneId.systemDefault()
+        val food = CalorieStore(c).entries(java.util.Date.from(y.atStartOfDay(z).toInstant())).first { it.name == "イギリストースト" }
+        assertEquals(Meal.LUNCH, food.meal)
+        // 「それ今日の昼だった」→ edit_food で今日に
+        val r2 = RecordAgent.execute(c, org.json.JSONArray("""[{"op":"edit_food","id":${food.time},"date":"${java.time.LocalDate.now()}"}]"""), "")!!
+        println(r2.messages)
+        assertTrue(CalorieStore(c).todayEntries().any { it.name == "イギリストースト" })
+        r2.undo()
+        assertTrue(CalorieStore(c).todayEntries().none { it.name == "イギリストースト" })
+        r.undo()
+        assertTrue(CalorieStore(c).entries(java.util.Date.from(y.atStartOfDay(z).toInstant())).none { it.name == "イギリストースト" })
+    }
+}

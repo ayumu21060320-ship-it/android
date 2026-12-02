@@ -384,12 +384,11 @@ class ChatActivity : Activity() {
         scrollDown()
         // 記録できそうなこと(お金・ごはん・体重・予定・やること)なら、リリが「つけておきますか？」と聞く
         Thread {
-            val s = runCatching { ChatRecord.detect(applicationContext, text) }.getOrNull()
-            // 体調・気分も、会話からつける
-            val cond = runCatching { ChatRecord.condition(applicationContext, text) }.getOrNull()
+            // 記録係: 会話の流れから、つける・直す・消すを判断(体調・気分も)
+            val sugs = runCatching { ChatRecord.detectAll(applicationContext, text) }.getOrDefault(emptyList())
             list.post {
                 if (isFinishing) return@post
-                val did = listOfNotNull(s, cond).mapNotNull { sg -> addRecordCard(sg) }
+                val did = sugs.mapNotNull { sg -> addRecordCard(sg) }
                 // 記録したことをリリに伝えてから、返事をもらう
                 LiliBrain.reply(this, text, did.joinToString("／").ifEmpty { null }) { lines -> showLines(lines) }
                 // 会話の記録の順番: ご主人様の発言 → 記録のお知らせ → リリの返事
