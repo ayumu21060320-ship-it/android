@@ -97,3 +97,21 @@ class DailyCareTest {
         assertTrue(e.say, e.say.contains("歯医者"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class BedtimeTest {
+    @Test fun nudgeWithAlarm() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs(c).masterName = "あゆむ"
+        val am = c.getSystemService(android.app.AlarmManager::class.java)
+        val now = java.time.LocalDateTime.of(2026, 12, 2, 23, 40)
+        val wake = now.plusHours(7).plusMinutes(20)
+        val pi = android.app.PendingIntent.getActivity(c, 0, android.content.Intent(), android.app.PendingIntent.FLAG_IMMUTABLE)
+        am.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(wake.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), pi), pi)
+        val n = Bedtime.check(c, now)
+        println(n?.say)
+        assertTrue(n?.say ?: "null", n != null && n.say.startsWith("あゆむ、"))
+        // 夕方は声をかけない
+        assertEquals(null, Bedtime.check(c, java.time.LocalDateTime.of(2026, 12, 2, 18, 0)))
+    }
+}

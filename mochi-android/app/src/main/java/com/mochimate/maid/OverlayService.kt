@@ -1011,23 +1011,15 @@ class OverlayService : Service() {
             // スマホの使いすぎ
             // (メイドさんが隠れている時は、通知で知らせる)
             ScreenTime.check(this@OverlayService)
-            // ふだん寝る時間をすぎてもスマホを使っていたら、1日1回声をかける
-            val sleepAt = Routine.today(this@OverlayService).sleep
-            val nowMin = hour * 60 + now.get(java.util.Calendar.MINUTE)
             val pm = getSystemService(android.os.PowerManager::class.java)
-            if (prefs.careRoutine && sleepAt != null && pm?.isInteractive == true && !Routine.bedNudgedToday(this@OverlayService) && rich == null) {
-                val since = (nowMin - sleepAt + 1440) % 1440
-                if (since in 0..90) {
-                    Routine.markBedNudged(this@OverlayService)
-                    val wake = Routine.usual(this@OverlayService, Routine.isWeekend(java.time.LocalDate.now().plusDays(if (hour >= 12) 1 else 0))).wake
-                    talkLili("${prefs.masterName}、いつも寝てる時間ですよ…" + (wake?.let { "明日も${Routine.hhmm(it)}ごろ起きるなら、そろそろ寝ませんか？" } ?: "そろそろ寝ませんか？"))
-                }
-            }
             // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(ToDo・お金・食事・歩数・明日のこと)
             if (prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
                 DailyCare.mark(this@OverlayService, "evening")
                 prefs.lastDietReview = today // 食事のふり返りもここにまとめる
                 showDaily(DailyCare.evening(this@OverlayService), evening = true)
+            } else if (prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden) {
+                // 寝る前のお世話(アラームの時刻・電池・照明)。スマホを使っている時だけ、ひと晩に2回まで
+                Bedtime.check(this@OverlayService)?.let { showBedtime(it) }
             }
             // 朝(6〜11時)に1回、今日の調子を聞く
             if (prefs.careCondition && hour in 6..11 && prefs.lastConditionAsk != today && rich == null &&
@@ -1054,6 +1046,25 @@ class OverlayService : Service() {
             if (!prefs.liliTalk || hour !in 4..11 || Routine.greetedToday(this@OverlayService)) return
             Routine.markGreeted(this@OverlayService)
             handler.postDelayed({ showDaily(DailyCare.morning(this@OverlayService), evening = false) }, 1500)
+        }
+    }
+
+    private fun showBedtime(n: Bedtime.Nudge) {
+        Bedtime.mark(this)
+        body?.react()
+        LiliBrain.phrase(this, n.say) { said ->
+            val actions = ArrayList<Pair<String, () -> Unit>>()
+            actions += "もう寝る" to {
+                Bedtime.sleeping(this)
+                handler.post { talk("えへへ、おやすみなさい、${prefs.masterName}。いい夢を♪") }
+            }
+            if (n.lightButton) actions += "電気を消す" to {
+                SmartHome.light(this, false) { r -> handler.post { talk(if (r.isSuccess) "電気、消しておきました。おやすみなさい♪" else "電気、うまく消せませんでした…") } }
+                Bedtime.sleeping(this)
+            }
+            actions += "あと少し" to { handler.post { talk("もう…あと少しだけですよ？") } }
+            showRich(CardSpec(icon = null, appLabel = "", title = "", body = null, header = said,
+                actions = actions, timeoutMs = 40_000, tag = "bedtime"))
         }
     }
 
