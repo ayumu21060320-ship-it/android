@@ -68,6 +68,16 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putStringSet("announce_apps", v).apply()
 
     /** 通知の本文まで読み上げるか(オフなら「誰から」だけ) */
+    /** LINE・メールなどのメッセージを、だれから・中身まで伝える(自分でオンにした時だけ) */
+    var messagePreview: Boolean
+        get() = sp.getBoolean("msg_preview", false)
+        set(v) = sp.edit().putBoolean("msg_preview", v).apply()
+
+    /** 長いメッセージは AI で要約する(Claude の時だけ。中身は保存しない) */
+    var messageSummary: Boolean
+        get() = sp.getBoolean("msg_summary", false)
+        set(v) = sp.edit().putBoolean("msg_summary", v).apply()
+
     var announceBody: Boolean
         get() = sp.getBoolean("announce_body", false)
         set(v) = sp.edit().putBoolean("announce_body", v).apply()

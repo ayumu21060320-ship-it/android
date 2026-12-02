@@ -76,6 +76,11 @@ class IntegrationActivity : MochiActivity() {
         opt.addView(check("🪟 吹き出しではなく、画面の上にカードで出す", prefs.cardAtTop) { prefs.cardAtTop = it })
         opt.addView(check("通知の本文も教えてもらう（オフなら「誰から」だけ）", prefs.announceBody) { prefs.announceBody = it })
         opt.addView(check("🔋 電池が少なくなったら教えてもらう", prefs.batteryTalk) { prefs.batteryTalk = it })
+        opt.addView(title("LINE・メールなどのメッセージ"))
+        opt.addView(check("だれからか・メッセージの中身も伝えてもらう", prefs.messagePreview) { prefs.messagePreview = it })
+        opt.addView(sub("オフなら「LINEが来ましたよ」だけ。通知に出ている文章をそのまま見せます（スマホの外には送りません・保存もしません）。"))
+        opt.addView(check("長いメッセージは、リリが要約する（AI）", prefs.messageSummary) { prefs.messageSummary = it })
+        opt.addView(sub("長い時だけ、Claude に送って短くまとめます。友達が書いた文章を AI に送ることになるので、気になる時はオフにしてください。Gemini を使っている時は要約しません（無料枠では送った内容が改善に使われることがあるため）。まとめた内容は保存しません。"))
         opt.addView(Button(this).apply {
             text = "カードを試す（記録はされません）"
             setTextColor(getColor(R.color.accent))

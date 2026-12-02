@@ -127,7 +127,11 @@ class MochiNotificationListener : NotificationListenerService() {
         val now = System.currentTimeMillis()
         if (now - (lastAnnounce[pkg] ?: 0L) < 8_000) return
         lastAnnounce[pkg] = now
-        // メッセージ・メール・SNS は、送り主の名前も中身も読まない(アプリ名だけ)
+        // メッセージ・メール・SNS: ふだんはアプリ名だけ。オンにした時だけ、だれから・中身を伝える(長いものは要約)
+        if (isPrivateApp(pkg) && prefs.messagePreview) {
+            announceMessage(pkg, label, title, n, sbn)
+            return
+        }
         val private = isPrivateApp(pkg)
         val who = if (private) null else title?.takeIf { it.isNotBlank() }
         val body = if (private || !prefs.announceBody) null
@@ -226,6 +230,42 @@ class MochiNotificationListener : NotificationListenerService() {
                 .build()
             nm.notify(9999, n)
         }
+    }
+
+    /** メッセージを伝える。短いものはそのまま、長いもの(や何件もたまったもの)は要約。中身はどこにも保存しない */
+    private fun announceMessage(pkg: String, label: String, title: String?, n: Notification, sbn: StatusBarNotification) {
+        val extras = n.extras
+        // 会話の形の通知なら、最近のいくつかをまとめて読む
+        @Suppress("DEPRECATION")
+        val msgs = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.mapNotNull { (it as? android.os.Bundle)?.getCharSequence("text")?.toString() }.orEmpty()
+        val text = (if (msgs.size >= 2) msgs.takeLast(8).joinToString("\n") else
+            (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()).orEmpty().trim()
+        val who = title?.takeIf { it.isNotBlank() }
+        val head = (who?.let { "${it}から" } ?: "") + "${label}が来ましたよ！"
+        fun show(body: String?) {
+            val shown = OverlayService.showCard(CardSpec(
+                icon = appIcon(pkg), appLabel = label, header = head, title = "", body = body,
+                onOpen = n.contentIntent?.let { pi -> { sendIntent(pi) } }, tag = sbn.key, bodyLines = 4,
+            ))
+            history(pkg, label, "notify", null) // だれから・中身は残さない
+            if (shown) takeOver(sbn)
+        }
+        if (text.isEmpty()) { show(null); return }
+        val long = text.length > 60 || msgs.size >= 3
+        val canSummarize = prefs.messageSummary && !prefs.useGemini && !prefs.aiKey.isNullOrBlank()
+        if (!long) { show("「$text」"); return }
+        if (!canSummarize) { show("「" + text.replace('\n', ' ').take(60) + "…」"); return }
+        val app = applicationContext
+        Thread {
+            val sum = runCatching {
+                LiliBrain.ask(app, "あなたはメッセージを短くまとめる係です。まとめだけを出力し、ほかのことは書かない。", null,
+                    listOf(true to "次のメッセージを、受け取った人が要点をつかめるように、日本語1文（40文字くらいまで）で要約してください。\n\n$text"), 120L)
+                    .takeIf { !it.refused }?.text?.trim()?.lines()?.firstOrNull { it.isNotBlank() }
+            }.getOrNull()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                show(sum?.let { "要約：$it" } ?: ("「" + text.replace('\n', ' ').take(60) + "…」"))
+            }
+        }.start()
     }
 
     private fun appIcon(pkg: String): Drawable? = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
