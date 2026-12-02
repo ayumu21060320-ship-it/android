@@ -86,6 +86,17 @@ class ScreenshotTest {
         )
         val only = System.getProperty("mochi.only")?.split(',')?.toSet()
         for ((n, cls) in screens) if (only == null || n in only) shoot(n, cls)
+        // チャットで記録のおさそいが出たところ
+        if (only == null || "chat_record" in only) shoot("chat_record", ChatActivity::class.java) { a ->
+            val add = ChatActivity::class.java.getDeclaredMethod("addBubble", ChatMessage::class.java, Boolean::class.java).apply { isAccessible = true }
+            val card = ChatActivity::class.java.getDeclaredMethod("addRecordCard", ChatRecord.Suggestion::class.java).apply { isAccessible = true }
+            add.invoke(a, ChatMessage(true, "コンビニで500円使った", System.currentTimeMillis()), false)
+            card.invoke(a, ChatRecord.Suggestion("500円（コンビニ）、家計簿につけておきますか？") { "" })
+            add.invoke(a, ChatMessage(false, "コンビニ！なに買ったんですか？", System.currentTimeMillis()), false)
+            add.invoke(a, ChatMessage(true, "明日10時に歯医者", System.currentTimeMillis()), false)
+            card.invoke(a, ChatRecord.Suggestion("12月3日(木) 10:00「歯医者」、予定に入れておきますか？") { "" })
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
         // タブの中身を、スクロールの下まで全部撮る
         for ((n, tab) in listOf("tab_home" to 0, "tab_health" to 1, "tab_money" to 2, "tab_settings" to 3)) {
             if (only != null && n !in only) continue
