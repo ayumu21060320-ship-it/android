@@ -58,7 +58,7 @@ android {
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             it.maxHeapSize = "2g"
             // ふだんのテスト(CI)ではスクショは撮らない(重い部品を読み込まないように)
-            if (!project.hasProperty("shots")) it.exclude("**/ScreenshotTest*")
+            if (!project.hasProperty("shots")) { it.exclude("**/ScreenshotTest*"); it.exclude("**/DailyShot*") }
         }
     }
 }

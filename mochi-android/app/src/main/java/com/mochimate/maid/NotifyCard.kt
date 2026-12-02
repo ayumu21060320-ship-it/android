@@ -42,6 +42,8 @@ data class CardSpec(
     val visual: ((Context) -> View)? = null,
     /** 自動で消えるまでの時間(ミリ秒) */
     val timeoutMs: Long = 12_000,
+    /** 本文を何行まで出すか(朝と夜のお世話は長め) */
+    val bodyLines: Int = 3,
 )
 
 /** お知らせの中身(アイコン・タイトル・チップ・ボタン)を組み立てる。吹き出しとカードで共通。 */
@@ -105,7 +107,8 @@ object CardContent {
                 text = spec.body
                 textSize = 14f
                 setTextColor(sub)
-                maxLines = 3
+                maxLines = spec.bodyLines
+                setLineSpacing(0f, 1.15f)
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, px(2), 0, 0)
             })

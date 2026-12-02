@@ -1023,15 +1023,11 @@ class OverlayService : Service() {
                     talkLili("${prefs.masterName}、いつも寝てる時間ですよ…" + (wake?.let { "明日も${Routine.hhmm(it)}ごろ起きるなら、そろそろ寝ませんか？" } ?: "そろそろ寝ませんか？"))
                 }
             }
-            // 夜8時をすぎてやることが残っていたら、1日1回だけ声をかける
-            val todo = TodoStore(this@OverlayService)
-            val todayStr = java.time.LocalDate.now().toString()
-            if (prefs.careTodo && hour >= 20 && todo.lastNudge != todayStr && rich == null) {
-                val left = todo.today().filter { !it.done }
-                if (left.isNotEmpty()) {
-                    todo.lastNudge = todayStr
-                    talkLili("${prefs.masterName}、今日のやること、まだ${left.size}つ残ってますよ〜\n「${left.first().text}」とか…できそうですか？")
-                }
+            // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(ToDo・お金・食事・歩数・明日のこと)
+            if (prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
+                DailyCare.mark(this@OverlayService, "evening")
+                prefs.lastDietReview = today // 食事のふり返りもここにまとめる
+                showDaily(DailyCare.evening(this@OverlayService), evening = true)
             }
             // 朝(6〜11時)に1回、今日の調子を聞く
             if (prefs.careCondition && hour in 6..11 && prefs.lastConditionAsk != today && rich == null &&
@@ -1055,28 +1051,35 @@ class OverlayService : Service() {
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val hour = java.time.LocalTime.now().hour
-            if (!prefs.careRoutine || hour !in 4..11 || Routine.greetedToday(this@OverlayService)) return
+            if (!prefs.liliTalk || hour !in 4..11 || Routine.greetedToday(this@OverlayService)) return
             Routine.markGreeted(this@OverlayService)
-            handler.postDelayed({ talkLili(morningLine()) }, 1500)
+            handler.postDelayed({ showDaily(DailyCare.morning(this@OverlayService), evening = false) }, 1500)
         }
     }
 
-    private fun morningLine(): String {
-        val c = this
-        val name = prefs.masterName
-        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
-        val usual = Routine.today(c).wake
-        val head = when {
-            usual != null && usual - now >= 45 -> "おはようございます、$name！今日はいつもより早起きですね♪"
-            usual != null && now - usual >= 60 -> "おはようございます、$name…今日はちょっとお寝坊さんですね？"
-            else -> "おはようございます、$name！"
+    /** 朝の段取り・夜のふり返りを、リリの吹き出しで出す */
+    private fun showDaily(b: DailyCare.Brief, evening: Boolean) {
+        if (rich != null || hidden) return
+        body?.react()
+        LiliBrain.phrase(this, b.say) { said ->
+            showRich(CardSpec(
+                icon = null, appLabel = "", title = "",
+                body = b.lines.joinToString("\n").ifEmpty { null },
+                header = said,
+                actions = listOf(
+                    "リリと話す" to {
+                        startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_OPENER, said.lines().last())
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
+                    (if (evening) "おやすみ" else "ありがとう") to {
+                        handler.post { talk(if (evening) "おやすみなさい、${prefs.masterName}。いい夢を♪" else "えへへ、いってらっしゃい！今日もそばにいますからね♪") }
+                    },
+                ),
+                timeoutMs = 45_000,
+                bodyLines = 8,
+                tag = "daily",
+            ))
         }
-        val parts = ArrayList<String>()
-        if (prefs.careWeather) WeatherRepository.cachedToday(prefs)?.let { parts += "天気は${it.label} ${it.max.toInt()}℃" }
-        if (prefs.careGarbage) GarbageStore(c).on(java.time.LocalDate.now()).takeIf { it.isNotEmpty() }?.let { parts += "${GarbageStore.names(it)}の日" }
-        if (prefs.careSchedule) ScheduleStore(c).on(java.time.LocalDate.now()).takeIf { it.isNotEmpty() }?.let { parts += "予定が${it.size}つ（${it.first().timeText()} ${it.first().title}）" }
-        if (prefs.careTodo) TodoStore(c).today().count { !it.done }.takeIf { it > 0 }?.let { parts += "やることが${it}つ" }
-        return if (parts.isEmpty()) head else head + "\n今日は" + parts.joinToString("、") + "です。"
     }
 
     // ---------- 電池 ----------
