@@ -57,7 +57,7 @@ object LiliBrain {
      * @param persona 毎回同じ部分(Claude では使い回して安くする) @param extra 毎回変わる部分
      * @param turns 会話(true = ご主人様)。最後はご主人様の発言
      */
-    internal fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long, imageJpegB64: String? = null, webSearch: Boolean = false): AiRes {
+    internal fun ask(context: Context, persona: String, extra: String?, turns: List<Pair<Boolean, String>>, maxTokens: Long, imageJpegB64: String? = null, webSearch: Boolean = false, searchDomain: String? = null): AiRes {
         val prefs = Prefs(context)
         val key = prefs.aiKey ?: throw AiError(AiError.Kind.AUTH)
         if (prefs.useGemini) {
@@ -71,7 +71,10 @@ object LiliBrain {
                 .maxTokens(maxTokens)
                 .thinking(ThinkingConfigDisabled.builder().build())
                 // お店の公式サイトなどを調べる時だけ、ネット検索を使えるようにする(1回あたり少し料金がかかる)
-                .apply { if (webSearch) addTool(com.anthropic.models.messages.WebSearchTool20250305.builder().maxUses(2L).build()) }
+                .apply {
+                    if (webSearch) addTool(com.anthropic.models.messages.WebSearchTool20250305.builder().maxUses(3L)
+                        .apply { searchDomain?.let { allowedDomains(listOf(it)) } }.build())
+                }
                 .systemOfTextBlockParams(
                     listOfNotNull(
                         TextBlockParam.builder().text(persona).cacheControl(CacheControlEphemeral.builder().build()).build(),

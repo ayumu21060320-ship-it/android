@@ -21,6 +21,16 @@ object AutoMeal {
 
     data class Added(val meal: Meal, val kcal: Int, val time: Long)
 
+    /** お店の公式サイト(栄養成分を調べる時は、まずここだけを探す) */
+    private val SITES = listOf(
+        "大戸屋" to "ootoya.com", "マクドナルド|マック" to "mcdonalds.co.jp", "すき家" to "sukiya.jp", "吉野家" to "yoshinoya.com",
+        "松屋" to "matsuyafoods.co.jp", "サイゼリヤ" to "saizeriya.co.jp", "ガスト|バーミヤン|ジョナサン" to "skylark.co.jp",
+        "ココイチ|CoCo壱|カレーハウス" to "ichibanya.co.jp", "モスバーガー|モス" to "mos.jp", "ケンタッキー|KFC" to "kfc.co.jp",
+        "スターバックス|スタバ" to "starbucks.co.jp",
+    )
+
+    fun siteOf(text: String): String? = SITES.firstOrNull { (re, _) -> Regex(re, RegexOption.IGNORE_CASE).containsMatchIn(text) }?.second
+
     /** 文の中によく知られたお店があれば、その名前と1食のだいたいのカロリー */
     fun chainIn(text: String): Pair<String, Int>? = CHAINS.firstNotNullOfOrNull { (re, kcal) ->
         Regex(re, RegexOption.IGNORE_CASE).find(text)?.let { it.value to kcal }

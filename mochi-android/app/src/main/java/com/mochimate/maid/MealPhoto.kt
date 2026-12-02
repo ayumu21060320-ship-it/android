@@ -85,11 +85,16 @@ object MealPhoto {
         // ご主人様が教えてくれた正しい値があれば、それを使う
         taught(c, said)?.let { return listOf(it) }
         return runCatching {
-            val prompt = "「$said」の栄養成分（1食・1個あたり）を、$store の公式サイト（なければ信頼できるサイト）で調べてください。市販の商品なら、パッケージに書かれている公式の値を使ってください。\n" +
+            val site = AutoMeal.siteOf(store + said)
+            val prompt = "「$said」の栄養成分（1食・1個あたり）を、$store の公式サイト" + (site?.let { "（$it の中の栄養成分・アレルギー情報のページ）" } ?: "（なければ信頼できるサイト）") +
+                "で調べてください。市販の商品なら、パッケージに書かれている公式の値を使ってください。ごはんの量（並・大盛）や単品・定食で値がちがう時は、定食・並の値にしてください。\n" +
                 "調べたあと、次の形の JSON だけを最後に出力してください（説明や ``` はつけない）。\n" +
                 "{\"food\": true, \"found\": 公式の値がページに書いてあるのを見つけたら true、見つからず推測なら false, \"items\": [{\"name\": \"$store メニュー名\", \"kcal\": 整数, \"p\": たんぱく質g, \"f\": 脂質g, \"c\": 炭水化物g}]}\n" +
                 "大事：ページで数字を見つけていないのに found を true にしない。数字はページに書いてある値をそのまま写す。"
-            val r = LiliBrain.ask(c, "あなたは外食メニューのカロリーを調べる係です。", null, listOf(true to prompt), 1200L, webSearch = true)
+            var r = LiliBrain.ask(c, "あなたは外食メニューのカロリーを調べる係です。", null, listOf(true to prompt), 1200L, webSearch = true, searchDomain = site)
+            // 公式サイトだけで見つからなかったら、ほかのサイトも探す
+            if (site != null && !Regex("\"found\"\\s*:\\s*true").containsMatchIn(r.text))
+                r = LiliBrain.ask(c, "あなたは外食メニューのカロリーを調べる係です。", null, listOf(true to prompt.replace("（$site の中の栄養成分・アレルギー情報のページ）", "（なければ信頼できるサイト）")), 1200L, webSearch = true)
             if (r.refused) return@runCatching null
             val found = Regex("\"found\"\\s*:\\s*true").containsMatchIn(r.text)
             val items = parse(r.text)?.map { it.copy(fromSite = found) } ?: return@runCatching null
