@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
  */
 object MealPhoto {
 
-    data class Item(val name: String, val kcal: Int, val p: Double, val f: Double, val c: Double)
+    data class Item(val name: String, val kcal: Int, val p: Double, val f: Double, val c: Double, val fromSite: Boolean = false)
 
     private val io = Executors.newSingleThreadExecutor()
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -51,7 +51,7 @@ object MealPhoto {
     /** お店の公式の栄養成分をネットで調べる。見つかったら覚えておいて、次からは調べない */
     fun lookupMenu(c: Context, store: String, said: String): List<Item>? {
         val key = menuKey(said)
-        cacheSp(c).getString(key, null)?.let { cached -> parse(cached)?.let { return it } }
+        cacheSp(c).getString(key, null)?.let { cached -> parse(cached)?.let { l -> return l.map { it.copy(fromSite = true) } } }
         return runCatching {
             val prompt = "「$said」で食べたメニューの栄養成分を、$store の公式サイト（なければ信頼できるサイト）で調べてください。\n" +
                 "調べたあと、次の形の JSON だけを最後に出力してください（説明や ``` はつけない）。\n" +
@@ -59,7 +59,7 @@ object MealPhoto {
                 "見つからない時は、だいたいの値で同じ形にする。"
             val r = LiliBrain.ask(c, "あなたは外食メニューのカロリーを調べる係です。", null, listOf(true to prompt), 1200L, webSearch = true)
             if (r.refused) return@runCatching null
-            val items = parse(r.text) ?: return@runCatching null
+            val items = parse(r.text)?.map { it.copy(fromSite = true) } ?: return@runCatching null
             cacheSp(c).edit().putString(key, r.text.substring(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).apply()
             items
         }.getOrNull()

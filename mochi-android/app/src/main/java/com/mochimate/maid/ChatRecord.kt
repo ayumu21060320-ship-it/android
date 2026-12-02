@@ -85,8 +85,23 @@ object ChatRecord {
     }
 
     /** 食品の一覧にない食事: AI で見積もる。AI がなければ、知っているお店の1食の目安 */
+    private val MENU_WORDS = Regex("定食|丼|セット|ランチ|ラーメン|そば|うどん|カレー|バーガー|寿司|ご飯|ごはん|食べ")
+
+    /** 食事をつけた時のリリのひと言。お店のサイトで調べた時は、そう伝える */
+    private fun mealLine(c: Context, meal: Meal, items: List<FoodEntry>, kcal: Int, site: Boolean): String {
+        val names = items.joinToString("・") { it.name.substringBefore("（") }
+        val store = AutoMeal.chainIn(names)?.first
+        return if (site) "${store ?: "お店"}のサイトで調べたら、${names}は約${kcal}kcalでした。${meal.label}につけておきました！"
+        else "${meal.label}につけておきました！ $names 約${kcal}kcal"
+    }
+
+    /** 公式サイトで調べた値かどうか(リリのひと言を変える) */
+    private var lastFromSite = false
+
     private fun estimate(c: Context, text: String, meal: Meal, base: Long): List<FoodEntry>? {
+        lastFromSite = false
         MealPhoto.estimateText(c, text)?.let { items ->
+            lastFromSite = items.any { it.fromSite }
             return items.mapIndexed { i, it -> FoodEntry(it.name, it.kcal, base + i, meal, 0.0, it.p, it.f, it.c) }
         }
         val chain = AutoMeal.chainIn(text) ?: return null
@@ -106,10 +121,11 @@ object ChatRecord {
             val meal = Meal.now()
             val items = estimate(c, text, meal, System.currentTimeMillis()) ?: return null
             val kcal = items.sumOf { it.kcal }
+            val site = lastFromSite
             return Suggestion("") {
                 val s = CalorieStore(c); items.forEach { s.add(it) }
                 if (!prefs.careCalorie) prefs.careCalorie = true
-                Done("${meal.label}につけておきました！ ${items.joinToString("・") { it.name.substringBefore("（") }} 約${kcal}kcal") { val st = CalorieStore(c); items.forEach { st.removeByTime(it.time) } }
+                Done(mealLine(c, meal, items, kcal, site)) { val st = CalorieStore(c); items.forEach { st.removeByTime(it.time) } }
             }
         }
         return when (val r = parsed) {
@@ -118,6 +134,11 @@ object ChatRecord {
                 // よく知られた外食のお店なら「外食」に
                 val cat = if (AutoMeal.chainIn(text) != null && r.category == "その他") "外食" else MoneyStore.cat(r.category).name
                 val memo = r.memo
+                // メニュー名まで言っていたら、ここで(裏で)お店のサイトを調べておく。保存は押した時
+                val dining = cat == "外食" || AutoMeal.chainIn(text) != null
+                val mealNow = Meal.now()
+                val looked = if (dining && MENU_WORDS.containsMatchIn(text)) estimate(c, text, mealNow, System.currentTimeMillis() + 7) else null
+                val lookedSite = lastFromSite
                 Suggestion("${"%,d".format(r.amount)}円（${memo.ifEmpty { cat }}）、家計簿につけておきますか？") {
                     val t = System.currentTimeMillis()
                     // PayPay などの通知で、もう自動でつけてあれば二重にしない(3時間以内・同じ金額)
@@ -127,12 +148,22 @@ object ChatRecord {
                     MoneyStore(c).add(MoneyEntry(r.amount, cat, memo, t, null))
                     if (!prefs.careMoney) prefs.careMoney = true
                     // 外食なら、食事もつけておく(「大戸屋で1200円」→ 食事記録にも)
-                    val meal = if (cat == "外食" || AutoMeal.chainIn(text) != null) {
+                    // メニュー名まで言っていたら、お店のサイトで調べてつける。言っていなければ1食の目安
+                    var mealText = ""
+                    var mealTimes = emptyList<Long>()
+                    if (dining) {
                         if (!prefs.careCalorie) prefs.careCalorie = true
-                        runCatching { AutoMeal.fromPayment(c, AutoMeal.chainIn(text)?.first ?: memo, r.amount, "外食", t) }.getOrNull()
-                    } else null
-                    Done("家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}" + (meal?.let { "\n${it.meal.label}も、だいたい${it.kcal}kcalでつけておきますね" } ?: "")) {
-                        MoneyStore(c).removeByTime(t); meal?.let { CalorieStore(c).removeByTime(it.time) }
+                        if (looked != null) {
+                            val st = CalorieStore(c); looked.forEach { st.add(it) }
+                            mealTimes = looked.map { it.time }
+                            mealText = "\n" + mealLine(c, mealNow, looked, looked.sumOf { it.kcal }, lookedSite)
+                        } else runCatching { AutoMeal.fromPayment(c, AutoMeal.chainIn(text)?.first ?: memo, r.amount, "外食", t) }.getOrNull()?.let {
+                            mealTimes = listOf(it.time)
+                            mealText = "\n${it.meal.label}も、だいたい${it.kcal}kcalでつけておきますね"
+                        }
+                    }
+                    Done("家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}$mealText") {
+                        MoneyStore(c).removeByTime(t); val st = CalorieStore(c); mealTimes.forEach { st.removeByTime(it) }
                     }
                 }
             }
@@ -147,11 +178,12 @@ object ChatRecord {
                 // 食品の一覧にない(外食のメニューなど)時は、AI に見積もってもらう。AI がなければ、お店の1食の目安
                 val all = found.ifEmpty { estimate(c, text, r.meal, base) ?: return null }
                 val kcal = all.sumOf { it.kcal }
+                val site = found.isEmpty() && lastFromSite
                 Suggestion("${r.meal.label}に「${all.joinToString("・") { it.name.substringBefore("（") }}」（約${kcal}kcal）、つけておきますか？") {
                     val s = CalorieStore(c)
                     all.forEach { s.add(it) }
                     if (!prefs.careCalorie) prefs.careCalorie = true
-                    Done("${r.meal.label}につけておきました！ ${all.joinToString("・") { it.name.substringBefore("（") }} 約${kcal}kcal") { val st = CalorieStore(c); all.forEach { st.removeByTime(it.time) } }
+                    Done(mealLine(c, r.meal, all, kcal, site)) { val st = CalorieStore(c); all.forEach { st.removeByTime(it.time) } }
                 }
             }
             is VoiceParser.Result.Weight -> Suggestion("体重 %.1fkg、記録しておきますか？".format(r.kg)) {
