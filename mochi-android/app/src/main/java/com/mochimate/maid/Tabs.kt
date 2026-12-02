@@ -558,15 +558,25 @@ class MoneyTab(a: Activity) : TabUi(a) {
         val left = m.monthlyBudget - total
         c.addView(text(if (left >= 0) "残り ${MoneyStore.yen(left)}" else "${MoneyStore.yen(-left)} オーバー", 13f, sub).apply { setPadding(0, px(6), 0, 0) })
 
-        val cats = m.byCategory()
+        // 日ごとのカレンダーと月のレポート
+        card(col, { open(MoneyReportActivity::class.java) }).apply {
+            header(this, "📅 カレンダーと月のレポート", "›")
+            addView(text("日ごとに使ったお金・分類の円グラフ・先月とのくらべ", 12f, sub).apply { setPadding(0, px(4), 0, 0) })
+        }
+
+        val cats = m.byCategory().map { (n, v) -> MoneyStore.normalizeCat(n) to v }.groupBy { it.first }.map { (k, l) -> k to l.sumOf { it.second } }.sortedByDescending { it.second }
         if (cats.isNotEmpty()) {
             val b = card(col)
             header(b, "分類ごと")
+            b.addView(DonutChartView(a).apply {
+                set(cats.map { (n, v) -> DonutChartView.Slice(n, v, MoneyStore.cat(n).color) }, "使ったお金", MoneyStore.yen(total))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
             for ((name, v) in cats) {
-                val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(6), 0, 0) }
-                r.addView(text(name, 14f), LinearLayout.LayoutParams(px(70), -2))
-                r.addView(bar(v.toDouble() / total.coerceAtLeast(1), "#E8738C"), LinearLayout.LayoutParams(0, px(8), 1f).apply { gravity = Gravity.CENTER_VERTICAL })
-                r.addView(text(MoneyStore.yen(v), 13f, sub).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(90), -2))
+                val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8), 0, 0) }
+                r.addView(View(a).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(MoneyStore.cat(name).color) } },
+                    LinearLayout.LayoutParams(px(12), px(12)).apply { marginEnd = px(10) })
+                r.addView(text(name, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+                r.addView(text(MoneyStore.yen(v), 14f, ink, bold = true))
                 b.addView(r)
             }
         }

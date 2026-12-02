@@ -37,7 +37,7 @@ class MoneyActivity : MochiActivity() {
         buildQuickEntry()
         // 月のレポートへ
         (findViewById<TextView>(R.id.breakdown).parent as? LinearLayout)?.addView(TextView(this).apply {
-            text = "月のレポートを見る ›"; textSize = 15f; paint.isFakeBoldText = true
+            text = "カレンダーと月のレポートを見る ›"; textSize = 15f; paint.isFakeBoldText = true
             setTextColor(getColor(R.color.accent)); gravity = Gravity.CENTER
             setBackgroundResource(R.drawable.button_sub_bg)
             setOnClickListener { startActivity(android.content.Intent(this@MoneyActivity, MoneyReportActivity::class.java)) }

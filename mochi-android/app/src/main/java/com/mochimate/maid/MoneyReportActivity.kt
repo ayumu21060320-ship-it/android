@@ -57,6 +57,9 @@ class MoneyReportActivity : MochiActivity() {
             sum.addView(text("予算 ${MoneyStore.yen(budget)}・" + if (budget >= r.expense) "残り ${MoneyStore.yen(budget - r.expense)}" else "${MoneyStore.yen(r.expense - budget)} オーバー", 13f, sub = true).apply { setPadding(0, px(8), 0, 0) })
         }
 
+        // 日ごとのカレンダー(記録がなくても出す)
+        calendar(store)
+
         if (r.count == 0) {
             card().addView(text("この月の記録はまだありません", 14f, sub = true))
             return
@@ -94,6 +97,83 @@ class MoneyReportActivity : MochiActivity() {
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
             line.addView(text(MoneyStore.yen(e.amount), 15f, bold = true))
             top.addView(line)
+        }
+    }
+
+    // ---------- 日ごとのカレンダー ----------
+
+    private var selected: java.time.LocalDate? = null
+
+    /** 1万円以上は「1.2万」のように短く */
+    private fun short(v: Int) = if (v >= 10000) "%.1f万".format(v / 10000.0).replace(".0万", "万") else "%,d".format(v)
+
+    private fun calendar(store: MoneyStore) {
+        val z = java.time.ZoneId.systemDefault()
+        val entries = store.entriesOf(month)
+        val byDay = entries.groupBy { java.time.Instant.ofEpochMilli(it.time).atZone(z).toLocalDate() }
+        val spent = byDay.mapValues { (_, v) -> v.filter { !it.income }.sumOf { it.amount } }
+        val income = byDay.mapValues { (_, v) -> v.filter { it.income }.sumOf { it.amount } }
+        val max = spent.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+        val today = java.time.LocalDate.now()
+        if (selected == null || java.time.YearMonth.from(selected) != month) selected = if (month == java.time.YearMonth.now()) today else null
+
+        val c = card()
+        c.addView(text("カレンダー", 17f, bold = true))
+        c.addView(text("日付をタップすると、その日の明細が見られます", 12f, sub = true).apply { setPadding(0, px(2), 0, px(6)) })
+        // 曜日
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        "日月火水木金土".forEachIndexed { i, ch ->
+            head.addView(text(ch.toString(), 12f, sub = true, color = when (i) { 0 -> 0xFFD85A30.toInt(); 6 -> 0xFF257DE0.toInt(); else -> null }).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        c.addView(head)
+        // 日付のマス(使った金額が多い日ほど、こい青)
+        val first = month.atDay(1)
+        val lead = first.dayOfWeek.value % 7
+        val cells = (0 until lead).map { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+        cells.chunked(7).forEach { week ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (i in 0 until 7) {
+                val day = week.getOrNull(i)
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(0, px(5), 0, px(5))
+                }
+                if (day != null) {
+                    val v = spent[day] ?: 0
+                    val inc = income[day] ?: 0
+                    val level = if (v > 0) 0.15f + 0.6f * v / max else 0f
+                    cell.background = GradientDrawable().apply {
+                        cornerRadius = px(10).toFloat()
+                        setColor(if (v > 0) (((level * 255).toInt().coerceIn(0, 255)) shl 24) or 0x257DE0 else android.graphics.Color.TRANSPARENT)
+                        if (day == selected) setStroke(px(2), getColor(R.color.accent))
+                    }
+                    val dark = level > 0.5f
+                    cell.addView(text("${day.dayOfMonth}", 13f, bold = day == today,
+                        color = if (dark) android.graphics.Color.WHITE else if (day.isAfter(today)) 0xFFC9C0C6.toInt() else null).apply { gravity = Gravity.CENTER })
+                    cell.addView(text(if (v > 0) short(v) else " ", 10f, color = if (dark) android.graphics.Color.WHITE else getColor(R.color.ink)).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                    if (inc > 0) cell.addView(text("+" + short(inc), 9f, color = if (dark) android.graphics.Color.WHITE else 0xFF1D9E75.toInt()).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                    cell.setOnClickListener { selected = day; render() }
+                }
+                row.addView(cell, LinearLayout.LayoutParams(0, px(54), 1f).apply { setMargins(px(2), px(2), px(2), px(2)) })
+            }
+            c.addView(row)
+        }
+        // えらんだ日の明細
+        selected?.let { day ->
+            val list = byDay[day].orEmpty().sortedBy { it.time }
+            val title = "${day.monthValue}月${day.dayOfMonth}日（${"日月火水木金土"[day.dayOfWeek.value % 7]}）"
+            c.addView(text(title + if (list.isEmpty()) "　記録なし" else "　${MoneyStore.yen(spent[day] ?: 0)}", 15f, bold = true).apply { setPadding(0, px(12), 0, px(2)) })
+            list.forEach { e ->
+                val cat = MoneyStore.cat(MoneyStore.normalizeCat(e.category), e.income)
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(6), 0, 0) }
+                line.addView(android.widget.ImageView(this).apply { setImageResource(cat.icon); setColorFilter(cat.color) }, LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
+                line.addView(text(cat.name + if (e.memo.isNotBlank()) "・${e.memo}" else "", 14f).apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
+                line.addView(text((if (e.income) "+" else "") + MoneyStore.yen(e.amount), 14f, bold = true, color = if (e.income) 0xFF1D9E75.toInt() else null))
+                c.addView(line)
+            }
         }
     }
 
