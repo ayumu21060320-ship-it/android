@@ -1012,6 +1012,16 @@ class OverlayService : Service() {
             // (メイドさんが隠れている時は、通知で知らせる)
             ScreenTime.check(this@OverlayService)
             val pm = getSystemService(android.os.PowerManager::class.java)
+            // 出かける前のお世話: 家にいて、ふだん家を出る時間の15分前〜5分後に、忘れもの(傘・電池・ゴミ)があれば1回
+            val leave = if (prefs.homeEnabled && prefs.lastHomeEntered) Routine.today(this@OverlayService).leave else null
+            if (leave != null && prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden && !GoingOut.remindedToday(this@OverlayService)) {
+                val nowMin = hour * 60 + now.get(java.util.Calendar.MINUTE)
+                if (nowMin - leave in -15..5) GoingOut.beforeLeaving(this@OverlayService)?.let { line ->
+                    GoingOut.markReminded(this@OverlayService)
+                    body?.react()
+                    talkLili(line)
+                }
+            }
             // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(ToDo・お金・食事・歩数・明日のこと)
             if (prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
                 DailyCare.mark(this@OverlayService, "evening")

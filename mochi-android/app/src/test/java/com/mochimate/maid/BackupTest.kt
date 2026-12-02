@@ -115,3 +115,17 @@ class BedtimeTest {
         assertEquals(null, Bedtime.check(c, java.time.LocalDateTime.of(2026, 12, 2, 18, 0)))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class GoingOutTest {
+    @Test fun goodbyeAndBefore() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs(c).apply { masterName = "あゆむ"; careSchedule = true }
+        ScheduleStore(c).put(Plan(9L, "ゼミ", java.time.LocalDate.now(), java.time.LocalTime.of(23, 50), 30))
+        val rain = Weather(61, 12.0, 14.0, 9.0, 80)
+        val bye = GoingOut.goodbye(c, rain, java.time.LocalTime.of(9, 0))
+        println(bye)
+        assertTrue(bye, bye.contains("ゼミ") && bye.contains("傘"))
+        assertTrue(GoingOut.reminders(c, null).isEmpty())
+    }
+}

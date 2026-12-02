@@ -128,12 +128,13 @@ object HomeGeofence {
         } else {
             // いってらっしゃい: 天気がわかれば傘のことも言う。
             // 外に出るとネットが使えないことがあるので、家にいる間に取っておいた今日の天気を使う
+            // 傘・電池・ゴミ・これからの予定も、戻れるうちに伝える
             val cached = WeatherRepository.cachedToday(p)
             if (cached != null) {
-                deliver(c, MochiLines.goodbye(p.masterName, cached), "🚪 いってらっしゃいませ")
+                deliver(c, GoingOut.goodbye(c, cached), "🚪 いってらっしゃいませ")
             } else {
                 WeatherRepository.today(p) { w ->
-                    deliver(c, MochiLines.goodbye(p.masterName, w), "🚪 いってらっしゃいませ")
+                    deliver(c, GoingOut.goodbye(c, w), "🚪 いってらっしゃいませ")
                 }
             }
         }
