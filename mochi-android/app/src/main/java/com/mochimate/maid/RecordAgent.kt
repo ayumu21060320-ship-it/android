@@ -40,6 +40,7 @@ object RecordAgent {
 - {"op":"plan","date":"YYYY-MM-DD","time":"HH:MM かnull","title":"予定"}
 - {"op":"remind","minutes":今からの分,"text":"知らせること"}
 - {"op":"condition","body":1〜5かnull,"mood":1〜5かnull}   （1=つらい 5=元気）
+- {"op":"add_money_guess","date":"YYYY-MM-DD","item":"商品名（メーカー名もあれば）","store":"買ったお店かnull","category":"分類"}   （金額を言っていない市販品。アプリが値段の目安を調べて「目安」でつける）
 - {"op":"ask","text":"ご主人様に聞くひと言"}   （記録に足りないことを聞く時だけ）
 
 大事なルール:
@@ -49,7 +50,7 @@ object RecordAgent {
 - すでに同じ記録がある時（支払い通知で自動でついた分など）は、二重につけない。
 - kcal は、ご主人様が数字を言った時だけ入れる。言っていなければ null（アプリが調べる）。市販品・チェーン店なら official にお店やメーカーの名前を入れる。
 - 金額は、ご主人様が言った数字だけを使う。作らない。
-- お金がかかったはずの話（買った物・買ってきて食べた物・外食・カフェ・映画やライブ・美容院・電車やタクシー・ジム・本やゲームなど）で、金額を言っていれば add_money、言っていなくて、その支払いが家計簿にない（最近の記録にも、通知で自動でついた分にも見当たらない）時は {"op":"ask","text":"〇〇、いくらでしたか？家計簿にもつけておきますね"} を入れる（食べ物なら食事もつけたうえで）。
+- お金がかかったはずの話（買った物・買ってきて食べた物・外食・カフェ・映画やライブ・美容院・電車やタクシー・ジム・本やゲームなど）で、金額を言っていれば add_money。言っていなくて、その支払いが家計簿にない（最近の記録にも、通知で自動でついた分にも見当たらない）時は、市販品（パン・お菓子・飲み物・お弁当など）なら add_money_guess、それ以外（外食・美容院・映画など値段が決まらないもの）なら {"op":"ask","text":"〇〇、いくらでしたか？家計簿にもつけておきますね"} を入れる（食べ物なら食事もつけたうえで）。
 - 家で作ったもの・家にあったもの・もらったもの・おごってもらったもの・タダのものなら聞かない。同じものの値段をもう聞いていて、ご主人様が答えなかったら、もう聞かない。
 - 前にリリが値段を聞いていて、ご主人様が金額だけ答えた時（「180円」など）は、その品物の add_money にする（memo は品物の名前）。
 """.trimIndent()
@@ -156,6 +157,8 @@ object RecordAgent {
                         val cat = MoneyStore.cat(o.optString("category")).name
                         val e = MoneyEntry(amount, cat, o.optString("memo").take(30), t, null)
                         money.add(e)
+                        // 品物の値段として覚えておく(次に同じものを食べた時、この値段でつける)
+                        if (cat in setOf("食費", "日用品") && e.memo.length >= 2) PriceLookup.teach(c, e.memo, amount)
                         if (!p.careMoney) p.careMoney = true
                         msgs += "${dn(d)}家計簿につけておきました！ ${MoneyStore.yen(amount)}・$cat"
                         undos += { money.removeByTime(t) }
@@ -189,9 +192,10 @@ object RecordAgent {
                         val nc = o.optString("category").takeIf { it.isNotBlank() && it != "null" }?.let { MoneyStore.cat(it).name } ?: e.category
                         val nmemo = o.optString("memo").takeIf { it.isNotBlank() && it != "null" } ?: e.memo
                         val nt = if (nd != null && nd != dateOf(e.time)) nd.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + e.time % 1000 else e.time
-                        val ne = e.copy(amount = na, category = nc, memo = nmemo, time = nt)
+                        val ne = e.copy(amount = na, category = nc, memo = if (na != e.amount) nmemo.removeSuffix("（目安）") else nmemo, time = nt)
                         money.removeByTime(e.time); money.add(ne)
                         if (nc != e.category) money.learn(e.memo, nc)
+                        if (na != e.amount) PriceLookup.teach(c, e.memo.removeSuffix("（目安）"), na)
                         msgs += "家計簿の「${e.memo.ifBlank { e.category }} ${MoneyStore.yen(e.amount)}」を直しておきました！（${MoneyStore.yen(na)}・$nc" + (nd?.let { "・${dn(it).removeSuffix("の").ifBlank { "今日" }}" } ?: "") + "）"
                         undos += { money.removeByTime(ne.time); money.add(e) }
                     }
@@ -234,6 +238,24 @@ object RecordAgent {
                         ScheduleStore(c).put(Plan(id, text, at.toLocalDate(), at.toLocalTime().withSecond(0).withNano(0), 0)); ScheduleAlarm.schedule(c)
                         msgs += "わかりました！${"%d:%02d".format(at.hour, at.minute)}に「$text」って声をかけますね"
                         undos += { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
+                    }
+                    "add_money_guess" -> {
+                        // 市販品の値段の目安を調べて(教えてもらった値段があればそれを)、家計簿につける
+                        val item = o.optString("item").take(30).ifBlank { return@runCatching }
+                        val store = o.optString("store").takeIf { it.isNotBlank() && it != "null" }
+                        val price = PriceLookup.find(c, item, store)
+                        if (price == null) { msgs += "${item}、いくらでしたか？家計簿にもつけておきますね"; return@runCatching }
+                        val d = parseDate(o.optString("date")) ?: today
+                        val t = if (d == today) System.currentTimeMillis() else d.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + System.currentTimeMillis() % 1000
+                        money.monthEntries().firstOrNull { it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && kotlin.math.abs(t - it.time) < 3 * 3_600_000L && it.amount in (price.yen / 2)..(price.yen * 2) }
+                            ?.let { msgs += "${it.autoFrom}の通知で、もうつけてありますよ！ ${MoneyStore.yen(it.amount)}"; return@runCatching }
+                        val cat = MoneyStore.cat(o.optString("category").ifBlank { "食費" }).name
+                        val e = MoneyEntry(price.yen, cat, item + if (price.taught) "" else "（目安）", t, null)
+                        money.add(e)
+                        if (!p.careMoney) p.careMoney = true
+                        msgs += if (price.taught) "${dn(d)}家計簿につけておきました！ ${item} ${MoneyStore.yen(price.yen)}（いつもの値段で）"
+                            else "${item}はだいたい${MoneyStore.yen(price.yen)}くらいなので、${dn(d)}家計簿に目安でつけておきました。ちがったら教えてくださいね"
+                        undos += { money.removeByTime(t) }
                     }
                     "ask" -> {
                         // 記録に足りないこと(値段など)をリリが聞く。次の返事を、会話の流れから記録する

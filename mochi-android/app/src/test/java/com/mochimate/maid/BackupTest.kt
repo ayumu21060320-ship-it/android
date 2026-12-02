@@ -333,3 +333,19 @@ class RecordAgentTest {
         assertTrue(CalorieStore(c).entries(java.util.Date.from(y.atStartOfDay(z).toInstant())).none { it.name == "イギリストースト" })
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class PriceGuessTest {
+    @Test fun taughtPriceAndFix() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        PriceLookup.teach(c, "イギリストースト", 180)
+        val r = RecordAgent.execute(c, org.json.JSONArray("""[{"op":"add_money_guess","date":"${java.time.LocalDate.now()}","item":"ヤマザキ イギリストースト","store":null,"category":"食費"}]"""), "")!!
+        println(r.messages)
+        val e = MoneyStore(c).monthEntries().last()
+        assertEquals(180, e.amount)
+        // AI なし・覚えていない商品は聞く
+        val r2 = RecordAgent.execute(c, org.json.JSONArray("""[{"op":"add_money_guess","item":"ふしぎなパン","category":"食費"}]"""), "")!!
+        println(r2.messages)
+        assertTrue(r2.messages.first().contains("いくらでしたか"))
+    }
+}
