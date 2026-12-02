@@ -147,6 +147,9 @@ class CalorieStore(context: Context) {
 
     fun removeByTime(time: Long) = save(todayEntries().filter { it.time != time })
 
+    /** 今日の1件を書きかえる(写真で読んだ料理を直す時) */
+    fun replace(time: Long, entry: FoodEntry) = save(todayEntries().map { if (it.time == time) entry else it })
+
     fun todayTotal(): Int = todayEntries().sumOf { it.kcal }
 
     fun total(date: Date = Date()): DayTotal {

@@ -19,7 +19,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.mochimate.maid"
-            android:targetClass="com.mochimate.maid.CalorieActivity" />
+            android:targetClass="com.mochimate.maid.QuickMealActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="record_weight"

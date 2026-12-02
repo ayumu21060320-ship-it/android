@@ -76,6 +76,14 @@
             android:grantUriPermissions="true" />
 
         <activity
+            android:name=".QuickMealActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="ごはんをつける"
+            android:theme="@style/Theme.MochiMaid.Sheet" />
+
+        <activity
             android:name=".QuickMoneyActivity"
             android:exported="false"
             android:excludeFromRecents="true"

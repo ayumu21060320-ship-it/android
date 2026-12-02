@@ -164,3 +164,16 @@ class CategoryFixTest {
         assertEquals(null, ChatRecord.detect(c, "日用品って高いよね"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class MealPhotoTest {
+    @Test fun parseSaveFix() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val items = MealPhoto.parse("""{"food": true, "items": [{"name": "ラーメン", "kcal": 600, "p": 25, "f": 20, "c": 80}, {"name": "餃子", "kcal": 250}]}""")!!
+        val saved = MealPhoto.save(c, items)
+        assertEquals(850, CalorieStore(c).todayTotal())
+        CalorieStore(c).replace(saved[0].time, saved[0].copy(name = "うどん", kcal = 400))
+        assertEquals(650, CalorieStore(c).todayTotal())
+        assertEquals(null, MealPhoto.parse("""{"food": false}"""))
+    }
+}

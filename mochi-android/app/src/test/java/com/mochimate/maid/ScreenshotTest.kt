@@ -105,6 +105,16 @@ class ScreenshotTest {
             card.invoke(a, ChatRecord.Suggestion("") { ChatRecord.Done("予定に入れておきました！ 12月3日(木) 10:00「歯医者」") {} })
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
         }
+        // ごはんの写真を読んだあと
+        if (only == null || "quickmeal" in only) shoot("quickmeal", QuickMealActivity::class.java) { a ->
+            val cls = QuickMealActivity::class.java
+            val t = System.currentTimeMillis()
+            cls.getDeclaredField("saved").apply { isAccessible = true }.set(a, listOf(
+                FoodEntry("ラーメン", 620, t, Meal.LUNCH), FoodEntry("餃子（6個）", 260, t + 1, Meal.LUNCH)))
+            (cls.getDeclaredField("say").apply { isAccessible = true }.get(a) as android.widget.TextView).text =
+                "お昼に、ラーメンと餃子（6個）（約880kcal）をつけておきました！\nちがったら、タップして直してくださいね"
+            cls.getDeclaredMethod("renderList").apply { isAccessible = true }.invoke(a)
+        }
         // タブの中身を、スクロールの下まで全部撮る
         for ((n, tab) in listOf("tab_home" to 0, "tab_health" to 1, "tab_money" to 2, "tab_settings" to 3)) {
             if (only != null && n !in only) continue
