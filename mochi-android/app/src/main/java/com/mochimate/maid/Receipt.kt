@@ -20,7 +20,8 @@ import java.util.concurrent.Executors
  */
 object Receipt {
 
-    data class Read(val store: String, val date: LocalDate?, val total: Int, val parts: List<Pair<String, Int>>)
+    data class Food(val name: String, val brand: String?, val price: Int?)
+    data class Read(val store: String, val date: LocalDate?, val total: Int, val parts: List<Pair<String, Int>>, val foods: List<Food> = emptyList())
     data class Saved(val message: String, val undo: () -> Unit)
 
     private val io = Executors.newSingleThreadExecutor()
@@ -28,7 +29,7 @@ object Receipt {
 
     private val PROMPT = """
 この写真はレシートですか？レシートなら、内容を読み取って、次の形の JSON だけを出力してください（説明や ``` はつけない）。
-{"receipt": true, "store": "お店の名前（短く）", "date": "YYYY-MM-DD か null", "total": 合計金額（税込・整数）, "parts": [{"category": "分類", "amount": 金額（整数）}]}
+{"receipt": true, "store": "お店の名前（短く）", "date": "YYYY-MM-DD か null", "total": 合計金額（税込・整数）, "parts": [{"category": "分類", "amount": 金額（整数）}], "foods": [{"name": "すぐ食べる物の商品名（パン・おにぎり・弁当・お菓子・飲み物など。野菜や肉などの材料は入れない）", "brand": "メーカー名か null", "price": 値段（整数）}]}
 - 分類は次のどれか：食費 / 外食 / 日用品 / 交通 / 趣味 / 服・美容 / 交際 / 固定費・サブスク / その他
 - スーパーやコンビニの食べ物・飲み物は「食費」、お店で食べたものは「外食」。
 - 食べ物と日用品などを一緒に買っていたら、分類ごとに分ける。parts の合計は total と同じにする（値引き・税は、それぞれの分類にふりわける）。
@@ -71,16 +72,24 @@ object Receipt {
         if (diff != 0) parts = parts.sortedByDescending { it.second }.let { l -> listOf(l.first().first to (l.first().second + diff).coerceAtLeast(1)) + l.drop(1) }
         val date = o.optString("date").takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?.takeIf { !it.isAfter(LocalDate.now()) && it.isAfter(LocalDate.now().minusDays(60)) }
-        Read(o.optString("store").take(20).ifBlank { "レシート" }, date, total, parts)
+        val fa = o.optJSONArray("foods")
+        val foods = (0 until (fa?.length() ?: 0)).mapNotNull { i ->
+            val f = fa!!.getJSONObject(i)
+            val name = f.optString("name").take(30).takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            Food(name, f.optString("brand").takeIf { it.isNotBlank() && it != "null" }, f.optInt("price", 0).takeIf { it > 0 })
+        }.take(6)
+        Read(o.optString("store").take(20).ifBlank { "レシート" }, date, total, parts, foods)
     }.getOrNull()
 
     /** 家計簿につける。電子決済の通知でもうついている同じ金額(3時間以内)なら、つけない */
     fun save(c: Context, r: Read): Saved {
         val store = MoneyStore(c)
         val now = System.currentTimeMillis()
-        store.monthEntries().lastOrNull { it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && it.amount == r.total && now - it.time < 3 * 3_600_000L }
-            ?.let { return Saved("このレシート、${it.autoFrom}の通知でもうつけてありますよ！ ${MoneyStore.yen(r.total)}") {} }
         val day = r.date ?: LocalDate.now()
+        // すぐ食べる物は、食事記録にもつける(ネットを使うので、裏のスレッドで呼ばれる前提)
+        val (foodMsg, foodUndo) = recordFoods(c, r, day)
+        store.monthEntries().lastOrNull { it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && it.amount == r.total && now - it.time < 3 * 3_600_000L }
+            ?.let { return Saved("このレシート、${it.autoFrom}の通知でもうつけてありますよ！ ${MoneyStore.yen(r.total)}$foodMsg") { foodUndo() } }
         val base = if (day == LocalDate.now()) now else day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val times = r.parts.mapIndexed { i, (cat, amount) -> (base + i).also { store.add(MoneyEntry(amount, cat, r.store, it, null)) } }
         if (!Prefs(c).careMoney) Prefs(c).careMoney = true
@@ -88,7 +97,35 @@ object Receipt {
         val msg = if (r.parts.size == 1) "${r.store}の${MoneyStore.yen(r.total)}${whenText}、${r.parts[0].first}でつけておきました！"
             else "${r.store}の${MoneyStore.yen(r.total)}${whenText}を、" + r.parts.joinToString("・") { "${it.first}${MoneyStore.yen(it.second)}" } + "に分けてつけておきました！"
         CareLog.add(c, "レシートを読んで${MoneyStore.yen(r.total)}を家計簿につけました")
-        return Saved(msg) { times.forEach { store.removeByTime(it) } }
+        return Saved(msg + foodMsg) { times.forEach { store.removeByTime(it) }; foodUndo() }
+    }
+
+    /** レシートのすぐ食べる物を、食事記録につける。カロリーは 教えてもらった値 → 公式の値 → 見積もり の順 */
+    private fun recordFoods(c: Context, r: Read, day: LocalDate): Pair<String, () -> Unit> {
+        if (r.foods.isEmpty()) return "" to {}
+        val cal = CalorieStore(c)
+        val meal = MealPhoto.mealFromTalk(c) ?: Meal.now()
+        val z = ZoneId.systemDefault()
+        val base = if (day == LocalDate.now()) System.currentTimeMillis() + 100
+            else day.atTime(when (meal) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }, 0).atZone(z).toInstant().toEpochMilli()
+        val added = ArrayList<FoodEntry>()
+        var official = true
+        r.foods.forEachIndexed { i, f ->
+            f.price?.let { PriceLookup.teach(c, f.name, it) } // 値段も覚えておく
+            val found = MealPhoto.taught(c, f.name)?.let { listOf(it) }
+                ?: MealPhoto.lookupMenu(c, f.brand ?: r.store, "${f.brand ?: r.store} ${f.name}")
+                ?: MealPhoto.estimateText(c, f.name)
+            val item = found?.firstOrNull() ?: return@forEachIndexed
+            if (!item.fromSite) official = false
+            val e = FoodEntry(f.name, found.sumOf { it.kcal }, base + i, meal, 0.0, item.p, item.f, item.c)
+            if (day == LocalDate.now()) cal.add(e) else cal.addOn(e, day)
+            added += e
+        }
+        if (added.isEmpty()) return "" to {}
+        if (!Prefs(c).careCalorie) Prefs(c).careCalorie = true
+        val dn = if (day == LocalDate.now()) "" else if (day == LocalDate.now().minusDays(1)) "昨日の" else "${day.monthValue}/${day.dayOfMonth}の"
+        val msg = "\n食べ物（${added.joinToString("・") { it.name }}）は、${dn}${meal.label}にもつけておきました（${if (official) "" else "約"}${added.sumOf { it.kcal }}kcal）。まだ食べていない物があったら教えてくださいね"
+        return msg to { added.forEach { e -> cal.removeOn(e.time, day) } }
     }
 
     /** 写真を読んでつける。結果はメインスレッドで返す(失敗した時はリリのひと言) */

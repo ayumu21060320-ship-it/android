@@ -349,3 +349,17 @@ class PriceGuessTest {
         assertTrue(r2.messages.first().contains("いくらでしたか"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class ReceiptFoodTest {
+    @Test fun foodsFromReceipt() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        MealPhoto.teach(c, "イギリストースト", 394)
+        val r = Receipt.parse("""{"receipt": true, "store": "セブンイレブン", "date": null, "total": 330, "parts": [{"category":"食費","amount":330}], "foods": [{"name":"イギリストースト","brand":"ヤマザキ","price":180},{"name":"キャベツ","brand":null,"price":150}]}""")!!
+        val before = CalorieStore(c).todayTotal()
+        val s = Receipt.save(c, r)
+        println(s.message)
+        assertTrue(CalorieStore(c).todayTotal() >= before + 394)
+        assertEquals(180, PriceLookup.find(c, "イギリストースト", null)!!.yen)
+    }
+}
