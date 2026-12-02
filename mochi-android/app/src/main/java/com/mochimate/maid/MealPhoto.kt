@@ -20,6 +20,13 @@ object MealPhoto {
     /** メーカーやコンビニの名前(市販品として公式の値を調べる目印) */
     val BRANDS = Regex("セブン|ファミマ|ファミリーマート|ローソン|ミニストップ|ヤマザキ|山崎|パスコ|Pasco|フジパン|明治|森永|カルビー|ロッテ|日清|グリコ|ブルボン|不二家|湖池屋|東ハト|サントリー|伊藤園|キリン|アサヒ|コカ・コーラ|ポッカ|雪印|メグミルク|プリマ|日本ハム|マルちゃん|ハーゲンダッツ|井村屋|ガーナ|ポテトチップス|カップヌードル|ペヤング|イギリストースト")
 
+    /** 最近の会話(1時間以内のご主人様の発言)に「昨日」があれば、その日 */
+    fun dayFromTalk(c: Context): java.time.LocalDate {
+        val now = System.currentTimeMillis()
+        val said = ChatStore(c).messages().filter { it.fromUser && now - it.time < 60 * 60_000L }.takeLast(3).joinToString(" ") { it.text }
+        return ChatRecord.dayOf(said)
+    }
+
     /** 最近の会話(1時間以内のご主人様の発言)から、朝・昼・夜・おやつのどれの話か */
     fun mealFromTalk(c: Context): Meal? {
         val now = System.currentTimeMillis()
@@ -53,6 +60,7 @@ object MealPhoto {
      */
     fun estimateText(c: Context, said: String): List<Item>? {
         if (Prefs(c).aiKey.isNullOrBlank()) return null
+        taught(c, said)?.let { return listOf(it) }
         // 外食チェーンのメニューは、お店の公式サイトをネットで調べる(一度調べたメニューは覚えておく)
         AutoMeal.chainIn(said)?.let { (store, _) -> lookupMenu(c, store, said)?.let { return it } }
         // 市販の商品(コンビニ・パン・お菓子など)も、メーカーの公式の値を調べる
@@ -74,17 +82,34 @@ object MealPhoto {
     fun lookupMenu(c: Context, store: String, said: String): List<Item>? {
         val key = menuKey(said)
         cacheSp(c).getString(key, null)?.let { cached -> parse(cached)?.let { l -> return l.map { it.copy(fromSite = true) } } }
+        // ご主人様が教えてくれた正しい値があれば、それを使う
+        taught(c, said)?.let { return listOf(it) }
         return runCatching {
             val prompt = "「$said」の栄養成分（1食・1個あたり）を、$store の公式サイト（なければ信頼できるサイト）で調べてください。市販の商品なら、パッケージに書かれている公式の値を使ってください。\n" +
                 "調べたあと、次の形の JSON だけを最後に出力してください（説明や ``` はつけない）。\n" +
-                "{\"food\": true, \"items\": [{\"name\": \"$store メニュー名\", \"kcal\": 整数, \"p\": たんぱく質g, \"f\": 脂質g, \"c\": 炭水化物g}]}\n" +
-                "見つからない時は、だいたいの値で同じ形にする。"
+                "{\"food\": true, \"found\": 公式の値がページに書いてあるのを見つけたら true、見つからず推測なら false, \"items\": [{\"name\": \"$store メニュー名\", \"kcal\": 整数, \"p\": たんぱく質g, \"f\": 脂質g, \"c\": 炭水化物g}]}\n" +
+                "大事：ページで数字を見つけていないのに found を true にしない。数字はページに書いてある値をそのまま写す。"
             val r = LiliBrain.ask(c, "あなたは外食メニューのカロリーを調べる係です。", null, listOf(true to prompt), 1200L, webSearch = true)
             if (r.refused) return@runCatching null
-            val items = parse(r.text)?.map { it.copy(fromSite = true) } ?: return@runCatching null
+            val found = Regex("\"found\"\\s*:\\s*true").containsMatchIn(r.text)
+            val items = parse(r.text)?.map { it.copy(fromSite = found) } ?: return@runCatching null
+            // 見つからなかった(推測の)値は覚えない。次にまた調べる
+            if (!found) return@runCatching items
             cacheSp(c).edit().putString(key, r.text.substring(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).apply()
             items
         }.getOrNull()
+    }
+
+    /** ご主人様が「〇〇は394kcalだよ」と教えてくれた値を覚える(次から調べずにこの値を使う) */
+    fun teach(c: Context, name: String, kcal: Int) {
+        val k = name.substringBefore("（").replace(Regex("\\s"), "")
+        if (k.length >= 2) cacheSp(c).edit().putInt("taught_$k", kcal).apply()
+    }
+
+    fun taught(c: Context, said: String): Item? {
+        val all = cacheSp(c).all.filterKeys { it.startsWith("taught_") }
+        val hit = all.entries.filter { said.replace(Regex("\\s"), "").contains(it.key.removePrefix("taught_")) }.maxByOrNull { it.key.length } ?: return null
+        return Item(hit.key.removePrefix("taught_"), hit.value as Int, 0.0, 0.0, 0.0, fromSite = true)
     }
 
     fun parse(text: String): List<Item>? = runCatching {
@@ -103,6 +128,7 @@ object MealPhoto {
 
     /** 写真で読んだもののうち、市販品で栄養表示が読めなかったものは、公式の値を調べて置きかえる */
     fun officialize(c: Context, items: List<Item>): List<Item> = items.map { it ->
+        taught(c, it.name)?.let { t -> return@map it.copy(kcal = t.kcal, fromSite = true) }
         val p = it.product ?: return@map it
         if (it.fromLabel) return@map it
         val brand = BRANDS.find(p)?.value ?: p.substringBefore(" ").ifBlank { p }
@@ -112,9 +138,11 @@ object MealPhoto {
     /** つけて、つけた記録(時刻で直せる)を返す */
     fun save(c: Context, items: List<Item>, meal: Meal = mealFromTalk(c) ?: Meal.now()): List<FoodEntry> {
         val store = CalorieStore(c)
-        val base = System.currentTimeMillis()
+        val day = dayFromTalk(c)
+        val base = if (day == java.time.LocalDate.now()) System.currentTimeMillis()
+            else day.atTime(when (meal) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val saved = items.mapIndexed { i, it -> FoodEntry(it.name, it.kcal, base + i, meal, 0.0, it.p, it.f, it.c) }
-        saved.forEach { store.add(it) }
+        if (day == java.time.LocalDate.now()) saved.forEach { store.add(it) } else saved.forEach { store.addOn(it, day) }
         if (!Prefs(c).careCalorie) Prefs(c).careCalorie = true
         CareLog.add(c, "ごはんの写真から${meal.label}をつけました（約${saved.sumOf { it.kcal }}kcal）")
         return saved

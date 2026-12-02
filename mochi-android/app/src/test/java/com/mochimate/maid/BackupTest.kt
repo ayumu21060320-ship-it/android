@@ -276,3 +276,36 @@ class MealFixTest {
         assertEquals(Meal.LUNCH, MealPhoto.mealFromTalk(c))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class YesterdayTest {
+    @Test fun yesterdayRecords() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val y = java.time.LocalDate.now().minusDays(1)
+        val d = ChatRecord.detect(c, "昨日パン屋で300円使った")!!.save()
+        println(d.message)
+        val z = java.time.ZoneId.systemDefault()
+        assertTrue(MoneyStore(c).entriesOf(java.time.YearMonth.from(y)).any { it.amount == 300 && java.time.Instant.ofEpochMilli(it.time).atZone(z).toLocalDate() == y })
+        // 今日の分としてつけたあとで「昨日の話だよ」→ 昨日につけ直す
+        MoneyStore(c).add(MoneyEntry(450, "食費", "パン", System.currentTimeMillis(), null))
+        CalorieStore(c).add(FoodEntry("イギリストースト", 394, System.currentTimeMillis(), Meal.LUNCH))
+        val m = ChatRecord.detect(c, "それ昨日の話だよ")!!.save()
+        println(m.message)
+        assertTrue(CalorieStore(c).todayEntries().none { it.name == "イギリストースト" })
+        assertTrue(CalorieStore(c).entries(java.util.Date.from(y.atStartOfDay(z).toInstant())).any { it.name == "イギリストースト" })
+        assertEquals("食費", MoneyStore.guessCategory("晩御飯食べた").let { if (it == "その他") VoiceParser.parse("晩御飯食べた1000円").let { r -> (r as VoiceParser.Result.Money).category } else it })
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class NameFixTest {
+    @Test fun fixByNameAndTeach() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val old = System.currentTimeMillis() - 6 * 3_600_000L // 6時間前の記録でも
+        CalorieStore(c).add(FoodEntry("イギリストースト", 467, old, Meal.DINNER))
+        ChatRecord.detect(c, "イギリストーストは昼ごはんだよ")!!.save()
+        assertEquals(Meal.LUNCH, CalorieStore(c).todayEntries().first { it.time == old }.meal)
+        ChatRecord.detect(c, "イギリストーストは394kcalだよ")!!.save()
+        assertEquals(394, MealPhoto.taught(c, "ヤマザキのイギリストースト")!!.kcal)
+    }
+}

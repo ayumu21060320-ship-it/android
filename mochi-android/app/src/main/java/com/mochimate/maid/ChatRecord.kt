@@ -85,6 +85,51 @@ object ChatRecord {
     }
 
     /** 食品の一覧にない食事: AI で見積もる。AI がなければ、知っているお店の1食の目安 */
+    /** 「昨日」「おととい」の話なら、その日の日付(なければ今日) */
+    fun dayOf(text: String): LocalDate = when {
+        Regex("一昨日|おととい").containsMatchIn(text) -> LocalDate.now().minusDays(2)
+        Regex("昨日|きのう|昨晩|昨夜|ゆうべ|前日").containsMatchIn(text) -> LocalDate.now().minusDays(1)
+        else -> LocalDate.now()
+    }
+
+    /** 食事の時間帯の時刻(昨日の分をつける時に使う) */
+    private fun mealHour(m: Meal) = when (m) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }
+
+    /**
+     * 「昨日の話だよ」「前日のこと」: さっき(3時間以内に)今日の分としてつけた食事とお金を、その日につけ直す。
+     */
+    fun dateCorrection(c: Context, raw: String): Suggestion? {
+        if (!Regex("(昨日|きのう|前日|一昨日|おととい)(の話|のこと|の分|のやつ|だった|だよ|です|でした|だって|なんだ|の)").containsMatchIn(raw)) return null
+        if (Regex("\\d+円|食べた|たべた|飲んだ").containsMatchIn(raw)) return null // 新しい記録の話は detect の方で
+        val day = dayOf(raw)
+        if (day == LocalDate.now()) return null
+        val now = System.currentTimeMillis()
+        val cal = CalorieStore(c)
+        val foods = cal.todayEntries().filter { now - it.time < 3 * 3_600_000L }
+        val money = MoneyStore(c)
+        val pays = money.monthEntries().filter { it.autoFrom == null && !it.income && now - it.time < 3 * 3_600_000L }
+        if (foods.isEmpty() && pays.isEmpty()) return null
+        return Suggestion("") {
+            val z = java.time.ZoneId.systemDefault()
+            val movedFood = foods.map { e ->
+                cal.removeByTime(e.time)
+                val t = day.atTime(mealHour(e.meal), 0).atZone(z).toInstant().toEpochMilli() + (e.time % 1000)
+                e.copy(time = t).also { cal.addOn(it, day) }
+            }
+            val movedPay = pays.map { e ->
+                money.removeByTime(e.time)
+                val t = day.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + (e.time % 1000)
+                e.copy(time = t).also { money.add(it) }
+            }
+            val what = (movedFood.map { it.name.substringBefore("（") } + movedPay.map { MoneyStore.yen(it.amount) }).joinToString("・")
+            val dayName = if (day == LocalDate.now().minusDays(1)) "昨日" else "${day.monthValue}/${day.dayOfMonth}"
+            Done("${dayName}のことだったんですね！${dayName}の分につけ直しておきました（$what）") {
+                movedFood.forEach { m -> cal.removeOn(m.time, day); cal.add(foods.first { it.time % 1000 == m.time % 1000 }) }
+                movedPay.forEach { m -> money.removeByTime(m.time); money.add(pays.first { it.time % 1000 == m.time % 1000 }) }
+            }
+        }
+    }
+
     /**
      * 食事の直し:「昼ごはんだって」「夜じゃなくて昼」→ さっきつけた食事を昼ごはんに。「400kcalだった」→ カロリーを直す。
      * 直すのは、いちばん最近(3時間以内)につけたひとまとまり。
@@ -93,10 +138,12 @@ object ChatRecord {
         val t = VoiceParser.normalize(raw)
         val store = CalorieStore(c)
         val now = System.currentTimeMillis()
-        val today = store.todayEntries().filter { now - it.time < 3 * 3_600_000L }
-        if (today.isEmpty()) return null
-        val lastTime = today.maxOf { it.time }
-        val batch = today.filter { lastTime - it.time < 60_000L }
+        // 料理の名前が出てきたら、今日の記録からその料理を(時間がたっていても)。なければ、いちばん最近のひとまとまり
+        val allToday = store.todayEntries()
+        val named = allToday.filter { e -> e.name.substringBefore("（").let { n -> n.length >= 2 && t.contains(n.take(6)) } }
+        val today = allToday.filter { now - it.time < 3 * 3_600_000L }
+        if (named.isEmpty() && today.isEmpty()) return null
+        val batch = named.ifEmpty { val lastTime = today.maxOf { it.time }; today.filter { lastTime - it.time < 60_000L } }
         // カロリーの直し
         Regex("(\\d{2,4})\\s*(kcal|キロカロリー|カロリー)").find(t)?.let { m ->
             if (!Regex("だった|だよ|です|でした|だって|に直して|になおして|じゃない|の間違い|が正しい").containsMatchIn(t)) return@let
@@ -105,7 +152,8 @@ object ChatRecord {
             return Suggestion("") {
                 val ratio = if (target.kcal > 0) k.toDouble() / target.kcal else 1.0
                 store.replace(target.time, target.copy(kcal = k, p = target.p * ratio, f = target.f * ratio, c = target.c * ratio))
-                Done("「${target.name.substringBefore("（")}」を${k}kcalに直しておきました！") { store.replace(target.time, target) }
+                MealPhoto.teach(c, target.name, k) // 次からこの値を使う
+                Done("「${target.name.substringBefore("（")}」を${k}kcalに直しておきました！次からこの数字でつけますね") { store.replace(target.time, target) }
             }
         }
         // 朝・昼・夜の直し
@@ -180,6 +228,7 @@ object ChatRecord {
         if (text.endsWith("？") || text.endsWith("?") || text.length > 80) return null
         val prefs = Prefs(c)
         correction(c, text)?.let { return it }
+        dateCorrection(c, text)?.let { return it }
         mealCorrection(c, text)?.let { return it }
         reminder(c, text)?.let { return it }
         // 「大戸屋でチキンかあさん煮定食」のように、食べたと言わなくても外食のメニューなら食事としてつける
@@ -206,8 +255,11 @@ object ChatRecord {
                 val mealNow = Meal.now()
                 val looked = if (dining && MENU_WORDS.containsMatchIn(text)) estimate(c, text, mealNow, System.currentTimeMillis() + 7) else null
                 val lookedSite = lastFromSite
+                val day = dayOf(text)
                 Suggestion("${"%,d".format(r.amount)}円（${memo.ifEmpty { cat }}）、家計簿につけておきますか？") {
-                    val t = System.currentTimeMillis()
+                    // 「昨日」の話なら昨日の日付で
+                    val t = if (day == LocalDate.now()) System.currentTimeMillis()
+                        else day.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() + System.currentTimeMillis() % 1000
                     // PayPay などの通知で、もう自動でつけてあれば二重にしない(3時間以内・同じ金額)
                     MoneyStore(c).monthEntries().lastOrNull {
                         it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && it.amount == r.amount && t - it.time < 3 * 3_600_000L
@@ -229,7 +281,8 @@ object ChatRecord {
                             mealText = "\n${it.meal.label}も、だいたい${it.kcal}kcalでつけておきますね"
                         }
                     }
-                    Done("家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}$mealText") {
+                    val dayName = if (day == LocalDate.now()) "" else if (day == LocalDate.now().minusDays(1)) "昨日の分として" else "${day.monthValue}/${day.dayOfMonth}の分として"
+                    Done("${dayName}家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}$mealText") {
                         MoneyStore(c).removeByTime(t); val st = CalorieStore(c); mealTimes.forEach { st.removeByTime(it) }
                     }
                 }
@@ -246,8 +299,20 @@ object ChatRecord {
                 val all = found.ifEmpty { estimate(c, text, r.meal, base) ?: return null }
                 val kcal = all.sumOf { it.kcal }
                 val site = found.isEmpty() && lastFromSite
+                val day = dayOf(text)
                 Suggestion("${r.meal.label}に「${all.joinToString("・") { it.name.substringBefore("（") }}」（約${kcal}kcal）、つけておきますか？") {
                     val s = CalorieStore(c)
+                    if (day != LocalDate.now()) {
+                        // 昨日の分としてつける
+                        val z = java.time.ZoneId.systemDefault()
+                        val moved = all.mapIndexed { i, e -> e.copy(time = day.atTime(mealHour(r.meal), 0).atZone(z).toInstant().toEpochMilli() + i) }
+                        moved.forEach { s.addOn(it, day) }
+                        if (!prefs.careCalorie) prefs.careCalorie = true
+                        val dn = if (day == LocalDate.now().minusDays(1)) "昨日" else "${day.monthValue}/${day.dayOfMonth}"
+                        return@Suggestion Done("${dn}の${r.meal.label}につけておきました！ ${moved.joinToString("・") { it.name.substringBefore("（") }} 約${kcal}kcal") {
+                            moved.forEach { s.removeOn(it.time, day) }
+                        }
+                    }
                     all.forEach { s.add(it) }
                     if (!prefs.careCalorie) prefs.careCalorie = true
                     Done(mealLine(c, r.meal, all, kcal, site)) { val st = CalorieStore(c); all.forEach { st.removeByTime(it.time) } }

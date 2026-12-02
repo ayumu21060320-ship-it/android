@@ -137,6 +137,18 @@ class CalorieStore(context: Context) {
 
     fun add(entry: FoodEntry) = save(todayEntries() + entry)
 
+    /** その日の記録から1件消す */
+    fun removeOn(time: Long, date: java.time.LocalDate) {
+        val d = Date.from(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())
+        save(entries(d).filter { it.time != time }, d)
+    }
+
+    /** その日の記録に足す(「昨日の夜ラーメン食べた」など) */
+    fun addOn(entry: FoodEntry, date: java.time.LocalDate) {
+        val d = Date.from(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())
+        save(entries(d) + entry, d)
+    }
+
     /** 前の版との互換用(名前とカロリーだけ) */
     fun add(name: String, kcal: Int) = add(FoodEntry(name, kcal, System.currentTimeMillis(), Meal.now()))
 
