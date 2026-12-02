@@ -90,6 +90,7 @@ class ScreenshotTest {
             "foodsearch" to FoodSearchActivity::class.java,
             "chat" to ChatActivity::class.java,
             "integration" to IntegrationActivity::class.java,
+            "quickmoney" to QuickMoneyActivity::class.java,
         )
         val only = System.getProperty("mochi.only")?.split(',')?.toSet()
         for ((n, cls) in screens) if (only == null || n in only) shoot(n, cls)

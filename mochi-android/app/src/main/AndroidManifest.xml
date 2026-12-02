@@ -67,6 +67,14 @@
         </activity>
 
         <activity
+            android:name=".QuickMoneyActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="支出をつける"
+            android:theme="@style/Theme.MochiMaid.Sheet" />
+
+        <activity
             android:name=".CalorieActivity"
             android:exported="false"
             android:label="🍙 食事記録"
