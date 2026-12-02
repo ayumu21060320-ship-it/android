@@ -3,6 +3,8 @@ package com.mochimate.maid
 /** ホーム画面に出るメイドさんの体(2Dの絵 / 3Dモデル)に共通の動き */
 interface MaidBody {
     fun react()
+    /** 動きを1つする(手をふる・のびをする…)。3D だけ */
+    fun play(name: String) {}
     fun bump(horizontal: Boolean, strength: Float)
     var tilt: Float
     fun setSpeaking(on: Boolean) {}

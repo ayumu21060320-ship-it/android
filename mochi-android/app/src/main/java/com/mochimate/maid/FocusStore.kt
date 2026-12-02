@@ -29,6 +29,7 @@ class FocusStore(context: Context) {
     }
 
     fun minutesOn(date: LocalDate) = all().filter { it.date == date }.sumOf { it.minutes }
+    fun countOn(date: LocalDate) = all().count { it.date == date }
 
     /** 今日をふくむ7日分(古い順) */
     fun lastWeek(): List<Pair<LocalDate, Int>> = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }.map { it to minutesOn(it) }

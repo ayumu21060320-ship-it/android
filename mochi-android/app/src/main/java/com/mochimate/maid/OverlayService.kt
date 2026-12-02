@@ -849,7 +849,7 @@ class OverlayService : Service() {
         val name = prefs.masterName
         if (FocusService.running) {
             val m = (FocusService.remainingMs() / 60_000L + 1)
-            talk(MochiLines.focusing(name, m.toInt()))
+            talk(if (FocusService.isBreak) "休憩中ですね。あと${m}分、ゆっくりしてください♪" else MochiLines.focusing(name, m.toInt()))
             return
         }
         talkCount++
@@ -1416,6 +1416,12 @@ class OverlayService : Service() {
         }
 
         /** 集中タイマーが始まった・終わった(集中中は動かず静かにする) */
+        /** リリが動きを1つする(手をふる など) */
+        fun play(name: String) {
+            val s = instance ?: return
+            s.handler.post { s.body?.play(name) }
+        }
+
         fun focusChanged() {
             val s = instance ?: return
             s.handler.post {

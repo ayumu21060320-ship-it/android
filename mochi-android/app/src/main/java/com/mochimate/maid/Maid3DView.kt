@@ -162,6 +162,7 @@ class Maid3DView(
     }
 
     override fun react() = js("mochi.react()")
+    override fun play(name: String) = js("mochi.play('$name')")
     override fun bump(horizontal: Boolean, strength: Float) = js("mochi.bump($horizontal, $strength)")
     override var tilt: Float = 0f
         set(value) {
