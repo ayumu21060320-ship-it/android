@@ -48,7 +48,7 @@ object LiliBrain {
     }
 
     /** AI がうまく返事できなかった時の理由 */
-    class AiError(val kind: Kind) : Exception(kind.name) { enum class Kind { AUTH, RATE, CREDIT, NET, OTHER } }
+    class AiError(val kind: Kind, cause: Throwable? = null) : Exception(kind.name, cause) { enum class Kind { AUTH, RATE, CREDIT, NET, OTHER } }
 
     data class AiRes(val text: String, val cut: Boolean, val refused: Boolean)
 
@@ -103,7 +103,7 @@ object LiliBrain {
         } catch (e: PermissionDeniedException) { throw AiError(AiError.Kind.AUTH)
         } catch (e: RateLimitException) { throw AiError(AiError.Kind.RATE)
         } catch (e: AnthropicServiceException) {
-            throw AiError(if (e.statusCode() == 400 && e.message.orEmpty().contains("credit", ignoreCase = true)) AiError.Kind.CREDIT else AiError.Kind.OTHER)
+            throw AiError(if (e.statusCode() == 400 && e.message.orEmpty().contains("credit", ignoreCase = true)) AiError.Kind.CREDIT else AiError.Kind.OTHER, e)
         } catch (e: AnthropicIoException) { throw AiError(AiError.Kind.NET) }
     }
 
@@ -126,8 +126,15 @@ object LiliBrain {
         io.execute {
             val lines = try {
                 val did = "\n【いまアプリがやったこと】" + (appDid ?: "なし（記録・直し・取り消しは何もしていない）") +
+                    (if (appDid != null) "\nこの記録の報告は、アプリが別にご主人様へ出している。あなたは同じ報告をくり返さず、短いひと言1つだけ返す（例：「了解です♪」「おいしそうですね！」）。" else "") +
                     "\n記録をつける・直す・消すのはアプリがやる。あなたはこれに書かれていないことを「つけました」「直しておきます」「取り消しておきます」と言わない。うまく直せていない時は「ごめんなさい、うまく直せませんでした…」と正直に言う。"
-                val r = ask(context, LiliPersona.SYSTEM, situation(context, store) + did, history(store, prefs.aiKeyAt), 200L)
+                // うまくいかなかった時は、少し待って1回だけやり直す
+                val r = try { ask(context, LiliPersona.SYSTEM, situation(context, store) + did, history(store, prefs.aiKeyAt), 200L) }
+                    catch (e: Exception) {
+                        if (e is AiError && e.kind != AiError.Kind.OTHER && e.kind != AiError.Kind.NET) throw e
+                        noteError(context, e); Thread.sleep(1500)
+                        ask(context, LiliPersona.SYSTEM, situation(context, store) + did, history(store, prefs.aiKeyAt), 200L)
+                    }
                 if (r.refused) {
                     listOf("うーん…その話は、わたしからはちょっとやめておきますね。", "ほかのお話ししましょ？")
                 } else {
@@ -140,16 +147,20 @@ object LiliBrain {
                     // 「＠あとで」の行は覚えておいて、表示からは消す
                     split(FollowUp.extract(context, text.lines()).joinToString("\n"))
                 }
-            } catch (e: AiError) {
-                when (e.kind) {
+            } catch (e: Exception) {
+                noteError(context, e)
+                val kind = (e as? AiError)?.kind ?: AiError.Kind.OTHER
+                when {
+                    // 記録はもうできて、その報告も出ている時は、関係ないおわびを足さない
+                    appDid != null && kind != AiError.Kind.AUTH && kind != AiError.Kind.CREDIT -> emptyList()
+                    else -> when (kind) {
                     AiError.Kind.AUTH -> listOf("あれ…API キーがちがうみたいです。", "設定でもう一度確かめてもらえますか？")
                     AiError.Kind.RATE -> listOf("ちょっと待ってください、今いっぱいいっぱいで…", "少ししてからもう一回話しかけてくださいね。")
                     AiError.Kind.CREDIT -> listOf("あっ…お話しするためのクレジットがなくなっちゃったみたいです。", "Anthropic のサイトで補充してもらえますか？")
                     AiError.Kind.NET -> listOf("あれ、電波が届いてないみたいです…", "Wi-Fi のあるところでまたお話ししましょ！")
-                    AiError.Kind.OTHER -> listOf("ごめんなさい、うまくお返事できませんでした…", "もう一回言ってもらえますか？")
+                    AiError.Kind.OTHER -> listOf("ごめんなさい、ちょっと聞きのがしちゃいました…もう一回お願いできますか？")
+                    }
                 }
-            } catch (e: Exception) {
-                listOf("ごめんなさい、うまくお返事できませんでした…", "もう一回言ってもらえますか？")
             }
             main.post { finish(store, lines, callback) }
             maybeUpdateNotebook(context, store)
@@ -227,6 +238,14 @@ object LiliBrain {
             out?.let { sp.edit().putString("recent", (listOf(it) + recentOpeners.split(" / ").filter { s -> s.isNotBlank() }).take(3).joinToString(" / ")).apply() }
             main.post { done(out) }
         }
+    }
+
+    /** 最後のエラーを覚えておく(原因を調べる用。キーは入れない) */
+    private fun noteError(context: Context, e: Exception) {
+        val what = ((e as? AiError)?.kind?.name ?: e.javaClass.simpleName) + " " + (e.cause?.message ?: e.message ?: "")
+            .replace(Regex("key=[^&\\s]+"), "key=…").replace(Regex("(AIza|sk-ant-)\\S+"), "…").take(160)
+        context.getSharedPreferences("mochi_ai_error", Context.MODE_PRIVATE).edit()
+            .putString("last", java.time.LocalDateTime.now().toString().take(16) + " " + what).apply()
     }
 
     private fun finish(store: ChatStore, lines: List<String>, callback: (List<String>) -> Unit) {

@@ -104,7 +104,7 @@ object Receipt {
     private fun recordFoods(c: Context, r: Read, day: LocalDate): Pair<String, () -> Unit> {
         if (r.foods.isEmpty()) return "" to {}
         val cal = CalorieStore(c)
-        val meal = MealPhoto.mealFromTalk(c) ?: Meal.now()
+        val meal = MealPhoto.mealFor(c, r.foods.map { it.name })
         val z = ZoneId.systemDefault()
         val base = if (day == LocalDate.now()) System.currentTimeMillis() + 100
             else day.atTime(when (meal) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }, 0).atZone(z).toInstant().toEpochMilli()

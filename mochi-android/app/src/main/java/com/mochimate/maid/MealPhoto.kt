@@ -28,6 +28,13 @@ object MealPhoto {
     }
 
     /** 最近の会話(1時間以内のご主人様の発言)から、朝・昼・夜・おやつのどれの話か */
+    /** お菓子・アイス・飲み物っぽい名前(ごはんの時間でも、話に出ていなければ間食にする) */
+    private val SNACKY = Regex("アイス|ジャイアントコーン|ソフトクリーム|パピコ|ガリガリ|ハーゲンダッツ|チョコ|ポテチ|ポテトチップ|スナック|クッキー|ビスケット|グミ|ガム|キャンディ|飴|プリン|ゼリー|ヨーグルト|ケーキ|シュークリーム|エクレア|ドーナツ|団子|大福|せんべい|おかき|和菓子|お菓子|ジュース|コーヒー|ラテ|カフェオレ|お茶|紅茶|炭酸|コーラ|サイダー|スムージー|\\d+ ?ml", RegexOption.IGNORE_CASE)
+
+    /** 何のごはんにつけるか: 話に出ていればそれ。なければ、全部お菓子・飲み物なら間食、ちがえば今の時間 */
+    fun mealFor(c: Context, names: List<String>): Meal =
+        mealFromTalk(c) ?: if (names.isNotEmpty() && names.all { SNACKY.containsMatchIn(it) }) Meal.SNACK else Meal.now()
+
     fun mealFromTalk(c: Context): Meal? {
         val now = System.currentTimeMillis()
         val said = ChatStore(c).messages().filter { it.fromUser && now - it.time < 60 * 60_000L }.takeLast(4).asReversed()
@@ -141,7 +148,7 @@ object MealPhoto {
     }
 
     /** つけて、つけた記録(時刻で直せる)を返す */
-    fun save(c: Context, items: List<Item>, meal: Meal = mealFromTalk(c) ?: Meal.now()): List<FoodEntry> {
+    fun save(c: Context, items: List<Item>, meal: Meal = mealFor(c, items.map { it.name })): List<FoodEntry> {
         val store = CalorieStore(c)
         val day = dayFromTalk(c)
         val base = if (day == java.time.LocalDate.now()) System.currentTimeMillis()
