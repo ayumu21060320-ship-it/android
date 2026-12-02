@@ -63,9 +63,9 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
                     done("$d の「${r.title}」、覚えておきますね！")
                 }
             }
-            is VoiceParser.Result.Todo -> confirm("やることに入れますか？", r.text) {
+            is VoiceParser.Result.Todo -> confirm("ToDoリストに入れますか？", r.text) {
                 TodoStore(a).add(r.text)
-                done("「${r.text}」、やることに入れました！")
+                done("「${r.text}」、ToDoリストに入れました！")
             }
             is VoiceParser.Result.Unknown -> unknown(heard)
             is VoiceParser.Result.Home -> home(r)
@@ -176,7 +176,7 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
         AlertDialog.Builder(a)
             .setTitle("「$heard」")
             .setMessage("ごめんなさい、なにの記録かわかりませんでした…\n\n例）\n・コンビニで500円\n・お昼にラーメン食べた\n・明日10時に歯医者\n・体重62.4キロ\n・牛乳買わなきゃ")
-            .setPositiveButton("やることに入れる") { _, _ -> TodoStore(a).add(heard.take(40)); done("やることに入れておきました！") }
+            .setPositiveButton("ToDoリストに入れる") { _, _ -> TodoStore(a).add(heard.take(40)); done("ToDoリストに入れておきました！") }
             .setNeutralButton("話しなおす") { _, _ -> start() }
             .setNegativeButton("やめる", null)
             .show()

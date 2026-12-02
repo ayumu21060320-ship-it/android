@@ -379,13 +379,13 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
 
         val options = listOf(
-            Triple("🍙", "ごはん", "食べたもの") to { startActivity(Intent(this, FoodSearchActivity::class.java)) },
-            Triple("⚖️", "体重", "今日の体重") to { WeightDialogs.record(this) { refreshTab() } },
-            Triple("💰", "お金", "使ったお金") to { startActivity(Intent(this, MoneyActivity::class.java)) },
-            Triple("😊", "調子", "体調・気分") to { ConditionStore.dialog(this) { msg -> refreshTab(); toast(msg) } },
-            Triple("✅", "やること", "今日のToDo") to { startActivity(Intent(this, TodoActivity::class.java)) },
-            Triple("📅", "予定", "予定を入れる") to { startActivity(Intent(this, ScheduleActivity::class.java)) },
-            Triple("💬", "おしゃべり", "リリと声で話す") to { startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_VOICE, true)) },
+            Triple("🍙", "食事記録", "食べたもの") to { startActivity(Intent(this, FoodSearchActivity::class.java)) },
+            Triple("⚖️", "体重記録", "今日の体重") to { WeightDialogs.record(this) { refreshTab() } },
+            Triple("💰", "家計簿", "使ったお金") to { startActivity(Intent(this, MoneyActivity::class.java)) },
+            Triple("😊", "体調・気分", "今日の調子") to { ConditionStore.dialog(this) { msg -> refreshTab(); toast(msg) } },
+            Triple("✅", "ToDoリスト", "今日やること") to { startActivity(Intent(this, TodoActivity::class.java)) },
+            Triple("📅", "予定表", "予定を入れる") to { startActivity(Intent(this, ScheduleActivity::class.java)) },
+            Triple("💬", "リリと話す", "声でおしゃべり") to { startActivity(Intent(this, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_VOICE, true)) },
         )
         var row: LinearLayout? = null
         options.forEachIndexed { i, (labels, action) ->

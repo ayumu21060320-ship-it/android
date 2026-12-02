@@ -69,7 +69,7 @@
         <activity
             android:name=".CalorieActivity"
             android:exported="false"
-            android:label="🍙 ごはん"
+            android:label="🍙 食事記録"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -87,23 +87,23 @@
         <activity
             android:name=".RoutineActivity"
             android:exported="false"
-            android:label="🕰️ 生活リズム" />
+            android:label="🕰️ 睡眠と生活リズム" />
 
         <activity
             android:name=".TodoActivity"
             android:exported="false"
-            android:label="✅ やること"
+            android:label="✅ ToDoリスト"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ScheduleActivity"
             android:exported="false"
-            android:label="📅 予定" />
+            android:label="📅 予定表" />
 
         <activity
             android:name=".ScreenTimeActivity"
             android:exported="false"
-            android:label="📱 スマホ時間" />
+            android:label="📱 スマホの使用時間" />
 
         <receiver
             android:name=".ScheduleReceiver"
@@ -112,7 +112,7 @@
         <activity
             android:name=".GarbageActivity"
             android:exported="false"
-            android:label="🗑️ ゴミの日" />
+            android:label="🗑️ ゴミ出しの日" />
 
         <activity
             android:name=".FocusActivity"
@@ -143,7 +143,7 @@
         <activity
             android:name=".WeightActivity"
             android:exported="false"
-            android:label="⚖️ 体重" />
+            android:label="⚖️ 体重記録" />
 
         <activity
             android:name=".FoodSearchActivity"

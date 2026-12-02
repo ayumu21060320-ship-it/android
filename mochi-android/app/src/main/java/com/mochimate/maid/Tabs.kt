@@ -153,7 +153,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         if (prefs.careTodo) {
             val left = TodoStore(a).today().count { !it.done }
-            add(Stat(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), if (left == 0) "なし" else "${left}つ", "やること", { open(TodoActivity::class.java) }))
+            add(Stat(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), if (left == 0) "なし" else "${left}つ", "ToDo 残り", { open(TodoActivity::class.java) }))
         }
         if (prefs.careMoney) {
             val m = MoneyStore(a)
@@ -234,18 +234,18 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     private fun menu() {
         val items = buildList {
-            add(Menu(R.drawable.ic_ms_chat_fill, 0xFFE8738C.toInt(), "話す") { open(ChatActivity::class.java) })
-            if (prefs.careSchedule) add(Menu(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定") { open(ScheduleActivity::class.java) })
-            if (prefs.careTodo) add(Menu(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), "やること") { open(TodoActivity::class.java) })
-            if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "お金") { open(MoneyActivity::class.java) })
-            if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "ごはん") { open(CalorieActivity::class.java) })
-            if (prefs.careWeight) add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重") { open(WeightActivity::class.java) })
-            if (prefs.careCondition) add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "調子") { ConditionStore.dialog(a) { refresh() } })
-            if (prefs.careRoutine) add(Menu(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "生活リズム") { open(RoutineActivity::class.java) })
+            add(Menu(R.drawable.ic_ms_chat_fill, 0xFFE8738C.toInt(), "リリと話す") { open(ChatActivity::class.java) })
+            if (prefs.careSchedule) add(Menu(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表") { open(ScheduleActivity::class.java) })
+            if (prefs.careTodo) add(Menu(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), "ToDoリスト") { open(TodoActivity::class.java) })
+            if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿") { open(MoneyActivity::class.java) })
+            if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録") { open(CalorieActivity::class.java) })
+            if (prefs.careWeight) add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録") { open(WeightActivity::class.java) })
+            if (prefs.careCondition) add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分") { ConditionStore.dialog(a) { refresh() } })
+            if (prefs.careRoutine) add(Menu(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "睡眠リズム") { open(RoutineActivity::class.java) })
             if (prefs.careScreenTime) add(Menu(R.drawable.ic_ms_mobile_fill, 0xFFEC4647.toInt(), "スマホ時間") { open(ScreenTimeActivity::class.java) })
-            if (prefs.careGarbage) add(Menu(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミの日") { open(GarbageActivity::class.java) })
-            if (prefs.careFocus) add(Menu(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中") { open(FocusActivity::class.java) })
-            add(Menu(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), "気づき") { open(InsightsActivity::class.java) })
+            if (prefs.careGarbage) add(Menu(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し日") { open(GarbageActivity::class.java) })
+            if (prefs.careFocus) add(Menu(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中タイマー") { open(FocusActivity::class.java) })
+            add(Menu(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), "リリの気づき") { open(InsightsActivity::class.java) })
         }
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -263,7 +263,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     pressable()
                 }
                 cell.addView(iconCircle(m.icon, m.color, 52, 26))
-                cell.addView(text(m.label, 12f, ink).apply { gravity = Gravity.CENTER; setPadding(0, px(6), 0, 0); maxLines = 1 })
+                cell.addView(text(m.label, 12f, ink).apply { gravity = Gravity.CENTER; setPadding(px(2), px(6), px(2), 0); maxLines = 2 })
                 r.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
             }
             repeat(4 - rowItems.size) { r.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f)) }
@@ -421,17 +421,17 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         group("記録とお知らせ", "タップでオン／オフ", listOf(
             Triple("天気", prefs.careWeather) { prefs.careWeather = !prefs.careWeather; refresh() },
-            Triple("カロリー", prefs.careCalorie) { prefs.careCalorie = !prefs.careCalorie; refresh() },
-            Triple("体重", prefs.careWeight) { prefs.careWeight = !prefs.careWeight; refresh() },
+            Triple("食事記録", prefs.careCalorie) { prefs.careCalorie = !prefs.careCalorie; refresh() },
+            Triple("体重記録", prefs.careWeight) { prefs.careWeight = !prefs.careWeight; refresh() },
             Triple("歩数", prefs.careSteps) { prefs.careSteps = !prefs.careSteps; refresh() },
-            Triple("調子", prefs.careCondition) { prefs.careCondition = !prefs.careCondition; refresh() },
-            Triple("お金", prefs.careMoney) { prefs.careMoney = !prefs.careMoney; refresh() },
-            Triple("ゴミの日", prefs.careGarbage) { prefs.careGarbage = !prefs.careGarbage; GarbageAlarm.schedule(a); refresh() },
-            Triple("集中", prefs.careFocus) { prefs.careFocus = !prefs.careFocus; refresh() },
-            Triple("予定", prefs.careSchedule) { prefs.careSchedule = !prefs.careSchedule; refresh() },
-            Triple("やること", prefs.careTodo) { prefs.careTodo = !prefs.careTodo; refresh() },
+            Triple("体調・気分", prefs.careCondition) { prefs.careCondition = !prefs.careCondition; refresh() },
+            Triple("家計簿", prefs.careMoney) { prefs.careMoney = !prefs.careMoney; refresh() },
+            Triple("ゴミ出し日", prefs.careGarbage) { prefs.careGarbage = !prefs.careGarbage; GarbageAlarm.schedule(a); refresh() },
+            Triple("集中タイマー", prefs.careFocus) { prefs.careFocus = !prefs.careFocus; refresh() },
+            Triple("予定表", prefs.careSchedule) { prefs.careSchedule = !prefs.careSchedule; refresh() },
+            Triple("ToDoリスト", prefs.careTodo) { prefs.careTodo = !prefs.careTodo; refresh() },
             Triple("スマホ時間", prefs.careScreenTime) { prefs.careScreenTime = !prefs.careScreenTime; refresh() },
-            Triple("生活リズム", prefs.careRoutine) { prefs.careRoutine = !prefs.careRoutine; refresh() },
+            Triple("睡眠リズム", prefs.careRoutine) { prefs.careRoutine = !prefs.careRoutine; refresh() },
         ))
         group("リリのお仕事", "おかえり・通知は、くわしい設定が開きます", listOf(
             Triple("おかえり", prefs.homeEnabled) { onHome() },
