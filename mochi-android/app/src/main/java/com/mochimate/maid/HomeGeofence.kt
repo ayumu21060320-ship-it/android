@@ -203,6 +203,7 @@ class HomeBootReceiver : BroadcastReceiver() {
                 if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Maid3D.retry(context)
                 HomeGeofence.register(context)
                 GarbageAlarm.schedule(context)
+                DaySummary.schedule(context)
                 ScheduleAlarm.schedule(context)
             }
         }

@@ -152,6 +152,10 @@
             android:name=".GarbageReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".DaySummaryReceiver"
+            android:exported="false" />
+
         <service
             android:name=".FocusService"
             android:exported="false"

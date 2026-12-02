@@ -283,6 +283,7 @@ class MainActivity : Activity() {
         }
         MochiNotificationListener.ensureConnected(this)
         GarbageAlarm.schedule(this)
+        DaySummary.schedule(this)
         ScheduleAlarm.schedule(this)
         refresh()
         refreshTab()

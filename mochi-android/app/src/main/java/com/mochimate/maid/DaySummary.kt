@@ -1,0 +1,111 @@
+package com.mochimate.maid
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * 1日の終わり(23時)に、リリが「今日のまとめ」を届ける。食べた量・使ったお金・ひと言。
+ * スマホに通知で届けて、会話にも残す(アプリを開くとホームに出る)。ホーム画面のリリが見えていれば、吹き出しでも。
+ */
+object DaySummary {
+
+    const val HOUR = 23
+    private const val CHANNEL = "lili_day_summary"
+
+    data class Summary(val title: String, val kcalLine: String?, val moneyLine: String?, val comment: String) {
+        val text get() = listOfNotNull(kcalLine, moneyLine).joinToString("\n") + "\n" + comment
+    }
+
+    /** 今日のまとめを作る */
+    fun build(c: Context, day: LocalDate = LocalDate.now()): Summary {
+        val p = Prefs(c)
+        val z = ZoneId.systemDefault()
+        var kcalLine: String? = null
+        var moneyLine: String? = null
+        val comments = ArrayList<String>()
+        if (p.careCalorie) {
+            val cal = CalorieStore(c)
+            val all = cal.entries(java.util.Date.from(day.atStartOfDay(z).toInstant()))
+            val k = all.sumOf { it.kcal }
+            val meals = Meal.values().filter { m -> all.any { it.meal == m } }.joinToString("・") { it.label.removeSuffix("ごはん") }
+            kcalLine = "食べた量　${"%,d".format(k)} / ${"%,d".format(cal.goal)}kcal" + if (meals.isNotEmpty()) "（$meals）" else ""
+            comments += when {
+                all.isEmpty() -> "ごはんの記録がなかったです。食べたら教えてくださいね"
+                k > cal.goal + 300 -> "ちょっと食べすぎちゃいましたね。明日は少しひかえめに"
+                k < cal.goal / 2 -> "今日は少なめでした。ちゃんと食べてくださいね"
+                else -> "ごはんはちょうどいい感じでした♪"
+            }
+        }
+        if (p.careMoney) {
+            val m = MoneyStore(c)
+            val list = m.monthEntries(day.atTime(12, 0).atZone(z).toInstant().toEpochMilli())
+                .filter { !it.income && it.autoFrom != MoneyStore.FIXED && Instant.ofEpochMilli(it.time).atZone(z).toLocalDate() == day }
+            val spent = list.sumOf { it.amount }
+            val cats = list.groupBy { MoneyStore.normalizeCat(it.category) }.entries.sortedByDescending { e -> e.value.sumOf { it.amount } }.take(3).joinToString("・") { it.key }
+            moneyLine = "使ったお金　${MoneyStore.yen(spent)}" + if (cats.isNotEmpty()) "（$cats）" else ""
+            val daysLeft = day.lengthOfMonth() - day.dayOfMonth + 1
+            val perDay = (m.monthlyBudget - m.monthTotal() + spent) / daysLeft
+            comments += when {
+                list.isEmpty() -> "お金は使わなかったみたいです。えらいです！"
+                spent <= perDay -> "お金は目安（${MoneyStore.yen(perDay)}）の中でした♪"
+                else -> "お金は目安（${MoneyStore.yen(perDay)}）を少しこえちゃいました"
+            }
+        }
+        val comment = (comments.joinToString("。").let { if (it.isBlank()) "" else "$it。" }) + "今日もおつかれさまでした、${p.masterName}！"
+        return Summary("リリから今日のまとめ", kcalLine, moneyLine, comment.replace("。。", "。"))
+    }
+
+    /** 23時のお知らせを予約し直す */
+    fun schedule(c: Context) {
+        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        val pi = pending(c)
+        am.cancel(pi)
+        if (!Prefs(c).careCalorie && !Prefs(c).careMoney) return
+        var at = LocalDateTime.now().withHour(HOUR).withMinute(0).withSecond(0).withNano(0)
+        if (!at.isAfter(LocalDateTime.now())) at = at.plusDays(1)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi)
+    }
+
+    private fun pending(c: Context) = PendingIntent.getBroadcast(c, 60, Intent(c, DaySummaryReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** 23時になった: 通知を出して、会話に残し、リリが見えていれば吹き出しでも */
+    fun fire(c: Context) {
+        schedule(c) // 次の日の分
+        if (sp(c).getString("sent", "") == LocalDate.now().toString()) return
+        sp(c).edit().putString("sent", LocalDate.now().toString()).apply()
+        val s = build(c)
+        ChatStore(c).add(ChatMessage(false, "今日のまとめです♪\n" + s.text, System.currentTimeMillis()))
+        CareLog.add(c, "今日のまとめをお届けしました")
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "リリの今日のまとめ", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(c, 61, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        runCatching {
+            nm.notify(60, Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(s.title).setContentText(listOfNotNull(s.kcalLine, s.moneyLine).joinToString("　"))
+                .setStyle(Notification.BigTextStyle().bigText(s.text))
+                .setContentIntent(open).setAutoCancel(true).build())
+        }
+        OverlayService.say("今日のまとめ、届けておきました♪ おやすみ前に見てくださいね")
+    }
+
+    private fun sp(c: Context) = c.getSharedPreferences("mochi_day_summary", Context.MODE_PRIVATE)
+
+    /** ホームにまとめを出す時間か(23時〜朝5時) */
+    fun showing(now: LocalDateTime = LocalDateTime.now()) = now.hour >= HOUR || now.hour < 5
+}
+
+class DaySummaryReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = DaySummary.fire(context)
+}

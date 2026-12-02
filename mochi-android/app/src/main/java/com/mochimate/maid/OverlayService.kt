@@ -1034,7 +1034,8 @@ class OverlayService : Service() {
                 }
             }
             // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(お金・食事・歩数・明日のこと)
-            if (prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
+            // (夜のふり返りは、23時の「今日のまとめ」の通知にまとめた)
+            if (false && prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
                 DailyCare.mark(this@OverlayService, "evening")
                 prefs.lastDietReview = today // 食事のふり返りもここにまとめる
                 showDaily(DailyCare.evening(this@OverlayService), evening = true)
