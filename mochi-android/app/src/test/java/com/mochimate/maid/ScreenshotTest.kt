@@ -64,6 +64,13 @@ class ScreenshotTest {
         }
         Prefs(c).apply { careMoney = true; careSchedule = true; careTodo = true; careCalorie = true; careWeight = true; careCondition = true }
         TodoStore(c).apply { add("洗濯する"); add("レポートを出す") }
+        run {
+            val d0 = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            CareLog.add(c, "朝の段取りをお伝えしました", d0 + (7 * 60 + 10) * 60_000L)
+            CareLog.add(c, "出かける前に忘れものをお知らせしました", d0 + (8 * 60 + 20) * 60_000L)
+            CareLog.add(c, "PayPayの780円を家計簿につけました", d0 + (12 * 60 + 30) * 60_000L)
+            CareLog.add(c, "話してくれたことを記録しました（お昼・約500kcal）", d0 + (12 * 60 + 40) * 60_000L)
+        }
         ScheduleStore(c).put(Plan(1L, "歯医者", java.time.LocalDate.now(), java.time.LocalTime.of(23, 30), 30))
         val screens = listOf(
             "home" to MainActivity::class.java,

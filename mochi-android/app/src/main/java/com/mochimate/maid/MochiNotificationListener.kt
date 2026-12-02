@@ -63,6 +63,7 @@ class MochiNotificationListener : NotificationListenerService() {
                     val time = System.currentTimeMillis()
                     val category = MoneyStore.guessCategory(pay.store)
                     money.add(MoneyEntry(pay.amount, category, pay.store ?: label, time, label))
+                    CareLog.add(this, "${label}の${MoneyStore.yen(pay.amount)}を家計簿につけました")
                     val shown = OverlayService.showCard(
                         CardSpec(
                             icon = appIcon(pkg),

@@ -495,6 +495,9 @@ class OverlayService : Service() {
     /** 話題をふって、返事のボタンを出す。選ばれたら答えて、覚えておく */
     private fun startLiliTalk(t: LiliTalk.Talk) {
         LiliTalk.markShown(this, t)
+        if (t.id.startsWith("care_insight")) CareLog.add(this, "気づいたクセをお伝えしました")
+        else if (t.id.startsWith("care_week")) CareLog.add(this, "1週間のまとめをお伝えしました")
+        else if (t.id.startsWith("care_")) CareLog.add(this, "気になったので声をかけました")
         val care = t.id.startsWith("care_")
         // 気づかいは、AI がつながっていれば今日の様子やノートをふまえて言いかえる
         if (care) LiliBrain.phrase(this, t.line) { said -> showLiliTalk(t, said, care) } else showLiliTalk(t, t.line, care)
@@ -1018,6 +1021,7 @@ class OverlayService : Service() {
                 val nowMin = hour * 60 + now.get(java.util.Calendar.MINUTE)
                 if (nowMin - leave in -15..5) GoingOut.beforeLeaving(this@OverlayService)?.let { line ->
                     GoingOut.markReminded(this@OverlayService)
+                    CareLog.add(this@OverlayService, "出かける前に忘れものをお知らせしました")
                     body?.react()
                     talkLili(line)
                 }
@@ -1061,6 +1065,7 @@ class OverlayService : Service() {
 
     private fun showBedtime(n: Bedtime.Nudge) {
         Bedtime.mark(this)
+        CareLog.add(this, "寝る前に声をかけました")
         body?.react()
         LiliBrain.phrase(this, n.say) { said ->
             val actions = ArrayList<Pair<String, () -> Unit>>()
@@ -1081,6 +1086,8 @@ class OverlayService : Service() {
     /** 朝の段取り・夜のふり返りを、リリの吹き出しで出す */
     private fun showDaily(b: DailyCare.Brief, evening: Boolean) {
         if (rich != null || hidden) return
+        CareLog.add(this, if (evening) "今日のふり返りをしました" else "朝の段取りをお伝えしました")
+        if (evening && b.items.any { it.label == "ToDo" && it.value.contains("明日") }) CareLog.add(this, "残りのToDoを明日にまわしました")
         body?.react()
         LiliBrain.phrase(this, b.say) { said ->
             showRich(CardSpec(

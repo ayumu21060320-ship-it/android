@@ -44,6 +44,7 @@ object ScheduleAlarm {
     }
 
     private fun deliver(c: Context, p: Plan) {
+        CareLog.add(c, "「${p.title}」の前にお知らせしました")
         val name = Prefs(c).masterName
         val line = when {
             p.time == null -> "${name}、今日は「${p.title}」の日ですよ！"

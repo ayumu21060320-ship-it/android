@@ -90,10 +90,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         col.removeAllViews()
-        // リリ → 今日のこと(数字だけ) → お願い → 気づき → お世話メニュー
+        // リリと会話 → お願い → リリの今日のお仕事 → 気づき → リリの手帳(道具はここにしまう)
         hero()
-        todayStrip()
         requests()
+        workLog()
         highlight()
         menu()
         col.addView(text("お世話することを変える", 13f, sub).apply {
@@ -130,76 +130,32 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp))
         }
 
-    // ---------- 今日のこと(横にスクロール。数字を大きく、説明は短く) ----------
+    // ---------- リリの今日のお仕事(やったこと・これからやること) ----------
 
-    private data class Stat(val icon: Int, val color: Int, val value: String, val label: String, val onClick: () -> Unit)
-
-    private fun stats(): List<Stat> = buildList {
-        if (prefs.careWeather) {
-            val w = WeatherRepository.cachedToday(prefs)
-            when {
-                prefs.cityName == null -> add(Stat(R.drawable.ic_ms_sunny_fill, 0xFFF2A600.toInt(), "街を選ぶ", "天気", { Setup.cityDialog(a) { refresh() } }))
-                w == null -> { WeatherRepository.today(prefs) { if (it != null) refresh() } }
-                else -> {
-                    val rain = w.isRainy || w.rainChance >= 50
-                    add(Stat(if (rain) R.drawable.ic_ms_umbrella_fill else if (w.code <= 2) R.drawable.ic_ms_sunny_fill else R.drawable.ic_ms_cloud_fill,
-                        if (rain) 0xFF257DE0.toInt() else 0xFFF2A600.toInt(), "${w.temp.roundToInt()}℃", if (rain) "雨 ${w.rainChance}%" else w.label, { goSettings() }))
-                }
-            }
+    private fun workLog() {
+        val done = CareLog.today(a).takeLast(6)
+        val next = CareLog.upcoming(a).take(3)
+        val c = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(Color.WHITE, 22)
+            setPadding(px(16), px(14), px(16), px(12))
         }
-        if (prefs.careSchedule) {
-            val next = ScheduleStore(a).upcoming().firstOrNull { it.date == LocalDate.now() }
-            add(Stat(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), next?.timeText() ?: "なし", next?.title ?: "今日の予定", { open(ScheduleActivity::class.java) }))
+        c.addView(text("リリの今日のお仕事", 16f, ink, bold = true))
+        fun row(time: String, what: String, upcoming: Boolean) {
+            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(9), 0, 0) }
+            r.addView(View(a).apply { background = circle(if (upcoming) 0xFFE6DDE2.toInt() else a.getColor(R.color.accent)) },
+                LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(10) })
+            r.addView(text(time, 13f, sub).apply { minWidth = px(48) })
+            r.addView(text(what, 14f, if (upcoming) sub else ink), LinearLayout.LayoutParams(0, -2, 1f))
+            c.addView(r)
         }
-        if (prefs.careTodo) {
-            val left = TodoStore(a).today().count { !it.done }
-            add(Stat(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), if (left == 0) "なし" else "${left}つ", "ToDo 残り", { open(TodoActivity::class.java) }))
+        if (done.isEmpty() && next.isEmpty()) c.addView(text("今日はまだお仕事していません。スマホをそばに置いておいてくださいね♪", 13f, sub).apply { setPadding(0, px(8), 0, 0) })
+        done.forEach { row(it.clock, it.text, false) }
+        if (next.isNotEmpty()) {
+            c.addView(text("これから", 12f, sub, bold = true).apply { setPadding(0, px(12), 0, 0) })
+            next.forEach { (t, w) -> row(t, w, true) }
         }
-        if (prefs.careMoney) {
-            val m = MoneyStore(a)
-            val cal = Calendar.getInstance()
-            val daysLeft = cal.getActualMaximum(Calendar.DAY_OF_MONTH) - cal.get(Calendar.DAY_OF_MONTH) + 1
-            val left = m.monthlyBudget - m.monthTotal()
-            add(Stat(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(),
-                if (left >= 0) MoneyStore.yen(left / daysLeft) else "オーバー", if (left >= 0) "今日つかえる" else "今月の予算", { open(MoneyActivity::class.java) }))
-        }
-        if (prefs.careCalorie) {
-            val cal = CalorieStore(a)
-            add(Stat(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "%,d".format(cal.total().kcal), "kcal / ${"%,d".format(cal.goal)}", { open(CalorieActivity::class.java) }))
-        }
-        if (prefs.careSteps && StepCounter.hasSensor(a) && StepCounter.granted(a))
-            add(Stat(R.drawable.ic_ms_directions_walk_fill, 0xFF008A17.toInt(), "%,d".format(StepCounter.today(a)), "歩", { open(InsightsActivity::class.java) }))
-        if (prefs.careGarbage) GarbageStore(a).on(LocalDate.now()).firstOrNull()?.let { g ->
-            add(Stat(R.drawable.ic_ms_delete_fill, 0xFF9C9C9C.toInt(), g.name, "今日のゴミ", { open(GarbageActivity::class.java) }))
-        }
-        if (prefs.careWeight) WeightStore(a).latest()?.let { (_, kg) ->
-            add(Stat(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "$kg", "kg", { open(WeightActivity::class.java) }))
-        }
-    }
-
-    private fun todayStrip() {
-        val items = stats()
-        if (items.isEmpty()) return
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(4), px(4), px(10)) }
-        items.forEach { s ->
-            val c = LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL
-                background = round(Color.WHITE, 22)
-                elevation = px(2).toFloat()
-                setPadding(px(14), px(12), px(14), px(12))
-                setOnClickListener { s.onClick() }
-                pressable()
-            }
-            c.addView(iconCircle(s.icon, s.color, 34, 20))
-            c.addView(text(s.value, 20f, ink, bold = true).apply { setPadding(0, px(8), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            c.addView(text(s.label, 12f, sub).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            row.addView(c, LinearLayout.LayoutParams(px(112), -2).apply { marginEnd = px(10) })
-        }
-        col.addView(android.widget.HorizontalScrollView(a).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            addView(row)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }
 
     // ---------- リリの気づき(ひとつだけ大きく) ----------
@@ -234,7 +190,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     private fun menu() {
         val items = buildList {
-            add(Menu(R.drawable.ic_ms_chat_fill, 0xFFE8738C.toInt(), "リリと話す") { open(ChatActivity::class.java) })
             if (prefs.careSchedule) add(Menu(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表") { open(ScheduleActivity::class.java) })
             if (prefs.careTodo) add(Menu(R.drawable.ic_ms_task_alt_fill, 0xFF6A4CE2.toInt(), "ToDoリスト") { open(TodoActivity::class.java) })
             if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿") { open(MoneyActivity::class.java) })
@@ -252,7 +207,22 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             background = round(Color.WHITE, 24)
             setPadding(px(8), px(14), px(8), px(6))
         }
-        items.chunked(4).forEach { rowItems ->
+        // 見出し: リリの手帳(タップで開く・とじる)。道具はふだんしまっておく
+        val sp = a.getSharedPreferences("mochi_home", android.content.Context.MODE_PRIVATE)
+        val opened = sp.getBoolean("notebook_open", false)
+        val head = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(8), 0, px(8), px(if (opened) 8 else 6))
+            setOnClickListener { sp.edit().putBoolean("notebook_open", !opened).apply(); refresh() }
+        }
+        head.addView(iconCircle(R.drawable.ic_ms_edit_note_fill, 0xFFB07A4A.toInt(), 36, 20))
+        val ht = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, 0, 0) }
+        ht.addView(text("リリの手帳", 16f, ink, bold = true))
+        ht.addView(text("家計簿・食事・体重・予定・ToDo など、リリがつけている記録", 12f, sub))
+        head.addView(ht, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(text(if (opened) "とじる" else "ひらく", 13f, a.getColor(R.color.accent), bold = true))
+        box.addView(head)
+        if (opened) items.chunked(4).forEach { rowItems ->
             val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             rowItems.forEach { m ->
                 val cell = LinearLayout(a).apply {
@@ -317,7 +287,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         (maid.parent as? ViewGroup)?.removeView(maid)
         row.addView(maid, LinearLayout.LayoutParams(px(124), px(170)))
         val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        val bubble = text(heroLine(), 15f).apply {
+        val bubble = text(latestLine(), 15f).apply {
             background = round(Color.WHITE, 18)
             elevation = px(2).toFloat()
             setPadding(px(14), px(12), px(14), px(12))
@@ -325,20 +295,42 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         right.addView(bubble)
         val buttons = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        buttons.addView(text("話す", 14f, Color.WHITE, bold = true).apply {
-            background = round(a.getColor(R.color.accent), 20)
-            setPadding(px(18), px(8), px(18), px(8))
-            setOnClickListener { open(ChatActivity::class.java) }
-            pressable()
-        })
         val running = OverlayService.isRunning
         buttons.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
-            setPadding(px(12), px(8), px(4), px(8))
+            setPadding(px(4), px(4), px(4), px(4))
             setOnClickListener { toggleOverlay() }
         })
         right.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
         row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(4) })
         c.addView(row)
+        // その場で返事ができる入力欄(送るとチャットで続きを話す)
+        val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(10), 0, 0) }
+        val input = android.widget.EditText(a).apply {
+            hint = "リリに返事する…"
+            textSize = 15f
+            setTextColor(ink)
+            setHintTextColor(sub)
+            background = round(Color.WHITE, 22)
+            setPadding(px(16), px(10), px(16), px(10))
+            maxLines = 3
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setSingleLine(false)
+        }
+        fun send() {
+            val t = input.text.toString().trim()
+            if (t.isEmpty()) { open(ChatActivity::class.java); return }
+            input.setText("")
+            a.startActivity(Intent(a, ChatActivity::class.java).putExtra(ChatActivity.EXTRA_SEND, t).putExtra(ChatActivity.EXTRA_OPENER, bubble.text.toString()))
+        }
+        input.setOnEditorActionListener { _, _, _ -> send(); true }
+        inputRow.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        inputRow.addView(text("送る", 14f, Color.WHITE, bold = true).apply {
+            background = round(a.getColor(R.color.accent), 20)
+            setPadding(px(16), px(10), px(16), px(10))
+            setOnClickListener { send() }
+            pressable()
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+        c.addView(inputRow)
         maid.setOnClickListener {
             (maid as MaidBody).react()
             bubble.text = MochiLines.random(prefs.masterName)
@@ -370,6 +362,15 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun release() {
         (heroView as? Maid3DView)?.release()
         heroView = null
+    }
+
+    /** 一番上のリリのひと言: さっきまで話していたら、その続き。なければ今日のひと言 */
+    private fun latestLine(): String {
+        val last = ChatStore(a).messages().lastOrNull()
+        // 「つけておきました」などの記録の知らせは、会話の続きとしては出さない
+        val record = Regex("つけておきました|入れておきました|記録しておきました|取り消しました|もうつけてあります")
+        if (last != null && !last.fromUser && !record.containsMatchIn(last.text) && System.currentTimeMillis() - last.time < 3 * 3_600_000L) return last.text
+        return heroLine()
     }
 
     /** リリのひと言: あいさつ + 今日いちばん大事なこと(1つ) */

@@ -124,10 +124,12 @@ object HomeGeofence {
             val usualBack = Routine.today(c).back
             val nowMin = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
             if (!test && usualBack != null && nowMin - usualBack >= 60) line = "今日はいつもより遅かったですね…おつかれさまでした。\n$line"
+            if (!test) CareLog.add(c, "おかえりを言いました")
             deliver(c, line, "🏠 おかえりなさいませ")
         } else {
             // いってらっしゃい: 天気がわかれば傘のことも言う。
             // 外に出るとネットが使えないことがあるので、家にいる間に取っておいた今日の天気を使う
+            if (!test) CareLog.add(c, "いってらっしゃいを言いました")
             // 傘・電池・ゴミ・これからの予定も、戻れるうちに伝える
             val cached = WeatherRepository.cachedToday(p)
             if (cached != null) {

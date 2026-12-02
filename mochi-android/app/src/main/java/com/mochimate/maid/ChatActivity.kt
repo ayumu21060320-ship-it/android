@@ -141,13 +141,23 @@ class ChatActivity : Activity() {
         }
         typing.text = statusText()
         if (intent?.getBooleanExtra(EXTRA_VOICE, false) == true) list.post { startConversation() }
+        // ホームの入力欄から来た時: その文をそのまま送る(リリのひと言があれば先に残す)
+        val fromHome = intent?.getStringExtra(EXTRA_SEND) != null
+        intent?.getStringExtra(EXTRA_SEND)?.let { text ->
+            intent.removeExtra(EXTRA_SEND)
+            intent.getStringExtra(EXTRA_OPENER)?.let { o ->
+                intent.removeExtra(EXTRA_OPENER)
+                if (store.messages().lastOrNull()?.text != o) addBubble(ChatMessage(false, o, System.currentTimeMillis()), save = true)
+            }
+            list.post { sendText(text) }
+        }
         // ホーム画面でリリが話しかけて「話す」で来た時: その一言から会話を始める
         val opener = intent?.getStringExtra(EXTRA_OPENER)
         if (opener != null) {
             intent.removeExtra(EXTRA_OPENER)
             addBubble(ChatMessage(false, opener, System.currentTimeMillis()), save = true)
             scrollDown()
-        } else if (intent?.getStringExtra(EXTRA_CARE) == null && intent?.getBooleanExtra(EXTRA_VOICE, false) != true) {
+        } else if (!fromHome && intent?.getStringExtra(EXTRA_CARE) == null && intent?.getBooleanExtra(EXTRA_VOICE, false) != true) {
             // しばらく(2時間)話していなければ、リリのほうから話しかける
             val last = store.messages().lastOrNull()?.time ?: 0L
             if (System.currentTimeMillis() - last > 2 * 3_600_000L && Prefs(this).aiChat && !waiting) {
@@ -333,6 +343,7 @@ class ChatActivity : Activity() {
     private fun addRecordCard(s: ChatRecord.Suggestion) {
         val done = runCatching { s.save() }.getOrNull() ?: return
         store.add(ChatMessage(false, done.message, System.currentTimeMillis()))
+        CareLog.add(this, "話してくれたことを記録しました（" + done.message.substringAfter("！").trim().take(24) + "）")
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -439,6 +450,8 @@ class ChatActivity : Activity() {
         const val EXTRA_VOICE = "voice"
         const val EXTRA_CARE = "care"
         const val EXTRA_OPENER = "opener"
+        /** ホームの入力欄から来た時: この文を送る */
+        const val EXTRA_SEND = "send"
         const val EXTRA_CARE_ANSWER = "care_answer"
         private const val REQ_MIC = 7304
     }
