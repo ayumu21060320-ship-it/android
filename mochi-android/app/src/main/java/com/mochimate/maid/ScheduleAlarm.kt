@@ -47,6 +47,7 @@ object ScheduleAlarm {
         CareLog.add(c, "「${p.title}」の前にお知らせしました")
         val name = Prefs(c).masterName
         val line = when {
+            p.remindBefore == 0 && p.time != null -> "${name}、「${p.title}」の時間ですよ！"
             p.time == null -> "${name}、今日は「${p.title}」の日ですよ！"
             p.date == LocalDate.now() && p.remindBefore >= 60 -> "${name}、${p.timeText()}から「${p.title}」ですよ。忘れないでくださいね！"
             else -> "${name}、${p.timeText()}から「${p.title}」ですよ！そろそろ準備しましょう"

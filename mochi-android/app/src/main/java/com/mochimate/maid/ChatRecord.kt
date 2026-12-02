@@ -85,6 +85,30 @@ object ChatRecord {
     }
 
     /** 食品の一覧にない食事: AI で見積もる。AI がなければ、知っているお店の1食の目安 */
+    /**
+     * 「30分後に洗濯物を取りこむって教えて」「1時間後に起こして」: 時間がたったら、リリから知らせに来る。
+     */
+    fun reminder(c: Context, raw: String): Suggestion? {
+        val t = VoiceParser.normalize(raw)
+        val m = Regex("(\\d+)(分|時間)(半)?(後|ご)").find(t) ?: return null
+        if (!Regex("教えて|知らせて|起こして|声(を)?かけて|リマインド|思い出させて|言って|呼んで").containsMatchIn(t)) return null
+        val n = m.groupValues[1].toIntOrNull() ?: return null
+        var mins = if (m.groupValues[2] == "時間") n * 60 else n
+        if (m.groupValues[3] == "半") mins += 30
+        if (mins !in 1..(24 * 60)) return null
+        val title = t.replace(m.value, "")
+            .replace(Regex("(って|と)?(教えて|知らせて|起こして|声(を)?かけて|リマインドして|リマインド|思い出させて|言って|呼んで)(ね|ください|くれる|ほしい|ちょうだい)?[!！。]*$"), "")
+            .replace(Regex("^[にのでは、]+|[にのでは、]+$"), "").trim().ifEmpty { if (t.contains("起こして")) "起きる" else "お知らせ" }.take(30)
+        val at = java.time.LocalDateTime.now().plusMinutes(mins.toLong())
+        return Suggestion("") {
+            val id = System.currentTimeMillis()
+            ScheduleStore(c).put(Plan(id, title, at.toLocalDate(), at.toLocalTime().withSecond(0).withNano(0), 0))
+            ScheduleAlarm.schedule(c)
+            val when_ = if (mins >= 60) "${mins / 60}時間" + (if (mins % 60 > 0) "${mins % 60}分" else "") else "${mins}分"
+            Done("わかりました！${when_}後（${"%d:%02d".format(at.hour, at.minute)}）に「$title」って声をかけますね") { ScheduleStore(c).remove(id); ScheduleAlarm.schedule(c) }
+        }
+    }
+
     private val MENU_WORDS = Regex("定食|丼|セット|ランチ|ラーメン|そば|うどん|カレー|バーガー|寿司|ご飯|ごはん|食べ")
 
     /** 食事をつけた時のリリのひと言。お店のサイトで調べた時は、そう伝える */
@@ -115,6 +139,7 @@ object ChatRecord {
         if (text.endsWith("？") || text.endsWith("?") || text.length > 80) return null
         val prefs = Prefs(c)
         correction(c, text)?.let { return it }
+        reminder(c, text)?.let { return it }
         // 「大戸屋でチキンかあさん煮定食」のように、食べたと言わなくても外食のメニューなら食事としてつける
         val parsed = VoiceParser.parse(text)
         if (parsed is VoiceParser.Result.Unknown && AutoMeal.chainIn(text) != null && Regex("定食|丼|セット|ランチ|ラーメン|そば|うどん|カレー|バーガー|寿司|ご飯|ごはん").containsMatchIn(text)) {

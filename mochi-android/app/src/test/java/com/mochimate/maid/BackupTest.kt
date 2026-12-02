@@ -233,3 +233,15 @@ class DiningTest {
         assertTrue(d2.message, d2.message.contains("kcal"))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class ReminderTest {
+    @Test fun relative() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val d = ChatRecord.detect(c, "30分後に洗濯物を取りこむって教えて")!!.save()
+        println(d.message)
+        assertTrue(d.message, d.message.contains("洗濯物を取りこむ"))
+        assertTrue(ChatRecord.detect(c, "1時間後に起こして")!!.save().message.contains("1時間後"))
+        assertEquals(null, ChatRecord.reminder(c, "30分後に駅に着く"))
+    }
+}
