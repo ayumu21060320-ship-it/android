@@ -228,7 +228,7 @@ object LiliBrain {
                     "- 前の会話の続き（その後どうなったか、聞きそびれたこと）\n- 今日の様子（時間・天気・記録・気づいたクセ）\n- ノートに書いてあるご主人様のこと\n- リリ自身のちょっとした出来事\n" +
                     "あいさつだけで終わらせず、相手が返しやすい一言にする。1行、40文字くらいまで。吹き出し1つ分だけを出力。\n" +
                     (if (recentOpeners.isNotBlank()) "最近こう話しかけたので、同じ話題はさける：$recentOpeners" else "")
-                val hist = history(store, prefs.aiKeyAt).toMutableList()
+                val hist = history(store, prefs.aiKeyAt, endWithUser = false).toMutableList()
                 if (hist.isNotEmpty() && hist.last().first) hist[hist.size - 1] = true to (hist.last().second + "\n\n" + ask) else hist += true to ask
                 val r = ask(context, LiliPersona.SYSTEM, situation(context, store), hist, 150L)
                 if (r.refused || r.cut) null
@@ -262,16 +262,25 @@ object LiliBrain {
             .ifEmpty { listOf("…えへへ") }
 
     /** 最近の会話(最大24件)。ご主人様から始まり、交互になるようにまとめる */
-    private fun history(store: ChatStore, since: Long = 0L): List<Pair<Boolean, String>> {
+    internal fun history(store: ChatStore, since: Long = 0L, endWithUser: Boolean = true): List<Pair<Boolean, String>> {
         val out = ArrayList<Pair<Boolean, String>>()
         // AI とつなぐ前(練習の返事・「API キーを入れて」)の会話は読ませない。リリが「まだ話せない」と勘違いするため
         val offline = Regex("API ?キー|お話しする準備|練習の返事")
-        for (m in store.messages().filter { it.time >= since && !(!it.fromUser && offline.containsMatchIn(it.text)) }.takeLast(24)) {
+        val msgs = store.messages().filter { it.time >= since && !(!it.fromUser && offline.containsMatchIn(it.text)) }.takeLast(24)
+        val fmt = SimpleDateFormat("M/d H:mm", Locale.JAPAN)
+        var prev = 0L
+        for (m in msgs) {
+            // 時間があいた所には日時をつける(昨日の話と今の話を取りちがえないように)
+            val text = if (m.time - prev > 3 * 3_600_000L) "（${fmt.format(Date(m.time))}）" + m.text else m.text
+            prev = m.time
             if (out.isNotEmpty() && out.last().first == m.fromUser) {
-                out[out.size - 1] = m.fromUser to (out.last().second + "\n" + m.text)
-            } else out += m.fromUser to m.text
+                out[out.size - 1] = m.fromUser to (out.last().second + "\n" + text)
+            } else out += m.fromUser to text
         }
         while (out.isNotEmpty() && !out.first().first) out.removeAt(0)
+        // 最後はご主人様の言葉で終わるようにする(記録の報告が後ろについていると、返事がうまく作れないため。
+        // 記録したことは【いまアプリがやったこと】で伝えている)
+        if (endWithUser) while (out.isNotEmpty() && !out.last().first) out.removeAt(out.size - 1)
         return out
     }
 
@@ -288,6 +297,11 @@ object LiliBrain {
             val cal = CalorieStore(context)
             val t = cal.total()
             b.append("【今日のごはん】${t.kcal}kcal / 目標${cal.goal}kcal、たんぱく質${t.p.roundToInt()}g\n")
+            // 何を食べたか(聞かれた時に作り話をしないように)
+            runCatching { cal.entries(Date()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { es ->
+                b.append("【今日食べた物（記録）】" + es.groupBy { it.meal }.entries.joinToString("／") { (m, l) ->
+                    m.label + "：" + l.joinToString("・") { "${it.name}${it.kcal}kcal" } } + "\n")
+            }
         }
         if (prefs.careWeight) WeightStore(context).latest()?.let { b.append("【体重】${it.second}kg（${it.first}）\n") }
         if (prefs.careCondition) {
@@ -297,6 +311,12 @@ object LiliBrain {
         if (prefs.careMoney) {
             val m = MoneyStore(context)
             b.append("【今月使ったお金】${MoneyStore.yen(m.monthTotal())} / 予算${MoneyStore.yen(m.monthlyBudget)}\n")
+            val today = java.time.LocalDate.now()
+            runCatching { m.monthEntries().filter { !it.income && it.autoFrom != MoneyStore.FIXED &&
+                java.time.Instant.ofEpochMilli(it.time).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today } }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }?.let { es ->
+                    b.append("【今日使ったお金（記録）】" + es.takeLast(8).joinToString("・") { "${it.memo.ifBlank { it.category }}${MoneyStore.yen(it.amount)}" } + "\n")
+                }
         }
         runCatching { Routine.history(context, 2)[java.time.LocalDate.now()] }.getOrNull()?.let { r ->
             r.sleepMinutes?.let { b.append("【ゆうべの睡眠】${it / 60}時間${it % 60}分くらい（画面が消えていた時間から）\n") }

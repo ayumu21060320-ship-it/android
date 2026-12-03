@@ -363,3 +363,29 @@ class ReceiptFoodTest {
         assertEquals(180, PriceLookup.find(c, "イギリストースト", null)!!.yen)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+class ChatHistoryTest {
+    private val c get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test fun historyEndsWithUserEvenAfterRecordReport() {
+        val s = ChatStore(c)
+        val now = System.currentTimeMillis()
+        s.add(ChatMessage(true, "ジャイアントコーンは間食で", now))
+        s.add(ChatMessage(false, "間食に直しておきました！", now + 5))
+        val h = LiliBrain.history(s)
+        org.junit.Assert.assertTrue(h.isNotEmpty())
+        org.junit.Assert.assertTrue(h.last().first)
+    }
+
+    @Test fun oldMessagesGetTimeMark() {
+        val s = ChatStore(c)
+        val now = System.currentTimeMillis()
+        s.add(ChatMessage(true, "パン食べた", now - 20 * 3_600_000L))
+        s.add(ChatMessage(false, "いいですね！", now - 20 * 3_600_000L + 1000))
+        s.add(ChatMessage(true, "おはよう", now))
+        val h = LiliBrain.history(s)
+        org.junit.Assert.assertTrue(h.first().second.startsWith("（"))
+        org.junit.Assert.assertTrue(h.last().second.startsWith("（"))
+    }
+}
