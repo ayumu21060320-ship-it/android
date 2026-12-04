@@ -238,7 +238,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     nbLabel(p, "次の予定"); nbRow(p, "${dayText(it.date)}　${it.title}", it.timeText())
                 }
             })
-            if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿", { open(MoneyActivity::class.java) }) { p ->
+            if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿", { open(MoneyReportActivity::class.java) }) { p ->
                 val list = MoneyStore(c).monthEntries().filter { !it.income && java.time.Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() == today }.sortedBy { it.time }
                 val total = list.sumOf { it.amount }
                 if (list.isEmpty()) { nbRow(p, "今日使ったお金", "0円", big = true); nbEmpty(p, "今日はまだ使っていません"); return@Menu }
@@ -248,7 +248,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 nbLabel(p, "今日の記録")
                 list.forEach { nbRow(p, "${hhmmOf(it.time)}　${it.memo.ifBlank { it.category }}", MoneyStore.yen(it.amount), dot = MoneyStore.cat(MoneyStore.normalizeCat(it.category)).color) }
             })
-            if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録", { open(CalorieActivity::class.java) }) { p ->
+            if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録", { MonthLogActivity.open(a, MonthLogActivity.FOOD) }) { p ->
                 val st = CalorieStore(c)
                 val list = st.todayEntries()
                 val k = list.sumOf { it.kcal }
@@ -264,7 +264,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 if (list.isEmpty()) nbEmpty(p, "まだ記録がありません")
                 list.forEach { nbRow(p, "${it.meal.emoji} ${it.name}", "${it.kcal}kcal") }
             })
-            if (prefs.careWeight) add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録", { open(WeightActivity::class.java) }) { p ->
+            if (prefs.careWeight) add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録", { MonthLogActivity.open(a, MonthLogActivity.WEIGHT) }) { p ->
                 val w = WeightStore(c)
                 val all = w.all()
                 val todayW = all.lastOrNull { it.first == today }
@@ -280,9 +280,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 }
                 w.target?.let { nbRow(p, "目標", "%.1fkg".format(it)) }
             })
-            if (prefs.careCondition) add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分", { ConditionStore.dialog(a) { refresh() } }) { p ->
+            if (prefs.careCondition) add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分", { MonthLogActivity.open(a, MonthLogActivity.MOOD) }) { p ->
                 val v = ConditionStore(c).get()
-                if (v.body == null && v.mood == null) { nbEmpty(p, "今日はまだつけていません。「くわしく見る」からつけられます"); return@Menu }
+                if (v.body == null && v.mood == null) { nbEmpty(p, "今日はまだつけていません。「くわしく見る」の右上からつけられます"); return@Menu }
                 nbRow(p, "体の調子", ConditionStore.face(v.body), big = true)
                 nbRow(p, "気分", ConditionStore.face(v.mood), big = true)
             })
