@@ -190,77 +190,98 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }
 
-    // ---------- お世話メニュー(丸いアイコンを4列で) ----------
+    // ---------- リリの手帳(アイコンを横に並べて、えらんだ記録の今の様子を下に出す) ----------
 
-    private data class Menu(val icon: Int, val color: Int, val label: String, val value: String, val sub: String?, val onClick: () -> Unit)
+    private data class Info(val value: String, val sub: String?, val lines: List<String>)
+    private data class Menu(val icon: Int, val color: Int, val label: String, val onClick: () -> Unit, val info: () -> Info)
+
+    private fun dayText(d: java.time.LocalDate): String {
+        val today = java.time.LocalDate.now()
+        return when (d) {
+            today -> "今日"; today.plusDays(1) -> "明日"; today.minusDays(1) -> "きのう"
+            else -> "${d.monthValue}/${d.dayOfMonth}(${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.JAPAN)})"
+        }
+    }
 
     private fun menu() {
         val c = a
         val today = java.time.LocalDate.now()
-        // 中身を調べるのは手帳を開いている時だけ
-        val items by lazy { buildList {
-            if (prefs.careSchedule) {
-                val next = runCatching { ScheduleStore(c).upcoming().sortedWith(compareBy({ it.date }, { it.time ?: java.time.LocalTime.MIN })).firstOrNull() }.getOrNull()
-                val v = next?.let { p -> (when (p.date) { today -> "今日"; today.plusDays(1) -> "明日"; else -> "${p.date.monthValue}/${p.date.dayOfMonth}" }) + " " + p.timeText() } ?: "予定なし"
-                add(Menu(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表", v, next?.title) { open(ScheduleActivity::class.java) })
-            }
-            if (prefs.careMoney) {
+        val items = buildList {
+            if (prefs.careSchedule) add(Menu(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表", { open(ScheduleActivity::class.java) }) {
+                val up = ScheduleStore(c).upcoming().sortedWith(compareBy({ it.date }, { it.time ?: java.time.LocalTime.MIN }))
+                val next = up.firstOrNull()
+                Info(next?.let { dayText(it.date) + " " + it.timeText() } ?: "予定なし", next?.title,
+                    up.drop(1).take(3).map { "${dayText(it.date)} ${it.timeText()}　${it.title}" })
+            })
+            if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿", { open(MoneyActivity::class.java) }) {
                 val m = MoneyStore(c)
-                add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿",
-                    "今月 " + MoneyStore.yen(m.monthTotal()), "今日 " + MoneyStore.yen(m.todayTotal())) { open(MoneyActivity::class.java) })
-            }
-            if (prefs.careCalorie) {
-                val k = CalorieStore(c).todayTotal()
-                add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録",
-                    if (k > 0) "今日 ${"%,d".format(k)}kcal" else "今日はまだ", null) { open(CalorieActivity::class.java) })
-            }
-            if (prefs.careWeight) {
+                Info("今月 " + MoneyStore.yen(m.monthTotal()), "今日 " + MoneyStore.yen(m.todayTotal()),
+                    m.byCategory().take(3).map { "${it.first}　${MoneyStore.yen(it.second)}" })
+            })
+            if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録", { open(CalorieActivity::class.java) }) {
+                val st = CalorieStore(c)
+                val list = st.todayEntries()
+                val k = list.sumOf { it.kcal }
+                Info(if (list.isNotEmpty()) "今日 ${"%,d".format(k)}kcal" else "今日はまだ", if (list.isNotEmpty()) "${list.size}品" else null,
+                    list.takeLast(3).reversed().map { "${it.meal.label}　${it.name}　${it.kcal}kcal" })
+            })
+            if (prefs.careWeight) add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録", { open(WeightActivity::class.java) }) {
                 val w = WeightStore(c)
                 val last = w.latest()
                 val d = w.diffFromPrevious()
-                add(Menu(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録",
-                    last?.let { "%.1fkg".format(it.second) } ?: "まだ記録なし",
-                    last?.let { l -> (if (l.first == today) "今日" else "${l.first.monthValue}/${l.first.dayOfMonth}") +
-                        (d?.let { "・前回より${if (it > 0) "+" else if (it < 0) "−" else "±"}${"%.1f".format(kotlin.math.abs(it))}kg" } ?: "") }) { open(WeightActivity::class.java) })
-            }
-            if (prefs.careCondition) {
-                val day = ConditionStore(c).get()
-                val v = if (day.body == null && day.mood == null) "今日はまだ" else "体 ${ConditionStore.face(day.body)}　気分 ${ConditionStore.face(day.mood)}"
-                add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分", v, null) { ConditionStore.dialog(a) { refresh() } })
-            }
-            if (prefs.careRoutine) {
-                val r = runCatching { Routine.today(c) }.getOrNull()
-                val v = if (r?.sleep != null || r?.wake != null) "${Routine.hhmm(r.sleep)} 〜 ${Routine.hhmm(r.wake)}" else "しらべ中"
-                add(Menu(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "睡眠リズム", v, r?.sleepMinutes?.let { "いつもの睡眠 " + FocusStore.hm(it) }) { open(RoutineActivity::class.java) })
-            }
-            if (prefs.careScreenTime) {
-                val v = if (ScreenTime.granted(c)) "今日 " + ScreenTime.hm(runCatching { ScreenTime.today(c).sumOf { it.second } }.getOrDefault(0L)) else "許可がまだ"
-                add(Menu(R.drawable.ic_ms_mobile_fill, 0xFFEC4647.toInt(), "スマホ時間", v, null) { open(ScreenTimeActivity::class.java) })
-            }
-            if (prefs.careGarbage) {
+                Info(last?.let { "%.1fkg".format(it.second) } ?: "まだ記録なし",
+                    last?.let { l -> dayText(l.first) + (d?.let { "・前回より${if (it > 0) "+" else if (it < 0) "−" else "±"}${"%.1f".format(kotlin.math.abs(it))}kg" } ?: "") },
+                    listOfNotNull(w.target?.let { "目標 %.1fkg".format(it) }) +
+                        w.all().dropLast(1).takeLast(2).reversed().map { "${dayText(it.first)}　%.1fkg".format(it.second) })
+            })
+            if (prefs.careCondition) add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分", { ConditionStore.dialog(a) { refresh() } }) {
+                val st = ConditionStore(c)
+                val day = st.get()
+                Info(if (day.body == null && day.mood == null) "今日はまだ" else "体 ${ConditionStore.face(day.body)}　気分 ${ConditionStore.face(day.mood)}", null,
+                    (1..3).map { today.minusDays(it.toLong()) }.map { it to st.get(it) }.filter { it.second.body != null || it.second.mood != null }
+                        .map { (d, v) -> "${dayText(d)}　体 ${ConditionStore.face(v.body)}　気分 ${ConditionStore.face(v.mood)}" })
+            })
+            if (prefs.careRoutine) add(Menu(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "睡眠リズム", { open(RoutineActivity::class.java) }) {
+                val r = Routine.today(c)
+                val known = r.sleep != null || r.wake != null
+                Info(if (known) "${Routine.hhmm(r.sleep)} 〜 ${Routine.hhmm(r.wake)}" else "しらべ中",
+                    r.sleepMinutes?.let { "いつもの睡眠 " + FocusStore.hm(it) },
+                    listOf(false to "平日", true to "休日").map { (we, n) -> val u = Routine.usual(c, we); "$n　寝る ${Routine.hhmm(u.sleep)}・起きる ${Routine.hhmm(u.wake)}" })
+            })
+            if (prefs.careScreenTime) add(Menu(R.drawable.ic_ms_mobile_fill, 0xFFEC4647.toInt(), "スマホ時間", { open(ScreenTimeActivity::class.java) }) {
+                if (!ScreenTime.granted(c)) Info("許可がまだ", "タップして設定できます", emptyList()) else {
+                    val apps = ScreenTime.today(c)
+                    Info("今日 " + ScreenTime.hm(apps.sumOf { it.second }), null,
+                        apps.take(3).map { "${ScreenTime.label(c, it.first)}　${ScreenTime.hm(it.second)}" })
+                }
+            })
+            if (prefs.careGarbage) add(Menu(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し日", { open(GarbageActivity::class.java) }) {
                 val g = GarbageStore(c)
-                val hit = (0..6).asSequence().map { today.plusDays(it.toLong()) }.map { it to g.on(it) }.firstOrNull { it.second.isNotEmpty() }
-                val v = hit?.let { (d, rules) ->
-                    (when (d) { today -> "今日"; today.plusDays(1) -> "明日"; else -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.JAPAN) + "曜" }) + " " + GarbageStore.names(rules)
-                } ?: if (g.rules().isEmpty()) "まだ登録なし" else "1週間はなし"
-                add(Menu(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し日", v, null) { open(GarbageActivity::class.java) })
-            }
-            if (prefs.careFocus) {
-                val m = FocusStore(c).minutesOn(today)
-                add(Menu(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中タイマー", if (m > 0) "今日 " + FocusStore.hm(m) else "今日はまだ", null) { open(FocusActivity::class.java) })
-            }
-        } }
+                val hits = (0..13).map { today.plusDays(it.toLong()) }.map { it to g.on(it) }.filter { it.second.isNotEmpty() }
+                val first = hits.firstOrNull()
+                Info(first?.let { dayText(it.first) } ?: if (g.rules().isEmpty()) "まだ登録なし" else "2週間はなし",
+                    first?.let { GarbageStore.names(it.second) },
+                    hits.drop(1).take(3).map { "${dayText(it.first)}　${GarbageStore.names(it.second)}" })
+            })
+            if (prefs.careFocus) add(Menu(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中タイマー", { open(FocusActivity::class.java) }) {
+                val st = FocusStore(c)
+                val m = st.minutesOn(today)
+                val week = st.lastWeek().sumOf { it.second }
+                Info(if (m > 0) "今日 " + FocusStore.hm(m) else "今日はまだ", if (m > 0) "${st.countOn(today)}回" else null,
+                    listOf("この1週間　" + FocusStore.hm(week)))
+            })
+        }
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             background = round(Color.WHITE, 24)
-            setPadding(px(8), px(14), px(8), px(6))
+            setPadding(px(8), px(14), px(8), px(10))
         }
-        // 見出し: リリの手帳(タップで開く・とじる)。道具はふだんしまっておく
+        // 見出し: リリの手帳(タップで開く・とじる)
         val sp = a.getSharedPreferences("mochi_home", android.content.Context.MODE_PRIVATE)
         val opened = sp.getBoolean("notebook_open", false)
         val head = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(8), 0, px(8), px(if (opened) 8 else 6))
+            setPadding(px(8), 0, px(8), px(if (opened) 10 else 4))
             setOnClickListener { sp.edit().putBoolean("notebook_open", !opened).apply(); refresh() }
         }
         head.addView(iconCircle(R.drawable.ic_ms_edit_note_fill, 0xFFB07A4A.toInt(), 36, 20))
@@ -270,33 +291,52 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         head.addView(ht, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(text(if (opened) "とじる" else "ひらく", 13f, a.getColor(R.color.accent), bold = true))
         box.addView(head)
-        // 2列のタイル: アイコンと名前、その下に今の様子(開かなくても分かるように)
-        if (opened) items.chunked(2).forEach { rowItems ->
-            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-            rowItems.forEachIndexed { i, m ->
-                val cell = LinearLayout(a).apply {
+        if (opened && items.isNotEmpty()) {
+            // アイコンの列(横にスクロール)。タップすると下の中身が切りかわる
+            val tabs = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(px(4), 0, px(4), 0) }
+            val scroller = android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
+            box.addView(scroller, LinearLayout.LayoutParams(-1, -2))
+            val panel = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            box.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(4), px(8), px(4), 0) })
+            val cells = ArrayList<android.widget.FrameLayout>()
+            fun show(i: Int) {
+                val m = items[i]
+                sp.edit().putString("notebook_tab", m.label).apply()
+                cells.forEachIndexed { j, cell ->
+                    val it = items[j]
+                    cell.background = circle(if (j == i) it.color else tint(it.color))
+                    (cell.getChildAt(0) as android.widget.ImageView).setColorFilter(if (j == i) Color.WHITE else it.color)
+                }
+                panel.removeAllViews()
+                val info = runCatching { m.info() }.getOrElse { Info("読み込めませんでした", null, emptyList()) }
+                val card = LinearLayout(a).apply {
                     orientation = LinearLayout.VERTICAL
                     background = round(tint(m.color, 0x14), 18)
-                    setPadding(px(12), px(10), px(10), px(12))
+                    setPadding(px(16), px(12), px(14), px(14))
                     setOnClickListener { m.onClick() }
                     pressable()
                 }
                 val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                top.addView(iconCircle(m.icon, m.color, 30, 17))
-                top.addView(text(m.label, 13f, sub, bold = true).apply { setPadding(px(8), 0, 0, 0); maxLines = 1 })
-                cell.addView(top)
-                cell.addView(text(m.value, 16f, ink, bold = true).apply {
-                    setPadding(0, px(8), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                cell.addView(text(m.sub ?: " ", 12f, sub).apply {
-                    setPadding(0, px(2), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                r.addView(cell, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                    if (i == 0) marginEnd = px(5) else marginStart = px(5)
-                })
+                top.addView(text(m.label, 13f, m.color, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(text("ひらく ›", 13f, a.getColor(R.color.accent), bold = true))
+                card.addView(top)
+                card.addView(text(info.value, 22f, ink, bold = true).apply { setPadding(0, px(4), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                info.sub?.let { card.addView(text(it, 13f, sub).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
+                if (info.lines.isNotEmpty()) {
+                    card.addView(View(a).apply { setBackgroundColor(tint(m.color, 0x33)) }, LinearLayout.LayoutParams(-1, px(1)).apply { setMargins(0, px(10), 0, px(6)) })
+                    info.lines.forEach { l -> card.addView(text(l, 14f, ink).apply { setPadding(0, px(3), 0, px(3)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }) }
+                }
+                panel.addView(card)
             }
-            if (rowItems.size == 1) r.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(5) })
-            box.addView(r, LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(6), 0, px(6), px(10)) })
+            items.forEachIndexed { i, m ->
+                val cell = iconCircle(m.icon, m.color, 44, 24) as android.widget.FrameLayout
+                cell.contentDescription = m.label
+                cell.setOnClickListener { show(i) }
+                cells += cell
+                tabs.addView(cell, LinearLayout.LayoutParams(px(44), px(44)).apply { setMargins(px(4), 0, px(4), 0) })
+            }
+            val saved = sp.getString("notebook_tab", null)
+            show(items.indexOfFirst { it.label == saved }.takeIf { it >= 0 } ?: 0)
         }
         col.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }
