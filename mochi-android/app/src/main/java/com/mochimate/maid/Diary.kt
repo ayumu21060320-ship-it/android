@@ -26,6 +26,8 @@ object Diary {
     enum class Mood { HAPPY, NORMAL, WORRIED }
 
     private val z get() = ZoneId.systemDefault()
+    /** 記録の名前のかっこ書き(「(1個)」「(目安)」など)は、日記では外す */
+    private fun clean(t: String) = t.replace(Regex("[（(][^）)]*[）)]"), "").trim().ifEmpty { t }
     private fun hm(min: Int) = FocusStore.hm(min)
 
     fun page(c: Context, date: LocalDate): Page {
@@ -48,7 +50,7 @@ object Diary {
                 val has = list.map { it.meal }.toSet()
                 val big = list.maxByOrNull { it.kcal }
                 if (Meal.BREAKFAST !in has && (Meal.LUNCH in has || Meal.DINNER in has)) { lines += "${name}は朝ごはんぬきでした"; worry++ }
-                big?.let { lines += "いちばん食べたのは${it.name}（${it.kcal}kcal）" }
+                big?.let { lines += "いちばん食べたのは${clean(it.name)}（${it.kcal}kcal）" }
                 when {
                     k > st.goal + 300 -> { lines += "ちょっと食べすぎちゃったかも"; worry++ }
                     k < st.goal / 2 && !today -> { lines += "量は少なめでした"; worry++ }
@@ -67,7 +69,7 @@ object Diary {
             if (day.isEmpty()) { lines += "お金は使わなかったみたい。えらい！"; good++ }
             else {
                 val big = day.maxByOrNull { it.amount }!!
-                lines += "${big.memo.ifBlank { big.category }}に${MoneyStore.yen(big.amount)}" + if (day.size > 1) "、ぜんぶで${MoneyStore.yen(spent)}使いました" else "使いました"
+                lines += "${clean(big.memo.ifBlank { big.category })}に${MoneyStore.yen(big.amount)}" + if (day.size > 1) "、ぜんぶで${MoneyStore.yen(spent)}使いました" else "使いました"
             }
             val upTo = month.filter { !Instant.ofEpochMilli(it.time).atZone(z).toLocalDate().isAfter(date) }
             val cats = upTo.groupBy { MoneyStore.normalizeCat(it.category) }.map { (k, v) -> MoneyStore.cat(k).color to v.sumOf { it.amount } }.sortedByDescending { it.second }

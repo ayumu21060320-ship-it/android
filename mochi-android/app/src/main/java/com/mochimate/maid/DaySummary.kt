@@ -87,19 +87,21 @@ object DaySummary {
         if (sp(c).getString("sent", "") == LocalDate.now().toString()) return
         sp(c).edit().putString("sent", LocalDate.now().toString()).apply()
         val s = build(c)
-        ChatStore(c).add(ChatMessage(false, "今日のまとめです♪\n" + s.text, System.currentTimeMillis()))
-        CareLog.add(c, "今日のまとめをお届けしました")
+        // 今日のまとめは、リリの日記として届ける
+        val diary = runCatching { Diary.page(c, LocalDate.now()).text }.getOrNull() ?: s.text
+        ChatStore(c).add(ChatMessage(false, "今日の日記を書きました♪\n" + diary, System.currentTimeMillis()))
+        CareLog.add(c, "今日の日記を書きました")
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "リリの今日のまとめ", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(c, 61, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         runCatching {
             nm.notify(60, Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(s.title).setContentText(listOfNotNull(s.kcalLine, s.moneyLine).joinToString("　"))
-                .setStyle(Notification.BigTextStyle().bigText(s.text))
+                .setContentTitle("リリが今日の日記を書きました").setContentText(diary)
+                .setStyle(Notification.BigTextStyle().bigText(diary))
                 .setContentIntent(open).setAutoCancel(true).build())
         }
-        OverlayService.say("今日のまとめ、届けておきました♪ おやすみ前に見てくださいね")
+        OverlayService.say("今日の日記、書いておきました♪ おやすみ前に読んでくださいね")
     }
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_day_summary", Context.MODE_PRIVATE)

@@ -93,7 +93,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // リリと会話 → お願い → 気づき → リリの手帳(道具はここにしまう)
         hero()
         requests()
-        todaySummary()
         highlight()
         menu()
         col.addView(text("お世話することを変える", 13f, sub).apply {
@@ -195,40 +194,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var diaryDate: java.time.LocalDate = java.time.LocalDate.now()
     private val hand by lazy { runCatching { a.resources.getFont(R.font.klee_one) }.getOrNull() }
 
-    private data class Tool(val icon: Int, val color: Int, val label: String, val onClick: () -> Unit)
-
     private fun menu() {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         col.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
         diary(box)
 
-        // 道具(記録をつける・設定する画面へ)
-        val tools = buildList {
-            if (prefs.careMoney) add(Tool(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿") { open(MoneyActivity::class.java) })
-            if (prefs.careCalorie) add(Tool(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録") { MonthLogActivity.open(a, MonthLogActivity.FOOD) })
-            if (prefs.careWeight) add(Tool(R.drawable.ic_ms_monitor_weight_fill, 0xFFEE7FAC.toInt(), "体重記録") { MonthLogActivity.open(a, MonthLogActivity.WEIGHT) })
-            if (prefs.careCondition) add(Tool(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分") { MonthLogActivity.open(a, MonthLogActivity.MOOD) })
-            if (prefs.careRoutine) add(Tool(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "睡眠リズム") { open(RoutineActivity::class.java) })
-            if (prefs.careScreenTime) add(Tool(R.drawable.ic_ms_mobile_fill, 0xFFEC4647.toInt(), "スマホ時間") { open(ScreenTimeActivity::class.java) })
-            if (prefs.careSchedule) add(Tool(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表") { open(ScheduleActivity::class.java) })
-            if (prefs.careGarbage) add(Tool(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し日") { open(GarbageActivity::class.java) })
-            if (prefs.careFocus) add(Tool(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中タイマー") { open(FocusActivity::class.java) })
-        }
-        if (tools.isEmpty()) return
-        col.addView(text("記録を見る・つける", 13f, sub, bold = true).apply { setPadding(px(4), px(18), 0, px(6)) })
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-        tools.forEach { t ->
-            val cell = LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(px(2), px(2), px(2), px(4))
-                setOnClickListener { t.onClick() }
-                pressable()
-            }
-            cell.addView(iconCircle(t.icon, t.color, 46, 24))
-            cell.addView(text(t.label, 11f, ink).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, px(4), 0, 0) })
-            row.addView(cell, LinearLayout.LayoutParams(px(66), -2))
-        }
-        col.addView(android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun diary(box: LinearLayout) {
@@ -659,9 +629,39 @@ class HealthTab(a: Activity) : TabUi(a) {
         weight()
         score()
         condition()
+        others()
         card(col, { open(BodySettingsActivity::class.java) }).apply {
             header(this, "⚙️ からだの設定", "›")
             addView(text("年齢・身長・ふだんの動き・目標（1日 ${CalorieStore(a).goal} kcal）", 13f, sub).apply { setPadding(0, px(4), 0, 0) })
+        }
+    }
+
+    /** そのほかの記録(睡眠・スマホ・集中・予定・ゴミ出し) */
+    private fun others() {
+        val prefs = Prefs(a)
+        val items = buildList {
+            if (prefs.careRoutine) add(Triple(R.drawable.ic_ms_bedtime_fill to 0xFF2F4A7A.toInt(), "睡眠リズム", RoutineActivity::class.java))
+            if (prefs.careScreenTime) add(Triple(R.drawable.ic_ms_mobile_fill to 0xFFEC4647.toInt(), "スマホ時間", ScreenTimeActivity::class.java))
+            if (prefs.careFocus) add(Triple(R.drawable.ic_ms_timer_fill to 0xFF008A17.toInt(), "集中タイマー", FocusActivity::class.java))
+            if (prefs.careSchedule) add(Triple(R.drawable.ic_ms_calendar_month_fill to 0xFF00B894.toInt(), "予定表", ScheduleActivity::class.java))
+            if (prefs.careGarbage) add(Triple(R.drawable.ic_ms_delete_fill to 0xFF8A8A8A.toInt(), "ゴミ出し日", GarbageActivity::class.java))
+        }
+        if (items.isEmpty()) return
+        val c = card(col)
+        header(c, "そのほかの記録")
+        items.forEach { (ic, label, cls) ->
+            val r = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, px(10), 0, px(6))
+                setOnClickListener { open(cls) }
+            }
+            r.addView(android.widget.FrameLayout(a).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor((ic.second and 0xFFFFFF) or 0x26000000) }
+                addView(android.widget.ImageView(a).apply { setImageResource(ic.first); setColorFilter(ic.second) }, android.widget.FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(px(36), px(36)))
+            r.addView(text(label, 15f, ink, bold = true).apply { setPadding(px(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(text("›", 18f, sub))
+            c.addView(r)
         }
     }
 
