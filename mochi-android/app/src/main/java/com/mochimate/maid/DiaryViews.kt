@@ -1,0 +1,79 @@
+package com.mochimate.maid
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.view.View
+
+/** 日記の紙: 角の丸い紙に、文字の行にそろえた罫線を引く */
+class PaperDrawable(private val d: Float, private val top: Float, private val line: Float, private val radius: Float) : Drawable() {
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFDF8.toInt() }
+    private val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF1E6DD.toInt(); strokeWidth = d }
+    private val r = RectF()
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        r.set(b)
+        canvas.drawRoundRect(r, radius, radius, bg)
+        var y = top + line
+        while (y < b.bottom - 6 * d) { canvas.drawLine(b.left + 14 * d, y, b.right - 14 * d, y, rule); y += line }
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/** シールの小さいグラフ(ドーナツ・横棒・折れ線) */
+class StickerChart(context: Context, private val sticker: Diary.Sticker) : View(context) {
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+
+    override fun onMeasure(w: Int, h: Int) {
+        val height = when (sticker) { is Diary.Sticker.Donut -> 46; is Diary.Sticker.Line -> 34; else -> 12 }
+        setMeasuredDimension(MeasureSpec.getSize(w), (height * d).toInt())
+    }
+
+    override fun onDraw(c: Canvas) {
+        when (val s = sticker) {
+            is Diary.Sticker.Donut -> {
+                val size = height.toFloat()
+                val sw = 7 * d
+                r.set(sw / 2, sw / 2, size - sw / 2, size - sw / 2)
+                p.style = Paint.Style.STROKE; p.strokeWidth = sw
+                val total = s.slices.sumOf { it.second }.toFloat()
+                if (total <= 0f) { p.color = 0xFFEDE6EA.toInt(); c.drawArc(r, 0f, 360f, false, p); return }
+                var a = -90f
+                s.slices.forEach { (col, v) ->
+                    val sweep = 360f * v / total
+                    p.color = col; c.drawArc(r, a, (sweep - 2f).coerceAtLeast(1f), false, p); a += sweep
+                }
+            }
+            is Diary.Sticker.Bar -> {
+                p.style = Paint.Style.FILL
+                val h = height.toFloat()
+                r.set(0f, 0f, width.toFloat(), h); p.color = (s.color and 0xFFFFFF) or 0x22000000
+                c.drawRoundRect(r, h / 2, h / 2, p)
+                r.set(0f, 0f, width * s.ratio.coerceIn(0.04f, 1f), h); p.color = s.color
+                c.drawRoundRect(r, h / 2, h / 2, p)
+            }
+            is Diary.Sticker.Line -> {
+                val pts = s.points
+                if (pts.isEmpty()) return
+                val lo = pts.min(); val hi = pts.max()
+                val span = (hi - lo).takeIf { it > 0.01 } ?: 1.0
+                val pad = 4 * d
+                fun x(i: Int) = if (pts.size == 1) width / 2f else pad + (width - 2 * pad) * i / (pts.size - 1)
+                fun y(v: Double) = (pad + (height - 2 * pad) * (1 - (v - lo) / span)).toFloat()
+                p.color = 0xFFEE7FAC.toInt(); p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * d; p.strokeCap = Paint.Cap.ROUND
+                for (i in 1 until pts.size) c.drawLine(x(i - 1), y(pts[i - 1]), x(i), y(pts[i]), p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(x(pts.size - 1), y(pts.last()), 3.5f * d, p)
+            }
+            is Diary.Sticker.Faces -> {}
+        }
+    }
+}
