@@ -75,6 +75,7 @@ class IntegrationActivity : MochiActivity() {
         opt.addView(sub("音やポップアップまで止めたい時は、下の一覧の 🔕 からそのアプリの通知を「サイレント」にしてね。"))
         opt.addView(check("🪟 吹き出しではなく、画面の上にカードで出す", prefs.cardAtTop) { prefs.cardAtTop = it })
         opt.addView(check("通知の本文も教えてもらう（オフなら「誰から」だけ）", prefs.announceBody) { prefs.announceBody = it })
+        opt.addView(check("💸 💰のアプリを使ったあと「払った？送った？」と聞いてもらう", prefs.askAfterPay) { prefs.askAfterPay = it })
         opt.addView(check("🔋 電池が少なくなったら教えてもらう", prefs.batteryTalk) { prefs.batteryTalk = it })
         opt.addView(title("LINE・メールなどのメッセージ"))
         opt.addView(check("だれからか・メッセージの中身も伝えてもらう", prefs.messagePreview) { prefs.messagePreview = it })

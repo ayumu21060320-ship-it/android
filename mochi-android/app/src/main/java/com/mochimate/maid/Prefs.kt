@@ -87,6 +87,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("payment_apps", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("payment_apps", v).apply()
 
+    /** 支払いアプリを使ったあと「払った？送った？」と聞いてもらう */
+    var askAfterPay: Boolean
+        get() = sp.getBoolean("ask_after_pay", true)
+        set(v) = sp.edit().putBoolean("ask_after_pay", v).apply()
+
     /** メイドさんが知らせたら、元のアプリの通知は通知バーから消すか */
     var takeOver: Boolean
         get() = sp.getBoolean("take_over", true)

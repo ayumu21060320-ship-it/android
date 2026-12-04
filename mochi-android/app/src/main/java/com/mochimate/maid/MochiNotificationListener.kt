@@ -89,6 +89,35 @@ class MochiNotificationListener : NotificationListenerService() {
                 }
                 return
             }
+            val send = PaymentParser.parseTransfer(title, text)
+            if (send != null && firstTime) {
+                val money = MoneyStore(this)
+                if (!money.isDuplicate(send.amount, label)) {
+                    val time = System.currentTimeMillis()
+                    val memo = send.to?.let { "${it}さんへ送金" } ?: "${label}で送金"
+                    money.add(MoneyEntry(send.amount, "交際", memo, time, label))
+                    CareLog.add(this, "${label}の送金${MoneyStore.yen(send.amount)}を家計簿につけました")
+                    val shown = OverlayService.showCard(
+                        CardSpec(
+                            icon = appIcon(pkg),
+                            appLabel = label,
+                            header = (send.to?.let { "${it}さんに" } ?: "") + "お金を送りましたね！家計簿につけておきました。",
+                            title = MoneyStore.yen(send.amount),
+                            body = memo,
+                            chips = MoneyStore.CATEGORIES,
+                            selectedChip = "交際",
+                            onChip = { c -> MoneyStore(this).setCategory(time, c, learn = false) },
+                            onUndo = {
+                                MoneyStore(this).removeByTime(time)
+                                OverlayService.say("取り消しておきました！")
+                            },
+                        ),
+                    )
+                    history(pkg, label, "pay", "送金 ${MoneyStore.yen(send.amount)}")
+                    if (shown) takeOver(sbn)
+                }
+                return
+            }
         }
 
         if (pkg !in prefs.announceApps || !firstTime) return

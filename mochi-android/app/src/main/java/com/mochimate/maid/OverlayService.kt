@@ -622,6 +622,7 @@ class OverlayService : Service() {
     private val awayCheck = object : Runnable {
         override fun run() {
             handler.postDelayed(this, 30_000)
+            runCatching { PayCheck.tick(this@OverlayService) }
             if (!prefs.autoAway || away || hidden || mochi == null) return
             if (rich != null || bubbleShown || FocusService.running || approachAnim != null) return
             if (System.currentTimeMillis() - lastTouchAt < prefs.awayMinutes * 60_000L) return
