@@ -300,11 +300,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     nbRow(body, "🚪 家を出る", Routine.hhmm(r.leave), big = true)
                     nbRow(body, "🏠 帰ってくる", Routine.hhmm(r.back), big = true)
                     nbRow(body, "🌙 寝る", Routine.hhmm(r.sleep), big = true)
-                    val h = runCatching { Routine.history(c, 7) }.getOrDefault(emptyMap())
-                    if (h.isNotEmpty()) {
-                        nbLabel(body, "最近の記録")
-                        h.entries.take(5).forEach { (d, x) -> body.addView(text("${dayText(d)}　☀️${Routine.hhmm(x.wake)}  🚪${Routine.hhmm(x.leave)}  🏠${Routine.hhmm(x.back)}  🌙${Routine.hhmm(x.sleep)}", 13f, ink).apply { setPadding(0, px(5), 0, 0) }) }
-                    }
                 }
                 draw()
             })
