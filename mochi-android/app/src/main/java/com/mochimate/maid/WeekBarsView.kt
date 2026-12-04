@@ -18,7 +18,14 @@ class WeekBarsView(context: Context) : View(context) {
     private val rect = RectF()
     private var data: List<Pair<LocalDate, Int>> = emptyList()
 
-    fun set(data: List<Pair<LocalDate, Int>>) { this.data = data; invalidate() }
+    /** 棒の上の数字の書き方(ふつうはそのまま) */
+    var format: (Int) -> String = { "$it" }
+
+    fun set(data: List<Pair<LocalDate, Int>>, barColor: Int? = null) {
+        this.data = data
+        barColor?.let { bar.color = it }
+        invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         if (data.isEmpty()) return
@@ -32,7 +39,7 @@ class WeekBarsView(context: Context) : View(context) {
             val h = (bottom - top) * v / maxV
             rect.set(cx - slot * 0.28f, bottom - h, cx + slot * 0.28f, bottom)
             canvas.drawRoundRect(rect, 4 * d, 4 * d, if (date == LocalDate.now()) today else bar)
-            if (v > 0) canvas.drawText("$v", cx, bottom - h - 3 * d, value)
+            if (v > 0) canvas.drawText(format(v), cx, bottom - h - 3 * d, value)
             canvas.drawText(names[date.dayOfWeek.value - 1], cx, height - 4 * d, label)
         }
     }

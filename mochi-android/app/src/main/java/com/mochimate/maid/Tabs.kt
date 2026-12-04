@@ -239,13 +239,21 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 }
             })
             if (prefs.careMoney) add(Menu(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "家計簿", { open(MoneyReportActivity::class.java) }) { p ->
-                val list = MoneyStore(c).monthEntries().filter { !it.income && java.time.Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() == today }.sortedBy { it.time }
+                val m = MoneyStore(c)
+                val list = m.monthExpenses().filter { java.time.Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() == today }.sortedBy { it.time }
                 val total = list.sumOf { it.amount }
-                if (list.isEmpty()) { nbRow(p, "今日使ったお金", "0円", big = true); nbEmpty(p, "今日はまだ使っていません"); return@Menu }
-                val cats = list.groupBy { MoneyStore.normalizeCat(it.category) }.map { (k, l) -> k to l.sumOf { it.amount } }.sortedByDescending { it.second }
-                p.addView(DonutChartView(a).apply { set(cats.map { (n, v) -> DonutChartView.Slice(n, v, MoneyStore.cat(n).color) }, "今日使ったお金", MoneyStore.yen(total)) },
-                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+                nbRow(p, "今日使ったお金", MoneyStore.yen(total), big = true)
+                // 円グラフは今月の分類(今日が0円でも出す)
+                val month = m.monthExpenses()
+                val mcats = month.groupBy { MoneyStore.normalizeCat(it.category) }.map { (k, l) -> k to l.sumOf { it.amount } }.sortedByDescending { it.second }
+                if (mcats.isNotEmpty()) {
+                    nbLabel(p, "今月の分類")
+                    p.addView(DonutChartView(a).apply { set(mcats.map { (n, v) -> DonutChartView.Slice(n, v, MoneyStore.cat(n).color) }, "今月使ったお金", MoneyStore.yen(month.sumOf { it.amount })) },
+                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
+                    mcats.forEach { (n, v) -> nbRow(p, n, MoneyStore.yen(v), dot = MoneyStore.cat(n).color) }
+                }
                 nbLabel(p, "今日の記録")
+                if (list.isEmpty()) { nbEmpty(p, "今日はまだ使っていません"); return@Menu }
                 list.forEach { nbRow(p, "${hhmmOf(it.time)}　${it.memo.ifBlank { it.category }}", MoneyStore.yen(it.amount), dot = MoneyStore.cat(MoneyStore.normalizeCat(it.category)).color) }
             })
             if (prefs.careCalorie) add(Menu(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食事記録", { MonthLogActivity.open(a, MonthLogActivity.FOOD) }) { p ->
@@ -279,6 +287,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     }
                 }
                 w.target?.let { nbRow(p, "目標", "%.1fkg".format(it)) }
+                if (all.isNotEmpty()) {
+                    nbLabel(p, "最近30日")
+                    p.addView(WeightChartView(a).apply { set(all, w.target, w.prediction(), 30) }, LinearLayout.LayoutParams(-1, px(200)).apply { topMargin = px(4) })
+                }
             })
             if (prefs.careCondition) add(Menu(R.drawable.ic_ms_sentiment_satisfied_fill, 0xFFF2A600.toInt(), "体調・気分", { MonthLogActivity.open(a, MonthLogActivity.MOOD) }) { p ->
                 val v = ConditionStore(c).get()
