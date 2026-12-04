@@ -248,6 +248,11 @@
             android:label="💡 リリの気づき" />
 
         <activity
+            android:name=".MonthLogActivity"
+            android:exported="false"
+            android:label="記録" />
+
+        <activity
             android:name=".MoneyReportActivity"
             android:exported="false"
             android:label="💰 月のレポート" />
