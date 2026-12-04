@@ -334,7 +334,11 @@ class ChatActivity : Activity() {
         val row = LinearLayout(this).apply {
             gravity = if (m.fromUser) Gravity.END else Gravity.START
             setPadding(0, px(4), 0, px(4))
-            addView(tv)
+            if (m.voice > 0 && !m.fromUser) addView(VoiceBubble.view(this@ChatActivity, m).apply {
+                setBackgroundResource(R.drawable.bubble_card_bg)
+                setPadding(px(10), px(8), px(14), px(8))
+                minimumWidth = px(200)
+            }) else addView(tv)
         }
         list.addView(row, LinearLayout.LayoutParams(-1, -2))
     }

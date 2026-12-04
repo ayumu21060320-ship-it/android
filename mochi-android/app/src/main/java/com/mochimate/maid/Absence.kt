@@ -75,9 +75,11 @@ object Absence {
         return step to line
     }
 
-    /** 置いていった(会話にも残す) */
-    fun markSent(c: Context, step: Int, line: String) {
+    /** 置いていった(会話にもボイスメッセージとして残す。返り値はその時刻) */
+    fun markSent(c: Context, step: Int, line: String): Long {
         sp(c).edit().putInt("level_sent", step).putString("sent_day", LocalDate.now().toString()).apply()
-        ChatStore(c).add(ChatMessage(false, line, System.currentTimeMillis()))
+        val at = System.currentTimeMillis()
+        ChatStore(c).add(ChatMessage(false, line, at, voice = 1))
+        return at
     }
 }

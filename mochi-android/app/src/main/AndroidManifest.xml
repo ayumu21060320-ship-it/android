@@ -130,6 +130,10 @@
             android:label="📱 スマホの使用時間" />
 
         <receiver
+            android:name=".VoicePlayReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ScheduleReceiver"
             android:exported="false" />
 

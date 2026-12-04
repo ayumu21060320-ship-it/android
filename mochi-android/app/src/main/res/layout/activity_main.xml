@@ -187,6 +187,16 @@
                 <RadioButton android:id="@+id/sulkLot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="けっこう" android:textColor="@color/ink" android:textSize="15sp" />
             </RadioGroup>
             <TextView
+                android:id="@+id/voiceTest"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:text="🎤 ボイスメッセージの通知をためす ›"
+                android:textColor="@color/accent"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingTop="10dp"

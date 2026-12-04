@@ -1072,11 +1072,11 @@ class OverlayService : Service() {
 
     /** すねたひと言を、ボイスメッセージとして置いていく。「聞く」で声が流れる */
     private fun showAbsence(step: Int, line: String) {
-        Absence.markSent(this, step, line)
+        val at = Absence.markSent(this, step, line)
         CareLog.add(this, "しばらく話せていないので、ボイスメッセージを置きました")
         if (hidden || away) {
-            // リリが見えていない時は通知で
-            HomeGeofence.notify(this, "リリからボイスメッセージ", line)
+            // リリが見えていない時は、スマホの通知で。「▶ 聞く」でその場で声が流れる
+            VoiceNotify.post(this, line, at)
             return
         }
         body?.react()
@@ -1084,7 +1084,7 @@ class OverlayService : Service() {
             header = "リリからボイスメッセージが届いています",
             actions = listOf(
                 "あとで" to {},
-                "聞く" to { handler.post { talk(line); MaidVoice.speak(this, line, force = true) } },
+                "聞く" to { handler.post { talk(line); MaidVoice.speak(this, line, force = true); ChatStore(this).markHeard(at) } },
             ), timeoutMs = 60_000, tag = "absence"))
     }
 

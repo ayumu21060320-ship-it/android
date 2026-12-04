@@ -365,6 +365,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val latest = talk.lastOrNull { !it.fromUser }
         talk.takeWhile { it !== latest }.forEach { m ->
             if (m.text == TYPING) return@forEach
+            if (m.voice > 0 && !m.fromUser) {
+                c.addView(VoiceBubble.view(a, m).apply { background = round(Color.WHITE, 18); setPadding(px(12), px(10), px(16), px(10)) },
+                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); gravity = Gravity.START; marginEnd = px(56) })
+                return@forEach
+            }
             c.addView(text(m.text, 15f, ink).apply {
                 background = round(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, 18)
                 setPadding(px(14), px(10), px(14), px(10))
@@ -386,7 +391,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             setLineSpacing(0f, 1.2f)
         }
         val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        right.addView(bubble)
+        if (!waiting && latest != null && latest.voice > 0) right.addView(VoiceBubble.view(a, latest, 16f).apply {
+            background = round(Color.WHITE, 18)
+            elevation = px(2).toFloat()
+            setPadding(px(12), px(12), px(14), px(12))
+        }) else right.addView(bubble)
         // 記録をたずねられた時は、返事の下にグラフのカード
         val asked = if (latest != null && !waiting) talk.lastOrNull { it.fromUser && it.time <= latest.time } else null
         asked?.let { ChatChart.kindOf(it.text) }?.let { kind ->

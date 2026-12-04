@@ -12,6 +12,8 @@ data class ChatMessage(
     val time: Long,
     /** -1 = 👎(いまいち) 0 = なし */
     val feedback: Int = 0,
+    /** ボイスメッセージ: 0 = ふつうの文 1 = ボイス(まだ聞いてない) 2 = ボイス(聞いた) */
+    val voice: Int = 0,
 )
 
 /**
@@ -26,14 +28,14 @@ class ChatStore(context: Context) {
         val arr = runCatching { JSONArray(sp.getString("log", "[]")) }.getOrElse { JSONArray() }
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            ChatMessage(o.getBoolean("u"), o.getString("t"), o.getLong("at"), o.optInt("fb", 0))
+            ChatMessage(o.getBoolean("u"), o.getString("t"), o.getLong("at"), o.optInt("fb", 0), o.optInt("v", 0))
         }
     }
 
     private fun save(list: List<ChatMessage>) {
         val arr = JSONArray()
         list.takeLast(MAX).forEach {
-            arr.put(JSONObject().put("u", it.fromUser).put("t", it.text).put("at", it.time).put("fb", it.feedback))
+            arr.put(JSONObject().put("u", it.fromUser).put("t", it.text).put("at", it.time).put("fb", it.feedback).put("v", it.voice))
         }
         sp.edit().putString("log", arr.toString()).apply()
     }
@@ -52,6 +54,9 @@ class ChatStore(context: Context) {
     }
 
     fun setFeedback(time: Long, value: Int) = save(messages().map { if (it.time == time) it.copy(feedback = value) else it })
+
+    /** ボイスメッセージを聞いた */
+    fun markHeard(time: Long) = save(messages().map { if (it.time == time && it.voice == 1) it.copy(voice = 2) else it })
 
     fun clear() = sp.edit().remove("log").apply()
 
