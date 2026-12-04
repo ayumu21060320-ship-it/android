@@ -390,7 +390,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // 記録をたずねられた時は、返事の下にグラフのカード
         val asked = if (latest != null && !waiting) talk.lastOrNull { it.fromUser && it.time <= latest.time } else null
         asked?.let { ChatChart.kindOf(it.text) }?.let { kind ->
-            runCatching { ChatChart.card(a, kind) }.getOrNull()?.let { right.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }) }
+            // 「昨日の〜」のように、ここ最近の会話で話していた日の分を出す
+            val recent = talk.filter { it.fromUser && it.time <= asked.time && asked.time - it.time < 30 * 60_000L }.takeLast(4).reversed().map { it.text }
+            runCatching { ChatChart.card(a, kind, ChatChart.dateOf(recent)) }.getOrNull()?.let { right.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }) }
         }
         // さっきつけた記録を取り消す
         val undo = lastUndo
