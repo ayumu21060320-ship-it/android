@@ -215,7 +215,8 @@ class AbsenceTest {
         assertEquals(null, Absence.due(c)) // 同じ日には2回言わない
         val back = Absence.touch(c)
         println(back)
-        assertTrue(back!!.contains("おかえり"))
+        // ボイスメッセージを置いたあとは、まずちょっとすねた出むかえ(聞いていないことにもふれる)
+        assertTrue(back!!.contains("ボイスメッセージ"))
         assertEquals(null, Absence.due(c))
     }
 }

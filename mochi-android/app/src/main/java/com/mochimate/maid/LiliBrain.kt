@@ -113,12 +113,16 @@ object LiliBrain {
         val store = ChatStore(context)
         val key = prefs.aiKey
         store.add(ChatMessage(true, userText, System.currentTimeMillis()))
+        // ボイスメッセージのあとで、すねている時(あやまる・やさしい言葉・何回か話すと直る)
+        val sulkLevel = Absence.sulking(context)
+        val forgive = Absence.answer(context, userText)
         if (key.isNullOrBlank() || !prefs.aiChat) {
             // AI がない時・「AI を使わない」にしている時は、かんたんな決まった返事(お金はかからない)
             FollowUp.fromRules(context, userText)
-            finish(store, LiliOffline.reply(userText, prefs.masterName), callback)
+            finish(store, if (forgive != null) Absence.offline(forgive, sulkLevel) else LiliOffline.reply(userText, prefs.masterName), callback)
             return
         }
+        val mood = forgive?.let { Absence.moodNote(context, it, sulkLevel) } ?: ""
         if (store.todayCount() > ChatStore.DAILY_LIMIT) {
             finish(store, listOf("えへへ、今日はいっぱいお話ししてちょっと疲れちゃいました…", "また明日たくさんお話ししましょうね♪"), callback)
             return
@@ -129,11 +133,11 @@ object LiliBrain {
                     (if (appDid != null) "\nこの記録の報告は、アプリが別にご主人様へ出している。あなたは同じ報告をくり返さず、短いひと言1つだけ返す（例：「了解です♪」「おいしそうですね！」）。" else "") +
                     "\n記録をつける・直す・消すのはアプリがやる。あなたはこれに書かれていないことを「つけました」「直しておきます」「取り消しておきます」と言わない。うまく直せていない時は「ごめんなさい、うまく直せませんでした…」と正直に言う。"
                 // うまくいかなかった時は、少し待って1回だけやり直す
-                val r = try { ask(context, LiliPersona.SYSTEM, situation(context, store) + did, history(store, prefs.aiKeyAt), 200L) }
+                val r = try { ask(context, LiliPersona.SYSTEM, situation(context, store) + did + mood, history(store, prefs.aiKeyAt), 200L) }
                     catch (e: Exception) {
                         if (e is AiError && e.kind != AiError.Kind.OTHER && e.kind != AiError.Kind.NET) throw e
                         noteError(context, e); Thread.sleep(1500)
-                        ask(context, LiliPersona.SYSTEM, situation(context, store) + did, history(store, prefs.aiKeyAt), 200L)
+                        ask(context, LiliPersona.SYSTEM, situation(context, store) + did + mood, history(store, prefs.aiKeyAt), 200L)
                     }
                 if (r.refused) {
                     listOf("うーん…その話は、わたしからはちょっとやめておきますね。", "ほかのお話ししましょ？")
@@ -333,6 +337,8 @@ object LiliBrain {
         }
         WeatherRepository.cachedToday(prefs)?.let { b.append("【今日の天気】${it.label} ${it.temp.roundToInt()}℃\n") }
         if (prefs.homeEnabled) b.append("【いまおうちにいる？】${if (prefs.lastHomeEntered) "たぶんいる" else "たぶん外"}\n")
+        // すねたまま(まだ話しかけてもらっていない)の時は、自分から話しかける時もちょっとそっけなく
+        if (Absence.sulking(context) > 0) b.append("【リリの気分】しばらく話しかけてもらえなくて、少しすねている（責めたりはしない）\n")
         b.append("\n" + FollowUp.INSTRUCTION + "\n")
         val note = store.notebook
         b.append("\n【ご主人様ノート（あなたが覚えていること）】\n")
