@@ -88,7 +88,7 @@ class MainActivity : Activity() {
             check(when (prefs.sulkLevel) { Absence.NONE -> R.id.sulkNone; Absence.LOT -> R.id.sulkLot; else -> R.id.sulkLittle })
             setOnCheckedChangeListener { _, id -> prefs.sulkLevel = when (id) { R.id.sulkNone -> Absence.NONE; R.id.sulkLot -> Absence.LOT; else -> Absence.LITTLE } }
         }
-        findViewById<android.widget.TextView>(R.id.voiceTest).setOnClickListener {
+        findViewById<android.widget.TextView>(R.id.voiceMsgTest).setOnClickListener {
             VoiceNotify.post(this, "ためしに送ってみました！こんな感じで、通知から声が聞けますよ♪", System.currentTimeMillis())
             android.widget.Toast.makeText(this, "通知を送りました。通知の「▶ 聞く」を押してみてください", android.widget.Toast.LENGTH_LONG).show()
         }
