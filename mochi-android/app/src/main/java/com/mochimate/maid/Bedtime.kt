@@ -12,11 +12,11 @@ import java.time.temporal.ChronoUnit
 
 /**
  * 寝る前のお世話。入力はいらない:
- * スマホの目覚まし(アラーム)の時刻・ふだん寝る時間・電池の残り・家電(あれば)から、リリが声をかける。
+ * スマホの目覚まし(アラーム)の時刻・ふだん寝る時間・電池の残りから、リリが声をかける。
  */
 object Bedtime {
 
-    data class Nudge(val say: String, val lightButton: Boolean)
+    data class Nudge(val say: String)
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_bedtime", Context.MODE_PRIVATE)
 
@@ -71,7 +71,6 @@ object Bedtime {
         battery(c)?.let { (pct, charging) -> if (!charging && pct <= 50) parts += "電池が${pct}%なので、充電してから寝ましょうね。" }
         val head = if (n == 0) "$name、" else "$name、もう${now.hour % 24}時ですよ…"
         val tail = if (n == 0) "そろそろおやすみの準備しませんか？" else "目をとじるだけでも休まりますから、ね？"
-        val light = SmartHome.linked(c) && SmartHome.role(c, "light") != null
-        return Nudge(head + parts.joinToString("") + "\n" + tail, light)
+        return Nudge(head + parts.joinToString("") + "\n" + tail)
     }
 }

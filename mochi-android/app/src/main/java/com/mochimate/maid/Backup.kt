@@ -13,7 +13,7 @@ import java.time.LocalDate
 
 /**
  * データのバックアップ(ファイルに書き出す/読み込む)。サーバーは使わない。
- * API キーや家電のキーは入れない(ファイルが人に渡っても困らないように)。機種ごとの値(歩数センサー・3Dの不具合記録など)も入れない。
+ * API キーは入れない(ファイルが人に渡っても困らないように)。機種ごとの値(歩数センサー・3Dの不具合記録など)も入れない。
  */
 object Backup {
 
@@ -24,13 +24,12 @@ object Backup {
     private val STORES = listOf(
         "mochi_prefs", "mochi_money", "mochi_weight", "mochi_calorie", "mochi_condition", "mochi_chat", "mochi_lili_memory",
         "mochi_routine", "mochi_schedule", "mochi_garbage", "mochi_focus", "mochi_history", "mochi_screen",
-        "mochi_steps_hist", "mochi_setup", "mochi_smarthome", "mochi_tv", "mochi_ai_usage", "mochi_onboarding",
+        "mochi_steps_hist", "mochi_setup", "mochi_ai_usage", "mochi_onboarding",
     )
 
     /** 入れない項目 */
     private val SKIP = mapOf(
         "mochi_prefs" to setOf("anthropic_key", "anthropic_key_at", "gemini_key", "gemini_key_at", "steps_sensor_last", "maid_3d_strikes", "maid_3d_loading", "maid_3d_failed"),
-        "mochi_smarthome" to setOf("token", "secret"),
     )
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_backup", Context.MODE_PRIVATE)
@@ -59,7 +58,7 @@ object Backup {
             val ok = runCatching { write(a, uri) }.isSuccess
             if (ok) sp(a).edit().putLong("last", System.currentTimeMillis()).apply()
             AlertDialog.Builder(a).setMessage(
-                if (ok) "保存しました！\n新しいスマホでは、設定の「バックアップから戻す」でこのファイルを選んでくださいね。\n\n※ AIのキーと家電のキーは入っていないので、戻したあとにもう一度入れてください。"
+                if (ok) "保存しました！\n新しいスマホでは、設定の「バックアップから戻す」でこのファイルを選んでくださいね。\n\n※ AIのキーは入っていないので、戻したあとにもう一度入れてください。"
                 else "保存できませんでした…別の場所でためしてください。",
             ).setPositiveButton("OK", null).show()
             onDone()
@@ -79,7 +78,7 @@ object Backup {
                         AlertDialog.Builder(a).setMessage("戻せませんでした…ファイルがこわれているかもしれません。").setPositiveButton("OK", null).show()
                         return@setPositiveButton
                     }
-                    AlertDialog.Builder(a).setMessage("戻しました！アプリを開き直しますね。\n\n※ AIのキーと家電のキーは、設定からもう一度入れてください。")
+                    AlertDialog.Builder(a).setMessage("戻しました！アプリを開き直しますね。\n\n※ AIのキーは、設定からもう一度入れてください。")
                         .setCancelable(false)
                         .setPositiveButton("OK") { _, _ -> restart(a) }.show()
                 }

@@ -9,8 +9,6 @@
     <!-- 家の Wi-Fi につながった・切れたを知るため -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- 同じWi-Fiのテレビを探す -->
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- ホーム画面の上にもちもちを表示するための権限 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- アプリを閉じても、もちもちが消されないようにするための権限 -->
@@ -49,7 +47,6 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <application
-        android:networkSecurityConfig="@xml/network_security_config"
         android:name=".MochiApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -239,26 +236,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows a desktop-mascot character floating over the home screen" />
         </service>
-        <activity
-            android:name=".SmartHomeActivity"
-            android:exported="false"
-            android:label="🏠 おうちの家電" />
-
-        <!-- YouTube の「共有」→ テレビで再生 -->
-        <activity
-            android:name=".ShareToTvActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:label="テレビで再生（もちもちメイド）"
-            android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
-
         <activity
             android:name=".RecordVoiceActivity"
             android:exported="false"

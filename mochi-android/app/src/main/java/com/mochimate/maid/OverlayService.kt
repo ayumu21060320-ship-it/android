@@ -1006,8 +1006,6 @@ class OverlayService : Service() {
             maybeMonthReport(hour)
             // リリから話しかける
             maybeLiliTalk(hour)
-            // 家電: いつも起きる時間に照明、寝落ちしたら消す
-            SmartHome.routineTick(this@OverlayService, getSystemService(android.os.PowerManager::class.java)?.isInteractive == true)
             // スマホの使いすぎ
             // (メイドさんが隠れている時は、通知で知らせる)
             ScreenTime.check(this@OverlayService)
@@ -1098,10 +1096,6 @@ class OverlayService : Service() {
             actions += "もう寝る" to {
                 Bedtime.sleeping(this)
                 handler.post { talk("えへへ、おやすみなさい、${prefs.masterName}。いい夢を♪") }
-            }
-            if (n.lightButton) actions += "電気を消す" to {
-                SmartHome.light(this, false) { r -> handler.post { talk(if (r.isSuccess) "電気、消しておきました。おやすみなさい♪" else "電気、うまく消せませんでした…") } }
-                Bedtime.sleeping(this)
             }
             actions += "あと少し" to { handler.post { talk("もう…あと少しだけですよ？") } }
             showRich(CardSpec(icon = null, appLabel = "", title = "", body = null, header = said,

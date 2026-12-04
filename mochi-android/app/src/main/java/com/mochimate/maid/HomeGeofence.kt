@@ -25,8 +25,6 @@ import com.google.android.gms.tasks.CancellationTokenSource
 object HomeGeofence {
 
     private const val ID = "home"
-    const val NEAR_ID = "home_near"
-    private const val NEAR_RADIUS_M = 1500f
     private const val CHANNEL = "mochi_home"
     private const val COOLDOWN_MS = 15 * 60 * 1000L
     private const val SAME_STATE_MS = 3 * 60 * 60 * 1000L
@@ -74,17 +72,9 @@ object HomeGeofence {
             .setNotificationResponsiveness(60_000)
             .build()
         // 登録した瞬間に「おかえり」と言わないよう、最初の判定はしない
-        // 家の 1.5km 手前(帰り道に家電を先に動かす用)。入った時だけ
-        val near = Geofence.Builder()
-            .setRequestId(NEAR_ID)
-            .setCircularRegion(lat, lon, NEAR_RADIUS_M)
-            .setExpirationDuration(Geofence.NEVER_EXPIRE)
-            .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
-            .setNotificationResponsiveness(120_000)
-            .build()
-        val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).addGeofence(near).build()
+        val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build()
         val client = LocationServices.getGeofencingClient(c)
-        client.removeGeofences(listOf(ID, NEAR_ID)).addOnCompleteListener {
+        client.removeGeofences(listOf(ID, "home_near")).addOnCompleteListener {
             client.addGeofences(req, pendingIntent(c))
                 .addOnSuccessListener { onDone?.invoke(true) }
                 .addOnFailureListener { onDone?.invoke(false) }
@@ -92,7 +82,7 @@ object HomeGeofence {
     }
 
     fun unregister(c: Context) {
-        LocationServices.getGeofencingClient(c).removeGeofences(listOf(ID, NEAR_ID))
+        LocationServices.getGeofencingClient(c).removeGeofences(listOf(ID, "home_near"))
     }
 
     /** おうちに着いた/出た時の処理(テストボタンからも呼ぶ) */
@@ -114,7 +104,6 @@ object HomeGeofence {
             p.lastHomeEventAt = now
             p.lastHomeSource = source
             Routine.logHome(c, entered)
-            SmartHome.onHome(c, entered)
         }
         if (!entered && !p.homeSayGoodbye) return
 
@@ -183,10 +172,6 @@ class HomeGeofenceReceiver : BroadcastReceiver() {
         val event = GeofencingEvent.fromIntent(intent) ?: return
         if (event.hasError()) return
         val ids = event.triggeringGeofences?.map { it.requestId }.orEmpty()
-        if (HomeGeofence.NEAR_ID in ids) {
-            if (event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER) SmartHome.onNear(context)
-            if (ids.size == 1) return
-        }
         when (event.geofenceTransition) {
             Geofence.GEOFENCE_TRANSITION_ENTER -> HomeGeofence.onTransition(context, entered = true)
             Geofence.GEOFENCE_TRANSITION_EXIT -> HomeGeofence.onTransition(context, entered = false)

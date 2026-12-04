@@ -65,7 +65,6 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
             }
             is VoiceParser.Result.Todo -> unknown(heard)
             is VoiceParser.Result.Unknown -> unknown(heard)
-            is VoiceParser.Result.Home -> home(r)
         }
     }
 
@@ -126,47 +125,6 @@ class VoiceRecord(private val a: Activity, private val onSaved: () -> Unit) {
             .setNeutralButton("話しなおす") { _, _ -> start() }
             .setNegativeButton("やめる", null)
             .show()
-    }
-
-    private fun home(r: VoiceParser.Result.Home) {
-        if (r.device == "tv") {
-            val say: (Result<*>) -> Unit = { res -> res.onSuccess { toast("テレビ、操作しました！") }.onFailure { toast(it.message ?: "うまくいきませんでした…") } }
-            if (TvControl.saved(a) == null) {
-                AlertDialog.Builder(a).setMessage("テレビがまだ選ばれていません。「おうちの家電」でテレビをさがしてくださいね。")
-                    .setPositiveButton("さがす") { _, _ -> a.startActivity(Intent(a, SmartHomeActivity::class.java)) }
-                    .setNegativeButton("やめる", null).show()
-                return
-            }
-            when (r.mode) {
-                "youtube" -> TvControl.openYouTube(a, say)
-                "volup" -> TvControl.volume(a, 5, say)
-                "voldown" -> TvControl.volume(a, -5, say)
-                "mute" -> TvControl.mute(a, true, say)
-                "unmute" -> TvControl.mute(a, false, say)
-            }
-            return
-        }
-        if (!SmartHome.linked(a)) {
-            AlertDialog.Builder(a).setMessage("家電はまだつながっていません。SwitchBot とつなぐと、声で動かせますよ。")
-                .setPositiveButton("つなぐ") { _, _ -> a.startActivity(Intent(a, SmartHomeActivity::class.java)) }
-                .setNegativeButton("やめる", null).show()
-            return
-        }
-        val report: (Result<Unit>) -> Unit = { res ->
-            res.onSuccess { toast(if (r.device == "aircon") (if (r.on) "エアコン、つけました！" else "エアコン、消しました！") else (if (r.on) "電気、つけました！" else "電気、消しました！")) }
-                .onFailure { toast(it.message ?: "うまくいきませんでした…") }
-        }
-        if (r.device == "light") { SmartHome.light(a, r.on, report); return }
-        if (!r.on) { SmartHome.aircon(a, false, done = report); return }
-        val auto = SmartHome.comfortFor(a)
-        val mode = when (r.mode) {
-            "cool" -> SmartHome.AcMode.COOL
-            "heat" -> SmartHome.AcMode.HEAT
-            "dry" -> SmartHome.AcMode.DRY
-            else -> auto?.first ?: SmartHome.AcMode.AUTO
-        }
-        val temp = r.temp ?: when (mode) { SmartHome.AcMode.COOL -> 26; SmartHome.AcMode.HEAT -> 22; else -> auto?.second ?: 25 }
-        SmartHome.aircon(a, true, mode, temp, report)
     }
 
     private fun unknown(heard: String) {

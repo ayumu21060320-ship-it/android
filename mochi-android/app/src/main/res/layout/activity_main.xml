@@ -485,15 +485,6 @@
                 android:text="連携の設定"
                 android:textColor="@color/accent"
                 android:textStyle="bold" />
-            <Button
-                android:id="@+id/openSmartHome"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/button_sub_bg"
-                android:text="おうちの家電（SwitchBot）"
-                android:textColor="@color/accent"
-                android:textStyle="bold" />
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
