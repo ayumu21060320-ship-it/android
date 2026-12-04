@@ -387,6 +387,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         right.addView(bubble)
+        // 記録をたずねられた時は、返事の下にグラフのカード
+        val asked = if (latest != null && !waiting) talk.lastOrNull { it.fromUser && it.time <= latest.time } else null
+        asked?.let { ChatChart.kindOf(it.text) }?.let { kind ->
+            runCatching { ChatChart.card(a, kind) }.getOrNull()?.let { right.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }) }
+        }
         // さっきつけた記録を取り消す
         val undo = lastUndo
         if (undo != null && latest != null && latest.time == lastUndoAt && !waiting) right.addView(text("取り消す", 13f, sub).apply {

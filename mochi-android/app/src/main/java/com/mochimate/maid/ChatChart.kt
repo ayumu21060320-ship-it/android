@@ -1,0 +1,97 @@
+package com.mochimate.maid
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.time.LocalDate
+
+/**
+ * 「今月いくら使った？」「体重どう？」のように記録をたずねられた時、リリの返事の下に小さいグラフのカードを出す。
+ * タップするとくわしい画面へ。今は言葉で見分けている(会話パターンができたら、そちらで判断する)。
+ */
+object ChatChart {
+
+    private val ask = Regex("いくら|どれ|どの|どう|何|なに|教えて|見せて|知りたい|？|\\?|推移|最近|今月|先月|今週")
+    private val recordLike = Regex("[0-9０-９][0-9０-９,，.]*\\s*(円|kg|キロ|kcal)")
+
+    /** たずねている記録の種類。記録をつける話(「500円使った」など)なら null */
+    fun kindOf(text: String): String? {
+        if (!ask.containsMatchIn(text) || recordLike.containsMatchIn(text)) return null
+        return when {
+            Regex("お金|使った|出費|支出|家計簿|いくら使").containsMatchIn(text) -> "money"
+            Regex("体重|何キロ|太った|やせた|痩せた").containsMatchIn(text) -> "weight"
+            Regex("カロリー|kcal|食べた量|何食べ|なに食べ|食事").containsMatchIn(text) -> "food"
+            Regex("睡眠|寝た|眠れ|寝てる").containsMatchIn(text) -> "sleep"
+            Regex("スマホ|画面|使いすぎ").containsMatchIn(text) -> "screen"
+            else -> null
+        }
+    }
+
+    fun card(a: Activity, kind: String): LinearLayout? {
+        val d = a.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val today = LocalDate.now()
+        val page = runCatching { Diary.page(a, today) }.getOrNull()
+        // 今日の日記のシールがあればそれを使い、なければその場で作る
+        val sticker: Diary.Sticker = page?.stickers?.firstOrNull { it.key == kind } ?: when (kind) {
+            "money" -> {
+                val m = MoneyStore(a)
+                val cats = m.monthExpenses().groupBy { MoneyStore.normalizeCat(it.category) }.map { (k, v) -> MoneyStore.cat(k).color to v.sumOf { it.amount } }.sortedByDescending { it.second }
+                Diary.Sticker.Donut("使ったお金（今日）", MoneyStore.yen(m.todayTotal()), "今月 ${MoneyStore.yen(m.monthTotal())}", cats)
+            }
+            "weight" -> {
+                val all = WeightStore(a).all()
+                val last = all.lastOrNull() ?: return null
+                Diary.Sticker.Line("体重（${last.first.monthValue}/${last.first.dayOfMonth}）", "%.1fkg".format(last.second), null, all.takeLast(14).map { it.second })
+            }
+            "food" -> {
+                val st = CalorieStore(a)
+                Diary.Sticker.Bar("food", "食べた量（今日）", "${"%,d".format(st.todayTotal())}kcal", "目標 ${"%,d".format(st.goal)}", st.todayTotal().toFloat() / st.goal, 0xFFF47230.toInt())
+            }
+            "screen" -> {
+                if (!ScreenTime.granted(a)) return null
+                val min = (ScreenTime.today(a).sumOf { it.second } / 60_000L).toInt()
+                Diary.Sticker.Bar("screen", "スマホ（今日）", FocusStore.hm(min), null, min / 480f, 0xFFEC4647.toInt())
+            }
+            else -> return null
+        }
+        val c = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = px(16).toFloat(); setStroke(px(1), 0xFFF1E3E8.toInt()) }
+            setPadding(px(12), px(10), px(12), px(10))
+            setOnClickListener { open(a, kind) }
+        }
+        fun tv(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(a).apply {
+            text = t; textSize = size; setTextColor(color); if (bold) paint.isFakeBoldText = true; maxLines = 1
+        }
+        val ink = a.getColor(R.color.ink); val sub = a.getColor(R.color.ink_sub)
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        left.addView(tv(sticker.label, 11f, sub))
+        left.addView(tv(sticker.value, 18f, ink, bold = true))
+        sticker.sub?.let { left.addView(tv(it, 11f, sub)) }
+        row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+        when (sticker) {
+            is Diary.Sticker.Donut -> row.addView(StickerChart(a, sticker), LinearLayout.LayoutParams(px(46), px(46)))
+            is Diary.Sticker.Line -> row.addView(StickerChart(a, sticker), LinearLayout.LayoutParams(px(110), px(34)))
+            else -> {}
+        }
+        c.addView(row)
+        if (sticker is Diary.Sticker.Bar) c.addView(StickerChart(a, sticker), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+        c.addView(tv("くわしく見る ›", 12f, a.getColor(R.color.accent), bold = true).apply { gravity = Gravity.END; setPadding(0, px(6), 0, 0) },
+            LinearLayout.LayoutParams(-1, -2))
+        return c
+    }
+
+    fun open(a: Activity, kind: String) = when (kind) {
+        "money" -> a.startActivity(Intent(a, MoneyReportActivity::class.java))
+        "weight" -> MonthLogActivity.open(a, MonthLogActivity.WEIGHT)
+        "food" -> MonthLogActivity.open(a, MonthLogActivity.FOOD)
+        "sleep" -> a.startActivity(Intent(a, RoutineActivity::class.java))
+        else -> a.startActivity(Intent(a, ScreenTimeActivity::class.java))
+    }
+}
