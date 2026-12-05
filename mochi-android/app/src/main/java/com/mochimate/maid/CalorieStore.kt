@@ -36,6 +36,8 @@ data class FoodEntry(
     val c: Double = 0.0,
     /** 成分表の食品番号(成分表から選んだ時だけ) */
     val foodId: String? = null,
+    /** 自炊の時の、1人分の材料費の目安(円)。写真から AI が見積もる。0 ならなし */
+    val yen: Int = 0,
 )
 
 /** 自分で登録した「マイ食品」(1回分の栄養) */
@@ -117,6 +119,7 @@ class CalorieStore(context: Context) {
                 f = o.optDouble("f", 0.0),
                 c = o.optDouble("c", 0.0),
                 foodId = o.optString("id").ifEmpty { null },
+                yen = o.optInt("yen", 0),
             )
         }
     }
@@ -129,7 +132,7 @@ class CalorieStore(context: Context) {
             arr.put(
                 JSONObject().put("name", it.name).put("kcal", it.kcal).put("time", it.time)
                     .put("meal", it.meal.name).put("g", it.grams).put("p", it.p).put("f", it.f).put("c", it.c)
-                    .put("id", it.foodId ?: ""),
+                    .put("id", it.foodId ?: "").put("yen", it.yen),
             )
         }
         sp.edit().putString("day_" + dayKey(date), arr.toString()).apply()

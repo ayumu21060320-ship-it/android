@@ -663,6 +663,12 @@ class HealthTab(a: Activity) : TabUi(a) {
         }
         r.addView(dots, LinearLayout.LayoutParams(0, px(34), 1f).apply { marginStart = px(14) })
         c.addView(r)
+        // 自炊1食あたり(家計簿の食費 ÷ 家で食べた回数。写真の目安ではなく本当に払ったお金から)
+        runCatching { HomeCook.month(a) }.getOrNull()?.let { m ->
+            m.perMeal?.let { per ->
+                c.addView(text("自炊 1食あたり 約${"%,d".format(per)}円（食費 ${"%,d".format(m.foodYen)}円 ÷ ${m.homeMeals}食）", 12f, sub).apply { setPadding(0, px(8), 0, 0) })
+            }
+        }
     }
 
     /** 体調・気分: 今月の様子をひと言で */

@@ -23,7 +23,7 @@ object PhotoRecord {
 {"receipt": true, "store": "お店の名前（短く）", "date": "YYYY-MM-DD か null", "total": 合計金額（税込・整数）, "parts": [{"category": "分類", "amount": 金額}], "foods": [{"name": "すぐ食べる物の商品名（パン・おにぎり・弁当・お菓子・飲み物など。野菜や肉などの材料は入れない）", "brand": "メーカー名か null", "price": 値段（整数）}]}
   分類は 食費 / 外食 / 日用品 / 交通 / 趣味 / 服・美容 / 交際 / 固定費・サブスク / その他 のどれか。食べ物と日用品などを一緒に買っていたら分ける。parts の合計は total と同じ。
 2) 料理・食べもの・飲みものの時:
-{"food": true, "items": [{"name": "料理の名前（短く）", "kcal": だいたいのカロリー, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g, "product": "市販品ならメーカーと商品名（例：ヤマザキ イギリストースト）。手作りや店の料理なら null", "label_kcal": "栄養成分表示が写っていて読めればその kcal（1個・1食分）。なければ null"}]}
+{"food": true, "items": [{"name": "料理の名前（短く）", "kcal": だいたいのカロリー, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g, "product": "市販品ならメーカーと商品名（例：ヤマザキ イギリストースト）。手作りや店の料理なら null", "label_kcal": "栄養成分表示が写っていて読めればその kcal（1個・1食分）。なければ null", "homemade": 家で作った料理（自炊）なら true・お店の料理や市販品なら false, "yen": 自炊の時だけ、その1品の1人分の材料費のだいたいの円（日本のスーパーの値段で。お米や調味料も少しふくめる）。自炊でなければ 0}]}
   料理ごとに分ける。油や調味料も入れて、少なめに見積もらない。
 3) どちらでもない時: {"other": true}
 """.trimIndent()
@@ -44,7 +44,7 @@ object PhotoRecord {
                     val saved = MealPhoto.save(app, items)
                     val official = items.any { it.fromSite || it.fromLabel }
                     return@runCatching Result("${saved.first().meal.label}に、${saved.joinToString("と") { it.name }}（${if (official) "" else "約"}${saved.sumOf { it.kcal }}kcal）をつけておきました！" +
-                        (if (official) "（パッケージ・公式の値です）" else "")) {
+                        (if (official) "（パッケージ・公式の値です）" else "") + (HomeCook.line(app, saved)?.let { "\n$it" } ?: "")) {
                         val st = CalorieStore(app); saved.forEach { st.removeByTime(it.time) }
                     }
                 }

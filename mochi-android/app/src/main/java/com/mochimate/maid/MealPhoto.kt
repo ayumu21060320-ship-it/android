@@ -15,7 +15,8 @@ import java.util.concurrent.Executors
 object MealPhoto {
 
     data class Item(val name: String, val kcal: Int, val p: Double, val f: Double, val c: Double, val fromSite: Boolean = false,
-                    /** 市販品なら「メーカー 商品名」 */ val product: String? = null, /** 写真に栄養成分の表示が写っていて読めたか */ val fromLabel: Boolean = false)
+                    /** 市販品なら「メーカー 商品名」 */ val product: String? = null, /** 写真に栄養成分の表示が写っていて読めたか */ val fromLabel: Boolean = false,
+                    /** 自炊なら、1人分の材料費の目安(円) */ val yen: Int = 0)
 
     /** メーカーやコンビニの名前(市販品として公式の値を調べる目印) */
     val BRANDS = Regex("セブン|ファミマ|ファミリーマート|ローソン|ミニストップ|ヤマザキ|山崎|パスコ|Pasco|フジパン|明治|森永|カルビー|ロッテ|日清|グリコ|ブルボン|不二家|湖池屋|東ハト|サントリー|伊藤園|キリン|アサヒ|コカ・コーラ|ポッカ|雪印|メグミルク|プリマ|日本ハム|マルちゃん|ハーゲンダッツ|井村屋|ガーナ|ポテトチップス|カップヌードル|ペヤング|イギリストースト")
@@ -55,7 +56,7 @@ object MealPhoto {
 
     private val PROMPT = """
 この写真は食べもの・飲みものですか？そうなら、写っている料理を読み取って、次の形の JSON だけを出力してください（説明や ``` はつけない）。
-{"food": true, "items": [{"name": "料理の名前（日本語で短く）", "kcal": だいたいのカロリー（整数）, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g, "product": "市販品ならメーカーと商品名（例：ヤマザキ イギリストースト）。手作りや店の料理なら null", "label_kcal": "栄養成分表示が写っていて読めればその kcal（1個・1食分）。なければ null"}]}
+{"food": true, "items": [{"name": "料理の名前（日本語で短く）", "kcal": だいたいのカロリー（整数）, "p": たんぱく質g, "f": 脂質g, "c": 炭水化物g, "product": "市販品ならメーカーと商品名（例：ヤマザキ イギリストースト）。手作りや店の料理なら null", "label_kcal": "栄養成分表示が写っていて読めればその kcal（1個・1食分）。なければ null", "homemade": 家で作った料理（自炊）なら true・お店の料理や市販品なら false, "yen": 自炊の時だけ、その1品の1人分の材料費のだいたいの円（日本のスーパーの値段で。お米や調味料も少しふくめる）。自炊でなければ 0}]}
 - 料理ごとに分ける（例：ラーメンと餃子なら2つ）。
 - 量は写真の見た目から考える。油・調味料・ソースのカロリーも入れて、少なめに見積もらないようにする。
 - 食べものではない写真の時は {"food": false} だけを出力。
@@ -134,7 +135,8 @@ object MealPhoto {
             val label = x.optInt("label_kcal", 0).takeIf { it in 1..5000 }
             val kcal = label ?: x.optInt("kcal", 0).takeIf { it in 1..5000 } ?: return@mapNotNull null
             Item(name, kcal, x.optDouble("p", 0.0), x.optDouble("f", 0.0), x.optDouble("c", 0.0),
-                product = x.optString("product").takeIf { it.isNotBlank() && it != "null" }, fromLabel = label != null)
+                product = x.optString("product").takeIf { it.isNotBlank() && it != "null" }, fromLabel = label != null,
+                yen = if (x.optBoolean("homemade", false)) x.optInt("yen", 0).coerceIn(0, 3000) else 0)
         }.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
@@ -153,7 +155,7 @@ object MealPhoto {
         val day = dayFromTalk(c)
         val base = if (day == java.time.LocalDate.now()) System.currentTimeMillis()
             else day.atTime(when (meal) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val saved = items.mapIndexed { i, it -> FoodEntry(it.name, it.kcal, base + i, meal, 0.0, it.p, it.f, it.c) }
+        val saved = items.mapIndexed { i, it -> FoodEntry(it.name, it.kcal, base + i, meal, 0.0, it.p, it.f, it.c, yen = it.yen) }
         if (day == java.time.LocalDate.now()) saved.forEach { store.add(it) } else saved.forEach { store.addOn(it, day) }
         if (!Prefs(c).careCalorie) Prefs(c).careCalorie = true
         CareLog.add(c, "ごはんの写真から${meal.label}をつけました（約${saved.sumOf { it.kcal }}kcal）")
