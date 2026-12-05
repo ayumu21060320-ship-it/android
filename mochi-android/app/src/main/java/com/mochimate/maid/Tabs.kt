@@ -224,6 +224,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val title = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         title.addView(text("リリの日記", 12f, a.getColor(R.color.accent), bold = true))
         title.addView(text("${diaryDate.monthValue}月${diaryDate.dayOfMonth}日（$w）" + if (diaryDate == today) "　今日" else "", 18f, ink, bold = true))
+        if (page.draft) title.addView(text("✏️ 書きかけ", 12f, sub, bold = true).apply { setPadding(0, px(2), 0, 0) })
         head.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         fun arrow(t: String, enabled: Boolean, go: () -> Unit) = text(t, 26f, a.getColor(R.color.accent), bold = true).apply {
             gravity = Gravity.CENTER; alpha = if (enabled) 1f else 0.25f
@@ -249,11 +250,21 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             val fm = paint.getFontMetricsInt(null)
             setLineSpacing((lineH - fm).toFloat().coerceAtLeast(0f), 1f)
             includeFontPadding = false
+            // 書きかけメモの箇条書き: 2行目からは「・」のぶん下げて、そろえる
+            if (page.draft) text = android.text.SpannableString(page.text).apply {
+                setSpan(android.text.style.LeadingMarginSpan.Standard(0, paint.measureText("・").toInt()), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
         }
         val textRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
         textRow.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
         textRow.addView(face, LinearLayout.LayoutParams(px(48), px(48)).apply { marginStart = px(8); topMargin = px(4) })
         paper.addView(textRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        // 書きかけのメモ: 夜に日記にすることを、紙のすみに小さく
+        if (page.draft) paper.addView(text("夜${if (DaySummary.HOUR > 12) DaySummary.HOUR - 12 else DaySummary.HOUR}時に、ちゃんと日記にしますね♪", 13.5f, sub).apply {
+            hand?.let { typeface = it }
+            gravity = Gravity.END
+            setPadding(0, px(8), px(4), 0)
+        }, LinearLayout.LayoutParams(-1, -2))
         paper.background = PaperDrawable(d, (px(14) + px(56)).toFloat(), lineH.toFloat(), px(22).toFloat())
         // 罫線を文字の行にぴったり合わせる(並べ終わってから位置を測る)
         paper.post { paper.background = PaperDrawable(d, (textRow.top - px(3)).toFloat(), lineH.toFloat(), px(22).toFloat()) }

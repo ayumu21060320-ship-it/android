@@ -106,6 +106,10 @@ object DaySummary {
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_day_summary", Context.MODE_PRIVATE)
 
+    /** 今日の日記をもう書いたか(23時のお知らせが出た・または23時を過ぎた) */
+    fun written(c: Context, now: LocalDateTime = LocalDateTime.now()): Boolean =
+        now.hour >= HOUR || sp(c).getString("sent", "") == now.toLocalDate().toString()
+
     /** ホームにまとめを出す時間か(23時台だけ。0時を過ぎたら消す) */
     fun showing(now: LocalDateTime = LocalDateTime.now()) = now.hour == HOUR
 }

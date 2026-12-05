@@ -8,6 +8,7 @@ import java.util.Date
 
 /**
  * リリの日記: その日の記録から、リリが短い日記を書く。下に貼る小さなグラフ(シール)も選ぶ。
+ * 今日のページは、夜(DaySummary.HOUR)に日記を書くまでは「書きかけのメモ」(箇条書き・しめのひと言なし)。
  * 文章は今は決まった型で作っている。会話パターンができたら、ここを差しかえる。
  */
 object Diary {
@@ -20,7 +21,8 @@ object Diary {
         class Faces(label: String, value: String, sub: String?) : Sticker("mood", label, value, sub)
     }
 
-    data class Page(val date: LocalDate, val text: String, val mood: Mood, val stickers: List<Sticker>)
+    /** draft = 今日の、まだ日記にする前(23時まで)の書きかけメモ。text は「・」の箇条書きになる */
+    data class Page(val date: LocalDate, val text: String, val mood: Mood, val stickers: List<Sticker>, val draft: Boolean = false)
 
     /** ページのすみのリリの顔 */
     enum class Mood { HAPPY, NORMAL, WORRIED }
@@ -136,8 +138,9 @@ object Diary {
             if (p.careSchedule) runCatching { ScheduleStore(c).on(tomorrow).firstOrNull()?.let { lines += "明日は「${it.title}」があります" } }
         }
 
-        // しめのひと言
-        lines += when {
+        val draft = today && !DaySummary.written(c)
+        // しめのひと言(書きかけのメモには書かない)
+        if (!draft) lines += when {
             !today -> if (worry > good) "明日はもっといい日になりますように" else "いい一日でした"
             worry >= 2 -> "今夜はゆっくり休んでくださいね"
             worry == 1 -> "むりしないでくださいね"
@@ -146,8 +149,9 @@ object Diary {
         // シールは4枚まで(大事な順)
         val order = listOf("money", "food", "sleep", "weight", "mood", "focus", "screen")
         val picked = stickers.sortedBy { order.indexOf(it.key) }.take(4)
-        val text = lines.take(6).joinToString("") { if (it.last() in "。！？♪") it else "$it。" }
+        val text = if (draft) lines.ifEmpty { listOf("まだメモすることがないです。なにかあったら教えてくださいね") }.take(6).joinToString("\n") { "・" + it.trimEnd('。') }
+            else lines.take(6).joinToString("") { if (it.last() in "。！？♪") it else "$it。" }
         val mood = when { worry >= 2 -> Mood.WORRIED; good >= worry -> Mood.HAPPY; else -> Mood.NORMAL }
-        return Page(date, text, mood, picked)
+        return Page(date, text, mood, picked, draft)
     }
 }
