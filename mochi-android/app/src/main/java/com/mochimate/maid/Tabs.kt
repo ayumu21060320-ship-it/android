@@ -189,7 +189,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }
 
-    // ---------- リリの今日のようす(今の数字のシール) と リリの日記(夜11時に書く。‹ › で前の日へ) ----------
+    // ---------- リリのメモ・今日の○○(今の数字のシール) と リリの日記(夜11時に書く。‹ › で前の日へ) ----------
 
     private var diaryDate: java.time.LocalDate? = null // null = おまかせ(日中は昨日、日記を書いたら今日)
 
@@ -200,7 +200,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         diary(box)
     }
 
-    /** リリの今日のようす: 今日ここまでの記録を、小さなグラフのシールで(タップでくわしく) */
+    /** リリのメモ・今日の○○: 今日ここまでの記録を、小さなグラフのシールで(タップでくわしく) */
     private fun todayStickers() {
         val page = runCatching { Diary.page(a, java.time.LocalDate.now()) }.getOrNull() ?: return
         val outer = LinearLayout(a).apply {
@@ -210,7 +210,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             setPadding(px(12), px(12), px(12), px(2))
         }
         col.addView(outer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
-        outer.addView(text("リリの今日のようす", 12f, a.getColor(R.color.accent), bold = true).apply { setPadding(px(6), 0, 0, px(8)) })
+        outer.addView(text("リリのメモ・今日の${Prefs(a).masterName}", 12f, a.getColor(R.color.accent), bold = true).apply { setPadding(px(6), 0, 0, px(8)) })
         if (page.stickers.isEmpty()) {
             outer.addView(text("まだ記録がありません。リリに話しかけてみてくださいね", 13f, sub).apply { setPadding(px(6), 0, px(6), px(12)) })
             return
@@ -553,7 +553,7 @@ class HealthTab(a: Activity) : TabUi(a) {
         col = c
     }
 
-    // 記録タブは「これまでを見返す場所」(今日のことはホームの「リリの今日のようす」)
+    // 記録タブは「これまでを見返す場所」(今日のことはホームの「リリのメモ」)
     fun refresh() {
         col.removeAllViews()
         col.addView(text("これまでを見返す場所", 12f, sub).apply { gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) }, LinearLayout.LayoutParams(-1, -2))
