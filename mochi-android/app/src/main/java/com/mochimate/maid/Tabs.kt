@@ -216,7 +216,12 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             outer.addView(text("まだ記録がありません。リリに話しかけてみてくださいね", 13f, sub).apply { setPadding(px(6), 0, px(6), px(12)) })
             return
         }
-        page.stickers.chunked(2).forEach { pair ->
+        stickerGrid(outer, page.stickers)
+    }
+
+    /** グラフのシールを2列で並べる(タップでくわしく) */
+    private fun stickerGrid(outer: LinearLayout, stickers: List<Diary.Sticker>) {
+        stickers.chunked(2).forEach { pair ->
             val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, s ->
                 val card = LinearLayout(a).apply {
@@ -313,6 +318,22 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // 罫線を文字の行にぴったり合わせる(並べ終わってから位置を測る)
         paper.post { paper.background = PaperDrawable(d, (textRow.top - px(3)).toFloat(), lineH.toFloat(), px(22).toFloat()) }
         outer.addView(paper)
+
+        // その日のグラフの付箋(今日の日記を書く前は、上の「今日のようす」にあるので貼らない)
+        if (page.draft || page.stickers.isEmpty()) return
+        outer.addView(object : View(a) {
+            val pp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(c: android.graphics.Canvas) {
+                val step = px(22).toFloat(); var x = step
+                while (x < width - step / 2) {
+                    pp.color = 0xFFD9CCD3.toInt(); c.drawRoundRect(x - px(3), 0f, x + px(3), height.toFloat(), px(3).toFloat(), px(3).toFloat(), pp)
+                    x += step
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, px(14)))
+        val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(10), px(12), px(2)) }
+        stickerGrid(grid, page.stickers)
+        outer.addView(grid)
     }
 
     private fun openSticker(key: String) = when (key) {
