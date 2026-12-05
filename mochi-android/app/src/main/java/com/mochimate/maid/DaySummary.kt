@@ -88,7 +88,7 @@ object DaySummary {
         sp(c).edit().putString("sent", LocalDate.now().toString()).apply()
         val s = build(c)
         // 今日のまとめは、リリの日記として届ける
-        val diary = runCatching { Diary.page(c, LocalDate.now()).text }.getOrNull() ?: s.text
+        val diary = runCatching { Diary.page(c, LocalDate.now()).also { Diary.save(c, it) }.text }.getOrNull() ?: s.text
         ChatStore(c).add(ChatMessage(false, "今日の日記を書きました♪\n" + diary, System.currentTimeMillis()))
         CareLog.add(c, "今日の日記を書きました")
         val nm = c.getSystemService(NotificationManager::class.java)

@@ -252,6 +252,10 @@
             android:label="💡 リリの気づき" />
 
         <activity
+            android:name=".DiaryActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MonthLogActivity"
             android:exported="false"
             android:label="記録" />

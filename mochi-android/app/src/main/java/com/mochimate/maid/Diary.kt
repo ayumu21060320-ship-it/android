@@ -32,6 +32,26 @@ object Diary {
     private fun clean(t: String) = t.replace(Regex("[（(][^）)]*[）)]"), "").trim().ifEmpty { t }
     private fun hm(min: Int) = FocusStore.hm(min)
 
+    /** 顔のまわりの色(カレンダーで、ひと目でわかるように) */
+    fun moodColor(m: Mood) = when (m) { Mood.HAPPY -> 0xFFFDE2EA.toInt(); Mood.WORRIED -> 0xFFDDEBFA.toInt(); else -> 0xFFFFF1CF.toInt() }
+
+    fun moodFace(m: Mood) = when (m) { Mood.HAPPY -> R.drawable.diary_face_happy; Mood.WORRIED -> R.drawable.diary_face_worried; else -> R.drawable.diary_face_normal }
+
+    // ---------- 書いた日記は、その夜のまま残す ----------
+    private fun store(c: Context) = c.getSharedPreferences("mochi_diary", Context.MODE_PRIVATE)
+
+    /** 夜に書いた日記を保存する(あとで記録や書き方が変わっても、その夜の文章のまま) */
+    fun save(c: Context, p: Page) {
+        if (p.draft) return
+        store(c).edit().putString(p.date.toString(), org.json.JSONObject().put("t", p.text).put("m", p.mood.name).toString()).apply()
+    }
+
+    /** 保存してある日記(文章と顔)。なければ null */
+    fun saved(c: Context, date: LocalDate): Pair<String, Mood>? = runCatching {
+        val o = org.json.JSONObject(store(c).getString(date.toString(), null) ?: return null)
+        o.getString("t") to Mood.valueOf(o.getString("m"))
+    }.getOrNull()
+
     fun page(c: Context, date: LocalDate): Page {
         val p = Prefs(c)
         val name = p.masterName
@@ -151,6 +171,8 @@ object Diary {
         val picked = stickers.sortedBy { order.indexOf(it.key) }.take(4)
         val text = lines.take(6).joinToString("") { if (it.last() in "。！？♪") it else "$it。" }
         val mood = when { worry >= 2 -> Mood.WORRIED; good >= worry -> Mood.HAPPY; else -> Mood.NORMAL }
+        // 夜に書いて保存した日記があれば、その文章と顔のまま(グラフの付箋は記録から)
+        saved(c, date)?.let { (t, m) -> if (!draft) return Page(date, t, m, picked, false) }
         return Page(date, text, mood, picked, draft)
     }
 }
