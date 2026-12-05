@@ -18,7 +18,7 @@ import android.graphics.drawable.Icon
  */
 object VoiceNotify {
     private const val CHANNEL = "lili_voice"
-    private const val ID = 13
+    private const val ID = 14 // 13 はスマホの使いすぎの通知
     const val EXTRA_LINE = "line"
     const val EXTRA_AT = "at"
 

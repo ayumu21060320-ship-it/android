@@ -70,6 +70,7 @@ object PayCheck {
         val today = LocalDate.now().toString()
         val count = if (sp.getString("day", "") == today) sp.getInt("count", 0) else 0
         if (count >= PER_DAY) return
+        if (!TalkDirector.mayTalk(c, "pay_check", TalkDirector.Pri.HIGH)) return
 
         val shown = OverlayService.showCard(
             CardSpec(
@@ -78,16 +79,19 @@ object PayCheck {
                 header = "${label}、使ってましたね。お金を払ったり、だれかに送ったりしました？",
                 title = "家計簿につけておきましょうか？",
                 body = null,
-                actions = listOf(
+                actions = TalkDirector.track(c, "pay_check", listOf(
                     "家計簿につける" to {
                         c.startActivity(Intent(c, QuickMoneyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     },
                     "なにもしてない" to { OverlayService.say("はーい、わかりました！") },
-                ),
+                )),
                 timeoutMs = 30_000,
             ),
         )
-        if (shown) sp.edit().putString("day", today).putInt("count", count + 1).apply()
+        if (shown) {
+            sp.edit().putString("day", today).putInt("count", count + 1).apply()
+            TalkDirector.spoke(c, "pay_check", TalkDirector.Pri.HIGH, waitReply = true)
+        }
     }
 
     private fun read(c: Context, from: Long, to: Long, apps: Set<String>): List<Ev> {

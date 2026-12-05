@@ -179,17 +179,17 @@ object ScreenTime {
         val shown = OverlayService.showCard(
             CardSpec(
                 icon = icon, appLabel = pkg?.let { label(c, it) } ?: "スマホの使いすぎ", title = "", body = null, header = line,
-                actions = listOf(
+                actions = TalkDirector.track(c, "screen_time", listOf(
                     "わかった" to { OverlayService.say("えらいです！目を休めてくださいね♪") },
                     "あと15分だけ" to {
                         setWarned(c, key, System.currentTimeMillis() + 15 * 60_000L)
                         OverlayService.say("しょうがないですね…15分だけですよ？")
                     },
-                ),
+                )),
                 timeoutMs = 20_000,
             ),
         )
-        if (shown) return
+        if (shown) { TalkDirector.spoke(c, "screen_time", TalkDirector.Pri.HIGH, waitReply = true); return }
         // 動画やゲームでメイドさんが隠れている時は、通知で知らせる
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "スマホの使いすぎ", NotificationManager.IMPORTANCE_HIGH))

@@ -513,6 +513,7 @@ class OverlayService : Service() {
             header = line,
             chips = listOf("話す", "あとで"),
             onChip = { label ->
+                TalkDirector.answered(this, "lili_talk", label != "あとで")
                 handler.post {
                     dismissRich()
                     if (label == "話す") {
@@ -538,6 +539,7 @@ class OverlayService : Service() {
             header = line,
             chips = t.replies.map { it.label } + (if (care && t.replies.none { it.label == talkChip || it.label == LiliTalk.NOTE_CHIP }) listOf(talkChip) else emptyList()),
             onChip = { label ->
+                TalkDirector.answered(this, "lili_talk", label != "あとで")
                 val r = t.replies.firstOrNull { it.label == label }
                 handler.post {
                     dismissRich()
@@ -570,6 +572,7 @@ class OverlayService : Service() {
         val sp = getSharedPreferences("mochi_money", MODE_PRIVATE)
         if (sp.getString("report_done", "") == last.toString()) return
         sp.edit().putString("report_done", last.toString()).apply()
+        TalkDirector.spoke(this, "month_report", TalkDirector.Pri.NORMAL)
         val store = MoneyStore(this)
         val line = store.reportLine(prefs.masterName, store.report(last), store.report(last.minusMonths(1)))
         val open = {
@@ -599,16 +602,16 @@ class OverlayService : Service() {
         if (now - LiliTalk.lastAt(this) < 60 * 60_000L) return
         if (now - lastTouchAt < 2 * 60_000L) return // 今さわっている最中は話しかけない
         if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != true) return
-        if (night) { LiliTalk.cares(this, prefs.masterName).firstOrNull { it.id.startsWith("care_late") }?.let { if (!LiliTalk.shownToday(this, it.id)) startLiliTalk(it) }; return }
+        if (night) { LiliTalk.cares(this, prefs.masterName).firstOrNull { it.id.startsWith("care_late") }?.let { if (!LiliTalk.shownToday(this, it.id)) run { TalkDirector.spoke(this, "lili_talk", TalkDirector.Pri.LOW, waitReply = true); startLiliTalk(it) } }; return }
         if (Random.nextInt(2) == 0) return
         // AI をホーム画面でも使う設定なら、ときどき(3回に1回)リリが自分で話題を考えて話しかける
         if (prefs.aiHomeTalk && Random.nextInt(3) == 0) {
             LiliBrain.opener(this, "ご主人様はいまスマホのホーム画面を見ています。ホーム画面の吹き出しで話しかけます。") { line ->
-                if (line != null) startAiTalk(line) else LiliTalk.next(this, prefs.masterName)?.let { startLiliTalk(it) }
+                if (line != null) { TalkDirector.spoke(this, "lili_talk", TalkDirector.Pri.LOW, waitReply = true); startAiTalk(line) } else LiliTalk.next(this, prefs.masterName)?.let { run { TalkDirector.spoke(this, "lili_talk", TalkDirector.Pri.LOW, waitReply = true); startLiliTalk(it) } }
             }
             return
         }
-        LiliTalk.next(this, prefs.masterName)?.let { startLiliTalk(it) }
+        LiliTalk.next(this, prefs.masterName)?.let { run { TalkDirector.spoke(this, "lili_talk", TalkDirector.Pri.LOW, waitReply = true); startLiliTalk(it) } }
     }
 
     // ---------- お休み(しばらくさわらないと画面の外へ。呼び鈴で呼ぶと出てくる) ----------
@@ -916,7 +919,7 @@ class OverlayService : Service() {
             CardSpec(
                 icon = null, appLabel = "", title = "", body = null,
                 header = "${prefs.masterName}、今日の体調はどうですか？",
-                actions = faces, timeoutMs = 30_000,
+                actions = TalkDirector.track(this, "condition", faces), timeoutMs = 30_000,
             ),
         )
     }
@@ -1003,57 +1006,58 @@ class OverlayService : Service() {
             val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(now.time)
             val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
             if (FocusService.running) { handler.postDelayed(this, 10 * 60_000); return }
-            // 月がかわったら、先月の家計簿のまとめ
-            maybeMonthReport(hour)
-            // リリから話しかける
-            maybeLiliTalk(hour)
-            // スマホの使いすぎ
-            // (メイドさんが隠れている時は、通知で知らせる)
-            ScreenTime.check(this@OverlayService)
             val pm = getSystemService(android.os.PowerManager::class.java)
-            // 会話から覚えておいた「あとで声をかけること」(洗濯が終わるころ・面接のあと など)
-            if (prefs.liliTalk && rich == null) FollowUp.takeDue(this@OverlayService).firstOrNull()?.let { f ->
-                ChatStore(this@OverlayService).add(ChatMessage(false, f.line, System.currentTimeMillis()))
-                if (pm?.isInteractive == true && !hidden && !away) { body?.react(); talkLili(f.line) }
-                else HomeGeofence.notify(this@OverlayService, "リリから", f.line)
-            }
-            // しばらく話しかけてもらえない時: リリがボイスメッセージを置いていく(12〜21時・1日1回)
-            if (prefs.liliTalk && hour in 12..21 && pm?.isInteractive == true && rich == null) {
-                Absence.due(this@OverlayService)?.let { (step, line) -> showAbsence(step, line) }
-            }
+            val me = this@OverlayService
+            // 声かけは司令塔(TalkDirector)に聞いてから。大事なものから順に見ていく(言えば間があくので、重ならない)
+            fun may(kind: String, pri: TalkDirector.Pri) = TalkDirector.mayTalk(me, kind, pri)
             // 出かける前のお世話: 家にいて、ふだん家を出る時間の15分前〜5分後に、忘れもの(傘・電池・ゴミ)があれば1回
-            val leave = if (prefs.homeEnabled && prefs.lastHomeEntered) Routine.today(this@OverlayService).leave else null
-            if (leave != null && prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden && !GoingOut.remindedToday(this@OverlayService)) {
+            val leave = if (prefs.homeEnabled && prefs.lastHomeEntered) Routine.today(me).leave else null
+            if (leave != null && prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden && !GoingOut.remindedToday(me)) {
                 val nowMin = hour * 60 + now.get(java.util.Calendar.MINUTE)
-                if (nowMin - leave in -15..5) GoingOut.beforeLeaving(this@OverlayService)?.let { line ->
-                    GoingOut.markReminded(this@OverlayService)
-                    CareLog.add(this@OverlayService, "出かける前に忘れものをお知らせしました")
+                if (nowMin - leave in -15..5 && may("going_out", TalkDirector.Pri.HIGH)) GoingOut.beforeLeaving(me)?.let { line ->
+                    GoingOut.markReminded(me)
+                    TalkDirector.spoke(me, "going_out", TalkDirector.Pri.HIGH)
+                    CareLog.add(me, "出かける前に忘れものをお知らせしました")
                     body?.react()
                     talkLili(line)
                 }
             }
-            // 夜(21時〜)にスマホを見ていたら、1日1回「今日のふり返り」(お金・食事・歩数・明日のこと)
-            // (夜のふり返りは、23時の「今日のまとめ」の通知にまとめた)
-            if (false && prefs.liliTalk && hour in 21..23 && pm?.isInteractive == true && rich == null && !hidden && !DailyCare.done(this@OverlayService, "evening")) {
-                DailyCare.mark(this@OverlayService, "evening")
-                prefs.lastDietReview = today // 食事のふり返りもここにまとめる
-                showDaily(DailyCare.evening(this@OverlayService), evening = true)
-            } else if (prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden) {
-                // 寝る前のお世話(アラームの時刻・電池・照明)。スマホを使っている時だけ、ひと晩に2回まで
-                Bedtime.check(this@OverlayService)?.let { showBedtime(it) }
+            // 寝る前のお世話(アラームの時刻・電池・照明)。スマホを使っている時だけ、ひと晩に2回まで
+            if (prefs.liliTalk && pm?.isInteractive == true && rich == null && !hidden && may("bedtime", TalkDirector.Pri.HIGH)) {
+                Bedtime.check(me)?.let { TalkDirector.spoke(me, "bedtime", TalkDirector.Pri.HIGH, waitReply = true); showBedtime(it) }
+            }
+            // 決めた時間をこえたスマホの使いすぎ(メイドさんが隠れている時は、通知で知らせる)
+            if (may("screen_time", TalkDirector.Pri.HIGH)) ScreenTime.check(me)
+            // 会話から覚えておいた「あとで声をかけること」(洗濯が終わるころ・面接のあと など)
+            if (prefs.liliTalk && rich == null && may("follow_up", TalkDirector.Pri.NORMAL)) FollowUp.takeDue(me).firstOrNull()?.let { f ->
+                TalkDirector.spoke(me, "follow_up", TalkDirector.Pri.NORMAL)
+                ChatStore(me).add(ChatMessage(false, f.line, System.currentTimeMillis()))
+                if (pm?.isInteractive == true && !hidden && !away) { body?.react(); talkLili(f.line) }
+                else HomeGeofence.notify(me, "リリから", f.line)
             }
             // 朝(6〜11時)に1回、今日の調子を聞く
             if (prefs.careCondition && hour in 6..11 && prefs.lastConditionAsk != today && rich == null &&
-                ConditionStore(this@OverlayService).get().body == null
+                ConditionStore(me).get().body == null && may("condition", TalkDirector.Pri.NORMAL)
             ) {
                 prefs.lastConditionAsk = today
+                TalkDirector.spoke(me, "condition", TalkDirector.Pri.NORMAL, waitReply = true)
                 askCondition()
             }
-            if (prefs.careCalorie && hour >= 21 && prefs.lastDietReview != today && rich == null) {
+            // 夜(21時〜)に1回、今日のごはんのふり返り
+            if (prefs.careCalorie && hour >= 21 && prefs.lastDietReview != today && rich == null && may("diet_review", TalkDirector.Pri.NORMAL)) {
                 prefs.lastDietReview = today
+                TalkDirector.spoke(me, "diet_review", TalkDirector.Pri.NORMAL)
                 body?.react()
-                talkWithLili(DietScore.review(CalorieStore(this@OverlayService), prefs.masterName), BubbleVisuals::calorie)
+                talkWithLili(DietScore.review(CalorieStore(me), prefs.masterName), BubbleVisuals::calorie)
             }
+            // しばらく話しかけてもらえない時: リリがボイスメッセージを置いていく(12〜21時・1日1回)
+            if (prefs.liliTalk && hour in 12..21 && pm?.isInteractive == true && rich == null && may("absence", TalkDirector.Pri.NORMAL)) {
+                Absence.due(me)?.let { (step, line) -> TalkDirector.spoke(me, "absence", TalkDirector.Pri.NORMAL, waitReply = !hidden && !away); showAbsence(step, line) }
+            }
+            // 月がかわったら、先月の家計簿のまとめ
+            if (may("month_report", TalkDirector.Pri.NORMAL)) maybeMonthReport(hour)
+            // リリから話しかける(雑談・気づき)
+            if (may("lili_talk", TalkDirector.Pri.LOW)) maybeLiliTalk(hour)
             handler.postDelayed(this, 10 * 60_000)
         }
     }
@@ -1066,6 +1070,7 @@ class OverlayService : Service() {
             val hour = java.time.LocalTime.now().hour
             if (!prefs.liliTalk || hour !in 4..11 || Routine.greetedToday(this@OverlayService)) return
             Routine.markGreeted(this@OverlayService)
+            TalkDirector.spoke(this@OverlayService, "morning", TalkDirector.Pri.HIGH)
             handler.postDelayed({ showDaily(DailyCare.morning(this@OverlayService), evening = false) }, 1500)
         }
     }
@@ -1082,10 +1087,10 @@ class OverlayService : Service() {
         body?.react()
         showRich(CardSpec(icon = null, appLabel = "", title = "", body = null,
             header = "リリからボイスメッセージが届いています",
-            actions = listOf(
+            actions = TalkDirector.track(this, "absence", listOf(
                 "あとで" to {},
                 "聞く" to { handler.post { talk(line); MaidVoice.speak(this, line, force = true); ChatStore(this).markHeard(at) } },
-            ), timeoutMs = 60_000, tag = "absence"))
+            )), timeoutMs = 60_000, tag = "absence"))
     }
 
     private fun showBedtime(n: Bedtime.Nudge) {
@@ -1100,7 +1105,7 @@ class OverlayService : Service() {
             }
             actions += "あと少し" to { handler.post { talk("もう…あと少しだけですよ？") } }
             showRich(CardSpec(icon = null, appLabel = "", title = "", body = null, header = said,
-                actions = actions, timeoutMs = 40_000, tag = "bedtime"))
+                actions = TalkDirector.track(this, "bedtime", actions), timeoutMs = 40_000, tag = "bedtime"))
         }
     }
 
@@ -1396,6 +1401,7 @@ class OverlayService : Service() {
             val s = instance ?: return false
             // アプリを開いている間はメイドさんが隠れているので、元の通知は消さずに残す
             if (appVisible || (otherFullscreen && s.prefs.hideInFullscreen)) return false
+            TalkDirector.noteTalk(s)
             s.handler.post {
                 if (s.prefs.cardAtTop) {
                     val c = s.card ?: NotifyCard(s, s.wm).also { s.card = it }
