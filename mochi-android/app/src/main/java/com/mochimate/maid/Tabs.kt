@@ -636,7 +636,7 @@ class HealthTab(a: Activity) : TabUi(a) {
         }
         val logged = kcal.filterNotNull().filter { it > 0 }
         val c = card(col, { MonthLogActivity.open(a, MonthLogActivity.FOOD) }, top = 8)
-        head(c, R.drawable.ic_ms_cookie_fill, 0xFFF47230.toInt(), "ごはん", "今月 ›")
+        head(c, R.drawable.ic_ms_cookie_fill, 0xFFF47230.toInt(), "ごはん", "カレンダー ›")
         val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8), 0, 0) }
         val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         left.addView(text("今月の平均", 11f, sub))
