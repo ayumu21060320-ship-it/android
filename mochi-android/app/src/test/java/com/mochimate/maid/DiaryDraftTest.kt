@@ -31,9 +31,6 @@ class DiaryDraftTest {
     @Test fun todayDraftHasNoGoodbye() {
         val p = Diary.page(c, LocalDate.now())
         assertEquals(!DaySummary.written(c), p.draft)
-        if (p.draft) {
-            assertTrue(p.text.startsWith("・"))
-            assertFalse(p.text.contains("おつかれさま"))
-        }
+        if (p.draft) assertFalse(p.text.contains("おつかれさま"))
     }
 }

@@ -189,105 +189,33 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }
 
-    // ---------- リリの日記(上にリリの手書きの日記、リングをはさんで下にグラフのシール。‹ › で前の日へ) ----------
+    // ---------- リリの今日のようす(今の数字のシール) と リリの日記(夜11時に書く。‹ › で前の日へ) ----------
 
-    private var diaryDate: java.time.LocalDate = java.time.LocalDate.now()
+    private var diaryDate: java.time.LocalDate? = null // null = おまかせ(日中は昨日、日記を書いたら今日)
     private val hand by lazy { runCatching { a.resources.getFont(R.font.klee_one) }.getOrNull() }
 
     private fun menu() {
+        todayStickers()
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         col.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
         diary(box)
-
     }
 
-    private fun diary(box: LinearLayout) {
-        box.removeAllViews()
-        val today = java.time.LocalDate.now()
-        if (diaryDate.isAfter(today)) diaryDate = today
-        val page = runCatching { Diary.page(a, diaryDate) }.getOrNull() ?: return
+    /** リリの今日のようす: 今日ここまでの記録を、小さなグラフのシールで(タップでくわしく) */
+    private fun todayStickers() {
+        val page = runCatching { Diary.page(a, java.time.LocalDate.now()) }.getOrNull() ?: return
         val outer = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             background = round(0xFFFFF7F9.toInt(), 22)
             elevation = px(1).toFloat()
+            setPadding(px(12), px(12), px(12), px(2))
         }
-        box.addView(outer, LinearLayout.LayoutParams(-1, -2))
-
-        // ---- 上: 紙 ----
-        val lineH = px(30)
-        val paper = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(18), px(14), px(18), px(16))
-        }
-        val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val w = "日月火水木金土"[diaryDate.dayOfWeek.value % 7]
-        val title = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        title.addView(text("リリの日記", 12f, a.getColor(R.color.accent), bold = true))
-        title.addView(text("${diaryDate.monthValue}月${diaryDate.dayOfMonth}日（$w）" + if (diaryDate == today) "　今日" else "", 18f, ink, bold = true))
-        if (page.draft) title.addView(text("✏️ 書きかけ", 12f, sub, bold = true).apply { setPadding(0, px(2), 0, 0) })
-        head.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        fun arrow(t: String, enabled: Boolean, go: () -> Unit) = text(t, 26f, a.getColor(R.color.accent), bold = true).apply {
-            gravity = Gravity.CENTER; alpha = if (enabled) 1f else 0.25f
-            setPadding(px(12), 0, px(12), px(2))
-            if (enabled) setOnClickListener { go(); diary(box) }
-        }
-        head.addView(arrow("‹", diaryDate > today.minusDays(60)) { diaryDate = diaryDate.minusDays(1) })
-        head.addView(arrow("›", diaryDate < today) { diaryDate = diaryDate.plusDays(1) })
-        paper.addView(head)
-        val face = android.widget.ImageView(a).apply {
-            setImageResource(when (page.mood) { Diary.Mood.HAPPY -> R.drawable.diary_face_happy; Diary.Mood.WORRIED -> R.drawable.diary_face_worried; else -> R.drawable.diary_face_normal })
-            background = circle(0xFFFBEAEE.toInt())
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-        }
-        val body = TextView(a).apply {
-            text = page.text
-            textSize = 16.5f
-            setTextColor(0xFF3A3046.toInt())
-            hand?.let { typeface = it }
-            // 1行の高さを罫線にそろえる
-            val fm = paint.getFontMetricsInt(null)
-            setLineSpacing((lineH - fm).toFloat().coerceAtLeast(0f), 1f)
-            includeFontPadding = false
-            // 書きかけメモの箇条書き: 2行目からは「・」のぶん下げて、そろえる
-            if (page.draft) text = android.text.SpannableString(page.text).apply {
-                setSpan(android.text.style.LeadingMarginSpan.Standard(0, paint.measureText("・").toInt()), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            }
-        }
-        val textRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-        textRow.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
-        textRow.addView(face, LinearLayout.LayoutParams(px(48), px(48)).apply { marginStart = px(8); topMargin = px(4) })
-        paper.addView(textRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
-        // 書きかけのメモ: 夜に日記にすることを、紙のすみに小さく
-        if (page.draft) paper.addView(text("夜${if (DaySummary.HOUR > 12) DaySummary.HOUR - 12 else DaySummary.HOUR}時に、ちゃんと日記にしますね♪", 13.5f, sub).apply {
-            hand?.let { typeface = it }
-            gravity = Gravity.END
-            setPadding(0, px(8), px(4), 0)
-        }, LinearLayout.LayoutParams(-1, -2))
-        paper.background = PaperDrawable(d, (px(14) + px(56)).toFloat(), lineH.toFloat(), px(22).toFloat())
-        // 罫線を文字の行にぴったり合わせる(並べ終わってから位置を測る)
-        paper.post { paper.background = PaperDrawable(d, (textRow.top - px(3)).toFloat(), lineH.toFloat(), px(22).toFloat()) }
-        outer.addView(paper)
-
-        // ---- リング ----
-        outer.addView(object : View(a) {
-            val pp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            override fun onDraw(c: android.graphics.Canvas) {
-                val step = px(22).toFloat(); var x = step
-                while (x < width - step / 2) {
-                    pp.color = 0xFFD9CCD3.toInt(); c.drawRoundRect(x - px(3), 0f, x + px(3), height.toFloat(), px(3).toFloat(), px(3).toFloat(), pp)
-                    x += step
-                }
-            }
-        }, LinearLayout.LayoutParams(-1, px(14)))
-
-        // ---- 下: グラフのシール ----
+        col.addView(outer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
+        outer.addView(text("リリの今日のようす", 12f, a.getColor(R.color.accent), bold = true).apply { setPadding(px(6), 0, 0, px(8)) })
         if (page.stickers.isEmpty()) {
-            outer.addView(text("まだ記録がありません。リリに話しかけてみてくださいね", 13f, sub).apply { setPadding(px(18), px(12), px(18), px(16)) })
+            outer.addView(text("まだ記録がありません。リリに話しかけてみてくださいね", 13f, sub).apply { setPadding(px(6), 0, px(6), px(12)) })
             return
         }
-        val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(10), px(12), px(12)) }
         page.stickers.chunked(2).forEach { pair ->
             val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, s ->
@@ -316,9 +244,75 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 r.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i == 0) marginEnd = px(5) else marginStart = px(5) })
             }
             if (pair.size == 1) r.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(5) })
-            grid.addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(10) })
+            outer.addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(10) })
         }
-        outer.addView(grid)
+    }
+
+    private fun diary(box: LinearLayout) {
+        box.removeAllViews()
+        val today = java.time.LocalDate.now()
+        // 日中は昨日の日記を開いておく(朝に読めるように)。夜11時に今日の日記を書いたら今日へ
+        val date = (diaryDate ?: if (DaySummary.written(a)) today else today.minusDays(1)).let { if (it.isAfter(today)) today else it }
+        val page = runCatching { Diary.page(a, date) }.getOrNull() ?: return
+        val outer = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(0xFFFFF7F9.toInt(), 22)
+            elevation = px(1).toFloat()
+        }
+        box.addView(outer, LinearLayout.LayoutParams(-1, -2))
+
+        val lineH = px(30)
+        val paper = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(18), px(14), px(18), px(16))
+        }
+        val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val w = "日月火水木金土"[date.dayOfWeek.value % 7]
+        val title = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        title.addView(text("リリの日記", 12f, a.getColor(R.color.accent), bold = true))
+        val tag = when (date) { today -> "　今日"; today.minusDays(1) -> "　昨日"; else -> "" }
+        title.addView(text("${date.monthValue}月${date.dayOfMonth}日（$w）$tag", 18f, ink, bold = true))
+        head.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        fun arrow(t: String, enabled: Boolean, go: () -> Unit) = text(t, 26f, a.getColor(R.color.accent), bold = true).apply {
+            gravity = Gravity.CENTER; alpha = if (enabled) 1f else 0.25f
+            setPadding(px(12), 0, px(12), px(2))
+            if (enabled) setOnClickListener { go(); diary(box) }
+        }
+        head.addView(arrow("‹", date > today.minusDays(60)) { diaryDate = date.minusDays(1) })
+        head.addView(arrow("›", date < today) { diaryDate = date.plusDays(1) })
+        paper.addView(head)
+        val face = android.widget.ImageView(a).apply {
+            setImageResource(when {
+                page.draft -> R.drawable.diary_face_normal
+                page.mood == Diary.Mood.HAPPY -> R.drawable.diary_face_happy
+                page.mood == Diary.Mood.WORRIED -> R.drawable.diary_face_worried
+                else -> R.drawable.diary_face_normal
+            })
+            background = circle(0xFFFBEAEE.toInt())
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        }
+        val night = if (DaySummary.HOUR > 12) DaySummary.HOUR - 12 else DaySummary.HOUR
+        val body = TextView(a).apply {
+            // 今日の日記は夜に書く。それまでは、まだ書く時間じゃないことだけ
+            text = if (page.draft) "まだ日記をつける時間じゃないです。夜${night}時に、今日のことを書きますね♪" else page.text
+            textSize = 16.5f
+            setTextColor(if (page.draft) sub else 0xFF3A3046.toInt())
+            hand?.let { typeface = it }
+            // 1行の高さを罫線にそろえる
+            val fm = paint.getFontMetricsInt(null)
+            setLineSpacing((lineH - fm).toFloat().coerceAtLeast(0f), 1f)
+            includeFontPadding = false
+        }
+        val textRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        textRow.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
+        textRow.addView(face, LinearLayout.LayoutParams(px(48), px(48)).apply { marginStart = px(8); topMargin = px(4) })
+        paper.addView(textRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        paper.background = PaperDrawable(d, (px(14) + px(56)).toFloat(), lineH.toFloat(), px(22).toFloat())
+        // 罫線を文字の行にぴったり合わせる(並べ終わってから位置を測る)
+        paper.post { paper.background = PaperDrawable(d, (textRow.top - px(3)).toFloat(), lineH.toFloat(), px(22).toFloat()) }
+        outer.addView(paper)
     }
 
     private fun openSticker(key: String) = when (key) {
