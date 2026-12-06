@@ -88,8 +88,11 @@ object DaySummary {
         sp(c).edit().putString("sent", LocalDate.now().toString()).apply()
         val s = build(c)
         // 今日のまとめは、リリの日記として届ける
-        val diary = runCatching { Diary.page(c, LocalDate.now()).also { Diary.save(c, it) }.text }.getOrNull() ?: s.text
-        ChatStore(c).add(ChatMessage(false, "今日の日記を書きました♪\n" + diary, System.currentTimeMillis()))
+        val page = runCatching { Diary.page(c, LocalDate.now()).also { Diary.save(c, it) } }.getOrNull()
+        val diary = page?.text ?: s.text
+        // 会話には、日記を1つの長い文で貼らずに、短い吹き出しに分けて話しかける
+        val now = System.currentTimeMillis()
+        chatLines(page?.lines.orEmpty().ifEmpty { diary.split(Regex("(?<=[。！？♪])")) }).forEachIndexed { i, l -> ChatStore(c).add(ChatMessage(false, l, now + i)) }
         CareLog.add(c, "今日の日記を書きました")
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "リリの今日のまとめ", NotificationManager.IMPORTANCE_DEFAULT))
@@ -102,6 +105,26 @@ object DaySummary {
                 .setContentIntent(open).setAutoCancel(true).build())
         }
         OverlayService.say("今日の日記、書いておきました♪ おやすみ前に読んでくださいね")
+    }
+
+    /**
+     * 日記を会話で伝える時の吹き出し(説明文にしない)。
+     * 「書きました」→ 気になったこと2つまで → しめのひと言。ほかは日記を見てもらう
+     */
+    fun chatLines(lines: List<String>): List<String> {
+        val ls = lines.map { it.replace(Regex("（[0-9,]+kcal）"), "").trim() }.filter { it.isNotEmpty() }
+            .map { if (it.last() in "。！？♪…") it else "$it。" }
+        if (ls.isEmpty()) return listOf("今日の日記、書きました♪")
+        if (ls.size == 1) return listOf("今日の日記、書きました♪", ls[0])
+        val body = ls.dropLast(1)
+        return buildList {
+            add("今日の日記、書きました♪")
+            // 心配なことを先に(寝不足・食べすぎなど)。ほめることはそのあと
+            val worry = Regex("心配|ぬき|食べすぎ|少なめ|こえ|まだ|元気がない")
+            addAll(body.sortedBy { if (worry.containsMatchIn(it)) 0 else 1 }.take(2))
+            if (body.size > 2) add("ほかのことは日記に書いておきました！")
+            add(ls.last())
+        }
     }
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_day_summary", Context.MODE_PRIVATE)

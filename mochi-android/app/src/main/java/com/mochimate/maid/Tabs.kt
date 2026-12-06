@@ -288,7 +288,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 background = round(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, 18)
                 setPadding(px(14), px(10), px(14), px(10))
                 setLineSpacing(0f, 1.15f)
-                maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-2, -2).apply {
                 topMargin = px(6); gravity = if (m.fromUser) Gravity.END else Gravity.START
                 if (m.fromUser) marginStart = px(56) else marginEnd = px(56)

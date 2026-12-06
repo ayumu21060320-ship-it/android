@@ -22,7 +22,7 @@ object Diary {
     }
 
     /** draft = 今日の、まだ日記を書く前(23時まで)。ホームでは「まだ書く時間じゃない」と出す */
-    data class Page(val date: LocalDate, val text: String, val mood: Mood, val stickers: List<Sticker>, val draft: Boolean = false)
+    data class Page(val date: LocalDate, val text: String, val mood: Mood, val stickers: List<Sticker>, val draft: Boolean = false, val lines: List<String> = emptyList())
 
     /** ページのすみのリリの顔 */
     enum class Mood { HAPPY, NORMAL, WORRIED }
@@ -173,6 +173,6 @@ object Diary {
         val mood = when { worry >= 2 -> Mood.WORRIED; good >= worry -> Mood.HAPPY; else -> Mood.NORMAL }
         // 夜に書いて保存した日記があれば、その文章と顔のまま(グラフの付箋は記録から)
         saved(c, date)?.let { (t, m) -> if (!draft) return Page(date, t, m, picked, false) }
-        return Page(date, text, mood, picked, draft)
+        return Page(date, text, mood, picked, draft, lines.take(6))
     }
 }
