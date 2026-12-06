@@ -24,4 +24,9 @@ class LiliBrainTest {
         assertTrue(p.contains("箇条書き"))
         assertTrue(p.contains("よりそいホットライン"))
     }
+
+    @Test fun keepsThirdLineInSecondBubble() {
+        assertEquals(listOf("ごめんなさい！", "ちゃんと言い直しますね。ゆうべは3時間58分しか寝てないです。"),
+            LiliBrain.split("ごめんなさい！\nちゃんと言い直しますね。\nゆうべは3時間58分しか寝てないです。"))
+    }
 }

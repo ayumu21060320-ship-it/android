@@ -131,7 +131,7 @@ object LiliBrain {
             val lines = try {
                 val did = "\n【いまアプリがやったこと】" + (appDid ?: "なし（記録・直し・取り消しは何もしていない）") +
                     (if (appDid != null) "\nこの記録の報告は、アプリが別にご主人様へ出している。あなたは同じ報告をくり返さず、短いひと言1つだけ返す（例：「了解です♪」「おいしそうですね！」）。" else "") +
-                    "\n記録をつける・直す・消すのはアプリがやる。あなたはこれに書かれていないことを「つけました」「直しておきます」「取り消しておきます」と言わない。うまく直せていない時は「ごめんなさい、うまく直せませんでした…」と正直に言う。"
+                    "\n記録をつける・直す・消すのはアプリがやる。あなたはこれに書かれていないことを「つけました」「直しておきます」「取り消しておきます」と言わない。「言い直しますね」「調べますね」「あとで〇〇しますね」のように、これからやると約束だけして終わらない。やるなら、この返事の中で今やる。うまく直せていない時は「ごめんなさい、うまく直せませんでした…」と正直に言う。"
                 // うまくいかなかった時は、少し待って1回だけやり直す
                 val r = try { ask(context, LiliPersona.SYSTEM, situation(context, store) + did + mood, history(store, prefs.aiKeyAt), 200L) }
                     catch (e: Exception) {
@@ -259,11 +259,14 @@ object LiliBrain {
     }
 
     /** 返事を、チャットの吹き出し1つずつに分ける */
-    fun split(text: String): List<String> =
-        text.lines().map { it.trim().removePrefix("リリ：").removePrefix("リリ:").trim() }
+    fun split(text: String): List<String> {
+        val ls = text.lines().map { it.trim().removePrefix("リリ：").removePrefix("リリ:").trim() }
             .filter { it.isNotEmpty() && !it.startsWith("＠あとで") && !it.startsWith("@あとで") }
-            .take(2) // 一気にしゃべらない(ラリーにする)
-            .ifEmpty { listOf("…えへへ") }
+        if (ls.isEmpty()) return listOf("…えへへ")
+        // 吹き出しは2つまで(ラリーにする)。3行目からは2つ目にまとめる。
+        // 捨てると「言い直しますね」だけ出て中身が消えるため
+        return if (ls.size <= 2) ls else listOf(ls[0], ls.drop(1).joinToString(""))
+    }
 
     /** 最近の会話(最大24件)。ご主人様から始まり、交互になるようにまとめる */
     internal fun history(store: ChatStore, since: Long = 0L, endWithUser: Boolean = true): List<Pair<Boolean, String>> {
