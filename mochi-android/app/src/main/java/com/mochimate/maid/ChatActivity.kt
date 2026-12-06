@@ -334,7 +334,9 @@ class ChatActivity : Activity() {
         val row = LinearLayout(this).apply {
             gravity = if (m.fromUser) Gravity.END else Gravity.START
             setPadding(0, px(4), 0, px(4))
-            if (m.voice > 0 && !m.fromUser) addView(VoiceBubble.view(this@ChatActivity, m).apply {
+            val photo = if (m.image.isNotEmpty()) ChatPhoto.view(this@ChatActivity, m.image, px(220)) else null
+            if (photo != null) addView(photo)
+            else if (m.voice > 0 && !m.fromUser) addView(VoiceBubble.view(this@ChatActivity, m).apply {
                 setBackgroundResource(R.drawable.bubble_card_bg)
                 setPadding(px(10), px(8), px(14), px(8))
                 minimumWidth = px(200)

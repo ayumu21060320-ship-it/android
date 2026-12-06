@@ -279,6 +279,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val latest = talk.lastOrNull { !it.fromUser }
         talk.takeWhile { it !== latest }.forEach { m ->
             if (m.text == TYPING) return@forEach
+            if (m.image.isNotEmpty()) ChatPhoto.view(a, m.image, px(180))?.let { v ->
+                c.addView(v, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); gravity = if (m.fromUser) Gravity.END else Gravity.START })
+                return@forEach
+            }
             if (m.voice > 0 && !m.fromUser) {
                 c.addView(VoiceBubble.view(a, m).apply { background = round(Color.WHITE, 18); setPadding(px(12), px(10), px(16), px(10)) },
                     LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); gravity = Gravity.START; marginEnd = px(56) })

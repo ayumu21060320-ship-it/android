@@ -227,7 +227,7 @@ class MainActivity : Activity() {
             val uri = if (requestCode == REQ_HOME_PHOTO) PhotoProvider.uri(this) else data?.data ?: return
             showTab(0)
             homeTab.photoReading()
-            PhotoRecord.readAndSave(this, uri) { r -> if (!isFinishing) homeTab.photoResult(r) }
+            PhotoRecord.readAndSave(this, uri, shown = { if (!isFinishing) homeTab.photoReading() }) { r -> if (!isFinishing) homeTab.photoResult(r) }
             return
         }
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
