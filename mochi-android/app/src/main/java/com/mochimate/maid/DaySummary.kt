@@ -84,15 +84,19 @@ object DaySummary {
     /** 23時になった: 通知を出して、会話に残し、リリが見えていれば吹き出しでも */
     fun fire(c: Context) {
         schedule(c) // 次の日の分
-        if (sp(c).getString("sent", "") == LocalDate.now().toString()) return
-        sp(c).edit().putString("sent", LocalDate.now().toString()).apply()
-        val s = build(c)
+        // スマホが眠っていてお知らせが0時をすぎて届いた時は、その前の日(書くはずだった日)の日記にする
+        val now = LocalDateTime.now()
+        val day = if (now.hour < 4) now.toLocalDate().minusDays(1) else now.toLocalDate()
+        if (sp(c).getString("sent", "") == day.toString()) return
+        sp(c).edit().putString("sent", day.toString()).apply()
+        val s = build(c, day)
+        val late = day != now.toLocalDate()
         // 今日のまとめは、リリの日記として届ける
-        val page = runCatching { Diary.page(c, LocalDate.now()).also { Diary.save(c, it) } }.getOrNull()
+        val page = runCatching { Diary.page(c, day).also { Diary.save(c, it) } }.getOrNull()
         val diary = page?.text ?: s.text
         // 会話には、日記を1つの長い文で貼らずに、短い吹き出しに分けて話しかける
-        val now = System.currentTimeMillis()
-        chatLines(page?.lines.orEmpty().ifEmpty { diary.split(Regex("(?<=[。！？♪])")) }).forEachIndexed { i, l -> ChatStore(c).add(ChatMessage(false, l, now + i)) }
+        val at = System.currentTimeMillis()
+        chatLines(page?.lines.orEmpty().ifEmpty { diary.split(Regex("(?<=[。！？♪])")) }, late = late).forEachIndexed { i, l -> ChatStore(c).add(ChatMessage(false, l, at + i)) }
         CareLog.add(c, "今日の日記を書きました")
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "リリの今日のまとめ", NotificationManager.IMPORTANCE_DEFAULT))
@@ -100,25 +104,26 @@ object DaySummary {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         runCatching {
             nm.notify(60, Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("リリが今日の日記を書きました").setContentText(diary)
+                .setContentTitle(if (late) "リリが昨日の日記を書きました" else "リリが今日の日記を書きました").setContentText(diary)
                 .setStyle(Notification.BigTextStyle().bigText(diary))
                 .setContentIntent(open).setAutoCancel(true).build())
         }
-        OverlayService.say("今日の日記、書いておきました♪ おやすみ前に読んでくださいね")
+        OverlayService.say(if (late) "昨日の日記、書いておきました♪" else "今日の日記、書いておきました♪ おやすみ前に読んでくださいね")
     }
 
     /**
      * 日記を会話で伝える時の吹き出し(説明文にしない)。
      * 「書きました」→ 気になったこと2つまで → しめのひと言。ほかは日記を見てもらう
      */
-    fun chatLines(lines: List<String>): List<String> {
+    fun chatLines(lines: List<String>, late: Boolean = false): List<String> {
+        val head = if (late) "昨日の日記、書きました♪" else "今日の日記、書きました♪"
         val ls = lines.map { it.replace(Regex("（[0-9,]+kcal）"), "").trim() }.filter { it.isNotEmpty() }
             .map { if (it.last() in "。！？♪…") it else "$it。" }
-        if (ls.isEmpty()) return listOf("今日の日記、書きました♪")
-        if (ls.size == 1) return listOf("今日の日記、書きました♪", ls[0])
+        if (ls.isEmpty()) return listOf(head)
+        if (ls.size == 1) return listOf(head, ls[0])
         val body = ls.dropLast(1)
         return buildList {
-            add("今日の日記、書きました♪")
+            add(head)
             // 心配なことを先に(寝不足・食べすぎなど)。ほめることはそのあと
             val worry = Regex("心配|ぬき|食べすぎ|少なめ|こえ|まだ|元気がない")
             addAll(body.sortedBy { if (worry.containsMatchIn(it)) 0 else 1 }.take(2))

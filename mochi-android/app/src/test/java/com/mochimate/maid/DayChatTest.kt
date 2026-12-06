@@ -21,4 +21,8 @@ class DayChatTest {
     @Test fun dropsKcalNumbers() {
         assertEquals("いちばん食べたのはカレー。", DaySummary.chatLines(listOf("いちばん食べたのはカレー（820kcal）", "おつかれさまでした"))[1])
     }
+
+    @Test fun lateDiarySaysYesterday() {
+        assertEquals("昨日の日記、書きました♪", DaySummary.chatLines(listOf("いい一日でした"), late = true)[0])
+    }
 }

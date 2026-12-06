@@ -194,7 +194,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var diaryDate: java.time.LocalDate? = null // null = おまかせ(日中は昨日、日記を書いたら今日)
 
     private fun menu() {
-        todayStickers()
+        // 今日の日記を書いたら、同じカードが日記に貼ってあるので、リリのメモは出さない
+        if (!DaySummary.written(a)) todayStickers()
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         col.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
         diary(box)
