@@ -88,7 +88,7 @@ object DiaryUi {
         outer.addView(paper)
 
         // その日のグラフの付箋(今日の日記を書く前は、ホームの「今日のようす」にあるので貼らない)
-        if (page.draft || page.stickers.isEmpty()) return outer
+        if (page.draft || (page.stickers.isEmpty() && page.timeline == null)) return outer
         outer.addView(object : View(a) {
             val pp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             override fun onDraw(c: android.graphics.Canvas) {
@@ -101,6 +101,19 @@ object DiaryUi {
         }, LinearLayout.LayoutParams(-1, a.px(14)))
         val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.px(12), a.px(10), a.px(12), a.px(2)) }
         stickers(a, grid, page.stickers)
+        // その日のタイムスケジュール(リリがつけた、起きた・出かけた・帰った・寝た・ごはん)
+        page.timeline?.let { t ->
+            val card = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                background = round(a, Color.WHITE, 14)
+                elevation = a.px(1).toFloat()
+                setPadding(a.px(10), a.px(8), a.px(10), a.px(8))
+                setOnClickListener { open(a, "sleep") }
+            }
+            card.addView(text(a, if (page.date == java.time.LocalDate.now()) "今日のタイムスケジュール" else "この日のタイムスケジュール", 11f, a.getColor(R.color.ink_sub)))
+            card.addView(TimelineView(a, t), LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.px(4) })
+            grid.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = a.px(10) })
+        }
         outer.addView(grid)
         return outer
     }

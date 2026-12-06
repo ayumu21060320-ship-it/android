@@ -77,3 +77,73 @@ class StickerChart(context: Context, private val sticker: Diary.Sticker) : View(
         }
     }
 }
+
+/** 日記のタイムスケジュール: 0時〜24時の帯に、ねてた時間・おでかけ・ごはん */
+class TimelineView(context: Context, private val t: Diary.Timeline) : View(context) {
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+    private val sleepC = 0xFF2F4A7A.toInt(); private val outC = 0xFFF6A47E.toInt()
+    private val ink = 0xFF2B2233.toInt(); private val sub = 0xFF8A7F88.toInt()
+
+    /** 帯の上に出す名前(時間の順)。近すぎる時は2段にする */
+    private val pins = listOfNotNull(
+        t.wake?.let { "起きた" to it }, t.leave?.let { "出かけた" to it },
+        t.back?.let { "帰った" to it }, t.sleepAt?.let { "寝た" to it },
+    ).sortedBy { it.second }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ((if (pins.isEmpty()) 0 else 34) + 16 + 30 + (if (t.meals.isEmpty()) 0 else 4)) .times(d).toInt() + (6 * d).toInt())
+
+    private fun hhmm(m: Int) = "%d:%02d".format(m / 60, m % 60)
+
+    override fun onDraw(c: Canvas) {
+        val pad = 4 * d
+        val left = pad; val right = width - pad; val w = right - left
+        fun x(min: Int) = left + w * (min.coerceIn(0, 1440) / 1440f)
+        val top = (if (pins.isEmpty()) 0f else 34 * d)
+        val barH = 16 * d
+        // 帯
+        p.style = Paint.Style.FILL
+        p.color = 0xFFF3ECE9.toInt(); r.set(left, top, right, top + barH); c.drawRoundRect(r, barH / 2, barH / 2, p)
+        c.save(); val clip = android.graphics.Path().apply { addRoundRect(r, barH / 2, barH / 2, android.graphics.Path.Direction.CW) }; c.clipPath(clip)
+        t.wake?.let { p.color = sleepC; c.drawRect(x(t.sleptFrom ?: 0), top, x(it), top + barH, p) }
+        if (t.leave != null && t.back != null) { p.color = outC; c.drawRect(x(t.leave), top, x(t.back), top + barH, p) }
+        t.sleepAt?.let { p.color = sleepC; c.drawRect(x(it), top, right, top + barH, p) }
+        c.restore()
+        // 名前と時間(帯の上)
+        p.textSize = 11 * d; p.isFakeBoldText = true; p.textAlign = Paint.Align.CENTER; p.color = ink
+        var lastEnd = -1f; var row = 0
+        pins.forEach { (name, m) ->
+            val label = "$name ${hhmm(m)}"
+            val half = p.measureText(label) / 2
+            val cx = x(m).coerceIn(left + half, right - half)
+            row = if (cx - half < lastEnd + 4 * d) 1 - row else 0
+            val y = top - 6 * d - row * 15 * d
+            c.drawText(label, cx, y, p)
+            if (row == 0) lastEnd = cx + half
+            p.color = 0x55000000; c.drawRect(x(m) - 0.5f * d, y + 3 * d, x(m) + 0.5f * d, top, p); p.color = ink
+        }
+        p.isFakeBoldText = false
+        // ごはん(帯の下)
+        var y = top + barH + 14 * d
+        if (t.meals.isNotEmpty()) {
+            p.textSize = 10 * d; p.color = sub
+            var lastE = -1f
+            t.meals.forEach { (meal, m) ->
+                val label = "${meal.emoji}${hhmm(m)}"
+                val half = p.measureText(label) / 2
+                var cx = x(m).coerceIn(left + half, right - half)
+                if (cx - half < lastE + 2 * d) cx = lastE + 2 * d + half
+                c.drawText(label, cx, y, p); lastE = cx + half
+            }
+            y += 16 * d
+        } else y += 2 * d
+        // 目盛り
+        p.textSize = 9.5f * d; p.color = 0xFFB3A9B0.toInt()
+        listOf(0 to "0時", 360 to "6", 720 to "12", 1080 to "18", 1440 to "24時").forEach { (m, s) ->
+            p.textAlign = when (m) { 0 -> Paint.Align.LEFT; 1440 -> Paint.Align.RIGHT; else -> Paint.Align.CENTER }
+            c.drawText(s, x(m), y, p)
+        }
+        p.textAlign = Paint.Align.LEFT
+    }
+}

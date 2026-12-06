@@ -22,7 +22,34 @@ object Diary {
     }
 
     /** draft = 今日の、まだ日記を書く前(23時まで)。ホームでは「まだ書く時間じゃない」と出す */
-    data class Page(val date: LocalDate, val text: String, val mood: Mood, val stickers: List<Sticker>, val draft: Boolean = false, val lines: List<String> = emptyList())
+    data class Page(val date: LocalDate, val text: String, val mood: Mood, val stickers: List<Sticker>, val draft: Boolean = false, val lines: List<String> = emptyList(), val timeline: Timeline? = null)
+
+    /**
+     * その日のタイムスケジュール(0時からの分)。リリがつけた記録だけから作る。
+     * sleptFrom = 前の夜に寝た時間(0時より前なら null で、0時からねていたことにする)
+     * sleepAt = その夜に寝た時間(24時より前の時だけ)
+     */
+    data class Timeline(val sleptFrom: Int?, val wake: Int?, val leave: Int?, val back: Int?, val sleepAt: Int?, val meals: List<Pair<Meal, Int>>) {
+        val empty get() = wake == null && leave == null && back == null && sleepAt == null && meals.isEmpty()
+    }
+
+    fun timeline(c: Context, date: LocalDate): Timeline? = runCatching {
+        val p = Prefs(c)
+        var r: DayRhythm? = null; var prev: DayRhythm? = null
+        if (p.careRoutine) {
+            val back = java.time.temporal.ChronoUnit.DAYS.between(date, LocalDate.now()).toInt() + 2
+            if (back <= 30) { val h = Routine.history(c, back); r = h[date]; prev = h[date.minusDays(1)] }
+        }
+        val wake = r?.wake
+        // 前の夜に寝たのが0時をすぎてから(起きる前)なら、その時間から
+        val sleptFrom = prev?.sleep?.takeIf { wake != null && it < wake }
+        // その夜に寝たのが24時より前(夕方から)なら帯の右はしに
+        val sleepAt = r?.sleep?.takeIf { it >= 12 * 60 }
+        val meals = if (p.careCalorie) CalorieStore(c).entries(Date.from(date.atStartOfDay(z).toInstant()))
+            .groupBy { it.meal }.map { (m, l) -> m to l.minOf { e -> Instant.ofEpochMilli(e.time).atZone(z).toLocalTime().let { it.hour * 60 + it.minute } } }
+            .sortedBy { it.second } else emptyList()
+        Timeline(sleptFrom, wake, r?.leave, r?.back?.takeIf { b -> r.leave == null || b > r.leave!! }, sleepAt, meals).takeIf { !it.empty }
+    }.getOrNull()
 
     /** ページのすみのリリの顔 */
     enum class Mood { HAPPY, NORMAL, WORRIED }
@@ -172,7 +199,7 @@ object Diary {
         val text = lines.take(6).joinToString("") { if (it.last() in "。！？♪") it else "$it。" }
         val mood = when { worry >= 2 -> Mood.WORRIED; good >= worry -> Mood.HAPPY; else -> Mood.NORMAL }
         // 夜に書いて保存した日記があれば、その文章と顔のまま(グラフの付箋は記録から)
-        saved(c, date)?.let { (t, m) -> if (!draft) return Page(date, t, m, picked, false) }
-        return Page(date, text, mood, picked, draft, lines.take(6))
+        saved(c, date)?.let { (t, m) -> if (!draft) return Page(date, t, m, picked, false, timeline = timeline(c, date)) }
+        return Page(date, text, mood, picked, draft, lines.take(6), timeline(c, date))
     }
 }
