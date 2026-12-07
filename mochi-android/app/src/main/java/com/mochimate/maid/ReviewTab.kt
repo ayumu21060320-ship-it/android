@@ -39,7 +39,14 @@ class HealthTab(a: Activity) : TabUi(a) {
         val score: Int = 0, val pitch: String? = null, val reason: String? = null,
         val week: List<Float?>? = null, val talk: String? = null, val unit: String = "",
         val go: (() -> Unit)? = null, val direct: (() -> Unit)? = null,
-    )
+        /** リリのひと言の感想(「ぐっすり」など)と、その時の顔(1 = にこにこ、-1 = 心配) */
+        val feel: String? = null, val face: Int = 0,
+        /** 「この話をリリとする」で、ホームでリリが話しはじめるひと言 */
+        val opener: String? = null,
+    ) {
+        /** 記録がまだない(カードにしない) */
+        val empty get() = direct == null && value == null
+    }
 
     fun refresh() = draw()
 
@@ -56,30 +63,44 @@ class HealthTab(a: Activity) : TabUi(a) {
         val cur = items.firstOrNull { it.key == showing }
         if (cur == null) showing = null
 
-        // 左上のリリ(上半身)
-        root.addView(liliView(), FrameLayout.LayoutParams(px(200), px(330)).apply { marginStart = -px(40); topMargin = -px(6) })
+        val data = items.filter { it.direct == null && !it.empty }
+        val rec = if (cur == null) ranked.firstOrNull { !it.empty } ?: data.firstOrNull() else null
+        // 左上のリリ(上半身)。ほめる時はにこにこ、心配な時はおどろいた顔
+        val face = (cur ?: rec?.takeIf { it.score > 0 })?.face ?: 0
+        root.addView(liliView(face), FrameLayout.LayoutParams(px(200), px(330)).apply { marginStart = -px(40); topMargin = -px(6) })
 
         if (cur == null) {
-            val rec = ranked.firstOrNull() ?: items.firstOrNull { it.key == "diary" }
             // おすすめのセリフは、本当におすすめする理由がある時だけ
             say(rec?.takeIf { it.score > 0 }?.pitch?.let { "$it\nどれから見ますか？" } ?: "今週のこと、どれから見ますか？")
             val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), 0, px(14), px(96)) }
             root.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = px(172) })
             rec?.let { col.addView(bigCard(it)) }
-            val rest = items.filter { it !== rec }
+            val rest = items.filter { it !== rec && !it.empty }
             rest.chunked(2).forEach { pair ->
                 val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
                 pair.forEachIndexed { i, it -> row.addView(smallCard(it), LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 0) marginEnd = px(5) else marginStart = px(5) }) }
                 if (pair.size == 1) row.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(5) })
                 col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             }
+            // まだ記録がないものは、カードにしないで1行で(さみしく並べない)
+            items.filter { it.empty }.takeIf { it.isNotEmpty() }?.let { none ->
+                col.addView(TextView(a).apply {
+                    text = none.joinToString("・") { it.label } + "は、まだ今週の記録がありません。\nたまったら、ここでお話ししますね。"
+                    textSize = 12.5f; setTextColor(sub); setLineSpacing(0f, 1.25f)
+                    runCatching { typeface = a.resources.getFont(R.font.klee_one) }
+                    setPadding(px(6), px(14), px(6), 0)
+                }, LinearLayout.LayoutParams(-1, -2))
+            }
         } else {
             say(cur.talk ?: "${cur.label}の記録ですよ。")
             val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), 0, px(14), px(96)); gravity = Gravity.END }
             root.addView(col, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = px(206) })
             col.addView(chartCard(cur), LinearLayout.LayoutParams(-1, -2))
+            cur.opener?.let { line ->
+                col.addView(pill("💬 この話をリリとする", null, true) { (a as? MainActivity)?.talkAbout(line) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18) })
+            }
             ranked.firstOrNull { it.key != cur.key && it.direct == null }?.let { nx ->
-                col.addView(pill("${nx.label}も見る", nx.reason, true) { showing = nx.key; draw() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18) })
+                col.addView(pill("${nx.label}も見る", nx.reason, false) { showing = nx.key; draw() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
             }
             col.addView(pill("ほかのを見る", null, false) { showing = null; draw() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
         }
@@ -87,7 +108,7 @@ class HealthTab(a: Activity) : TabUi(a) {
 
     // ---------- 部品 ----------
 
-    private fun liliView() = object : ImageView(a) {
+    private fun liliView(face: Int) = object : ImageView(a) {
         // 上半身が見えるように、横幅に合わせて上から
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             val dr = drawable ?: return
@@ -95,7 +116,7 @@ class HealthTab(a: Activity) : TabUi(a) {
             imageMatrix = android.graphics.Matrix().apply { setScale(sc, sc) }
         }
     }.apply {
-        setImageResource(R.drawable.lili_still)
+        setImageResource(when (face) { 1 -> R.drawable.lili_still_happy; -1 -> R.drawable.lili_still_surprised; else -> R.drawable.lili_still })
         scaleType = ImageView.ScaleType.MATRIX
     }
 
@@ -133,9 +154,10 @@ class HealthTab(a: Activity) : TabUi(a) {
         addView(icon(it, 26), LinearLayout.LayoutParams(px(30), px(30)))
         val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, 0, 0) }
         t.addView(text(it.label, 16f, ink, bold = true))
-        it.value?.let { v -> t.addView(text(v, 12f, sub).apply { maxLines = 1 }) }
+        it.feel?.let { f -> t.addView(text(f, 14f, a.getColor(R.color.accent), bold = true).apply { maxLines = 1 }) }
+        it.value?.let { v -> t.addView(text(v, 13f, ink).apply { maxLines = 1 }) }
         addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        it.week?.takeIf { w -> w.any { v -> v != null } }?.let { w ->
+        it.week?.takeIf { w -> it.key != "weight" && w.any { v -> v != null } }?.let { w ->
             addView(Bars(a, w, it.color, labels = false), LinearLayout.LayoutParams(px(70), px(36)).apply { marginEnd = px(10) })
         }
         if (it.score > 0) addView(text("おすすめ", 11f, Color.WHITE, bold = true).apply {
@@ -154,7 +176,8 @@ class HealthTab(a: Activity) : TabUi(a) {
         r.addView(icon(it, 18), LinearLayout.LayoutParams(px(20), px(20)))
         r.addView(text(it.label, 14f, ink, bold = true).apply { setPadding(px(6), 0, 0, 0); maxLines = 1 })
         addView(r)
-        addView(text(it.value ?: if (it.direct == null) "まだ記録なし" else " ", 11.5f, sub).apply { maxLines = 1; setPadding(0, px(2), 0, 0) })
+        it.feel?.let { f -> addView(text(f, 13f, a.getColor(R.color.accent), bold = true).apply { maxLines = 1; setPadding(0, px(3), 0, 0) }) }
+        addView(text(it.value ?: " ", 12.5f, if (it.feel != null) ink else sub).apply { maxLines = 1; setPadding(0, px(1), 0, 0) })
     }
 
     private fun icon(it: Item, size: Int) = ImageView(a).apply {
@@ -246,9 +269,11 @@ class HealthTab(a: Activity) : TabUi(a) {
         // 日記
         val diaries = days.count { runCatching { Diary.saved(a, it) }.getOrNull() != null }
         out += Item("diary", R.drawable.ic_ms_menu_book_fill, a.getColor(R.color.accent), "日記",
-            if (diaries > 0) "今週 ${diaries}日分" else "今週はまだ",
+            if (diaries > 0) "今週 ${diaries}日分" else null,
             score = if (diaries > 0) 2 else 0, pitch = "今週の日記、いっしょに読みませんか？", reason = "今週 ${diaries}日分",
             talk = if (diaries > 0) "今週は${diaries}日分書きました。顔を押すと、その日の日記が読めますよ。" else "今週の日記はまだです。夜になったら書いておきますね。",
+            feel = if (diaries > 0) "書けてます" else null, face = 1,
+            opener = "今週の日記で、いちばん楽しかった日はいつでしたか？",
             go = { DiaryActivity.open(a, null) })
 
         // ねむり
@@ -274,6 +299,9 @@ class HealthTab(a: Activity) : TabUi(a) {
                     best?.let { (d, m) -> append("\nいちばん長かったのは${dayName(d)}の${FocusStore.hm(m!!)}です。") }
                     if (avg < 6 * 60) append("\n今夜は少し早めに休みましょうね。")
                 },
+                feel = avg?.let { if (it < 6 * 60) "少なめかも" else if (it >= 7 * 60) "ぐっすり" else "まずまず" },
+                face = avg?.let { if (it < 6 * 60) -1 else if (it >= 7 * 60) 1 else 0 } ?: 0,
+                opener = avg?.let { if (it < 6 * 60) "最近ちょっと寝不足ぎみですよね。なにかあったんですか？" else if (it >= 7 * 60) "今週はよく眠れてましたね！なにかいいことありました？" else "最近、眠りはどうですか？" },
                 go = { open(RoutineActivity::class.java) })
         }
 
@@ -292,6 +320,9 @@ class HealthTab(a: Activity) : TabUi(a) {
                 week = kcal.map { it?.toFloat() },
                 talk = if (avg == null) null else "記録した${got.size}日の平均は${"%,d".format(avg)}kcalでした。目標の${(avg * 100.0 / st.goal).roundToInt()}%くらいです。" +
                     if (low) "\nもう少し食べても大丈夫ですよ。" else "",
+                feel = avg?.let { val q = it.toDouble() / st.goal; if (low) "少なめかも" else if (q <= 1.15) "いい感じ" else "しっかりめ" },
+                face = if (avg == null) 0 else if (low) -1 else if (avg <= st.goal * 1.15) 1 else 0,
+                opener = if (low) "今週ごはんが少なめでしたけど、食欲ないですか？" else "今週食べたものの中で、おいしかったものありました？",
                 go = { MonthLogActivity.open(a, MonthLogActivity.FOOD) })
         }
 
@@ -308,6 +339,9 @@ class HealthTab(a: Activity) : TabUi(a) {
                 week = v.map { it?.toFloat() },
                 talk = if (got.isEmpty()) null else "今週は${got.size}日記録してくれました。" +
                     if (lowDays.isNotEmpty()) "\n${lowDays.joinToString("・") { dayName(it) }}は低めでしたね。むりしないでくださいね。" else "\n低い日はありませんでした。よかったです♪",
+                feel = if (got.isEmpty()) null else if (lowDays.size >= 2) "低い日も" else if (got.average() >= 4) "元気" else "おだやか",
+                face = if (got.isEmpty()) 0 else if (lowDays.size >= 2) -1 else if (got.average() >= 4) 1 else 0,
+                opener = if (lowDays.isNotEmpty()) "気分が低かった日のこと、よかったら話してくれませんか？" else "今週いちばんうれしかったこと、なんですか？",
                 go = { MonthLogActivity.open(a, MonthLogActivity.MOOD) })
         }
 
@@ -327,6 +361,8 @@ class HealthTab(a: Activity) : TabUi(a) {
                     diff < 0 -> "\n今週は${"%.1f".format(-diff)}kg減りました。"
                     else -> "\n今週は${"%.1f".format(diff)}kg増えました。"
                 },
+                feel = when { last == null -> null; diff == null -> "記録あり"; abs(diff) < 0.3 -> "かわらず"; diff < 0 -> "減ってます"; else -> "増えてます" },
+                opener = "体重のこと、なにか気になってます？",
                 go = { open(WeightActivity::class.java) })
         }
 
@@ -340,6 +376,9 @@ class HealthTab(a: Activity) : TabUi(a) {
                 score = if (avg != null && avg >= 5 * 60) 3 else 0, pitch = "スマホの時間、ちょっと長めだったかも", reason = "長めだったので",
                 week = m.map { it?.toFloat() },
                 talk = avg?.let { "1日の平均は${FocusStore.hm(it)}でした。" },
+                feel = avg?.let { if (it >= 5 * 60) "長めかも" else "ほどほど" },
+                face = avg?.let { if (it >= 5 * 60) -1 else 1 } ?: 0,
+                opener = "スマホでよく見てるもの、なんですか？",
                 go = { open(ScreenTimeActivity::class.java) })
         }
 
@@ -348,10 +387,13 @@ class HealthTab(a: Activity) : TabUi(a) {
             val fs = FocusStore(a)
             val m = days.map { fs.minutesOn(it).takeIf { v -> v > 0 } }
             val total = m.filterNotNull().sum()
-            out += Item("focus", R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中", "今週 " + FocusStore.hm(total),
+            out += Item("focus", R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中", if (total > 0) "今週 " + FocusStore.hm(total) else null,
                 score = if (total >= 120) 3 else 0, pitch = "今週は${FocusStore.hm(total)}も集中できましたね！", reason = "がんばってたので",
                 week = m.map { it?.toFloat() },
                 talk = if (total > 0) "今週は合わせて${FocusStore.hm(total)}集中しました。" else "今週はまだ集中タイマーを使っていません。",
+                feel = if (total >= 120) "がんばった" else if (total > 0) "ちょっとずつ" else null,
+                face = if (total >= 120) 1 else 0,
+                opener = "集中してたのは、なんの作業ですか？",
                 go = { open(FocusActivity::class.java) })
         }
 

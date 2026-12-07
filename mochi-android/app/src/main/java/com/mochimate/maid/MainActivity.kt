@@ -388,6 +388,13 @@ class MainActivity : Activity() {
         })
     }
 
+    /** ふりかえりの「この話をリリとする」: ホームに戻って、リリがその話を始める */
+    fun talkAbout(line: String) {
+        ChatStore(this).add(ChatMessage(false, line, System.currentTimeMillis()))
+        showTab(0)
+        homeTab.focusInput()
+    }
+
     fun showNav(show: Boolean) {
         findViewById<View>(R.id.bottomNav).visibility = if (show || current != 0) View.VISIBLE else View.GONE
     }
