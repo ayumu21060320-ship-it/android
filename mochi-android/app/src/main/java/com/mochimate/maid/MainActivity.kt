@@ -316,7 +316,7 @@ class MainActivity : Activity() {
         }
 
         val nav = findViewById<LinearLayout>(R.id.bottomNav)
-        val labels = listOf("🏠" to "ホーム", "🩺" to "記録", "💰" to "お金", "⚙️" to "設定")
+        val labels = listOf("🏠" to "ホーム", "🩺" to "ふりかえり", "💰" to "お金", "⚙️" to "設定")
         labels.forEachIndexed { i, (icon, label) ->
             val item = TextView(this).apply {
                 text = "$icon\n$label"
