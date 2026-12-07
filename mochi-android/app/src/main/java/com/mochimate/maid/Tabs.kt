@@ -105,8 +105,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     }
     private val MAID_TOP = 64
     private val MAID_BOTTOM = 120
-    /** 会話の欄の下の余白(ボタンの上まで。キーボードの間は入力欄の上まで) */
-    private fun chatBottom() = px(if (kbOpen) 88 else 166)
+    /** 会話の欄の下の余白(入力欄の上まで) */
+    private fun chatBottom() = px(88)
     private var chatBox: View? = null
 
     init {
@@ -142,14 +142,31 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         (maid.parent as? ViewGroup)?.removeView(maid)
         root.addView(maid, maidParams())
         // 上: お願い(横いっぱい) → 右に最近の会話
-        // 右にまとめた会話。いちばん新しい返事がボタンのすぐ上
+        // 右にまとめた会話。いちばん新しい返事が入力欄のすぐ上
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply { bottomMargin = chatBottom() })
         chatBox = top
         requests(top)
-        // 会話は右に縦1列(上から古い順、いちばん下が最新)。せまい時は古いほうが上に隠れていく
-        val older = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; clipChildren = true }
-        top.addView(older, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.34f).toInt() })
+        // 右上: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
+        side = sideButtons().also { it.visibility = if (kbOpen) View.GONE else View.VISIBLE }
+        top.addView(side, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = px(2) })
+        // 会話は右に縦1列(上から古い順、いちばん下が最新)。上下にスクロールすると前の会話も見られる
+        val older = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(0, 0, 0, px(4)) }
+        val scroll = object : ScrollView(a) {
+            // うすく消すのは上のはしだけ
+            override fun getBottomFadingEdgeStrength() = 0f
+        }.apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            // 上のはしは、うすく消えていく
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(px(40))
+            addView(older, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+        top.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.34f).toInt() })
+        // いちばん新しい会話が見えるように、下までスクロールしておく
+        older.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
         val now = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         top.addView(now, LinearLayout.LayoutParams(-1, -2).apply { marginStart = (screenW * 0.34f).toInt() })
         val bubble = talk(older, now)
@@ -157,10 +174,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             (maid as MaidBody).react()
             bubble?.text = MochiLines.random(prefs.masterName)
         }
-        // 入力欄の上の右: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
-        side = sideButtons().also { it.visibility = if (kbOpen) View.GONE else View.VISIBLE }
-        root.addView(side, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { marginEnd = px(8); bottomMargin = px(90) })
-        // 下: 入力欄
+                // 下: 入力欄
         root.addView(inputArea(), android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         openSheet?.let { showSheet(it, animate = false) }
     }
@@ -192,22 +206,18 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp))
         }
 
-    // ---------- 右の会話(最近の3つ。押すとチャット画面で前の会話) ----------
+    // ---------- 右の会話(その日の会話。上下にスクロール、押すとチャット画面) ----------
 
     /** 最近の会話を、上から古い順に3つ。リリを押した時に言葉を変えられるよう、いちばん新しいリリの吹き出しを返す */
     private fun talk(older: LinearLayout, now: LinearLayout): TextView? {
         val talk = recentTalk()
         val latest = talk.lastOrNull { !it.fromUser }
-        val shown = talk.takeLast(3)
-        val at = shown.indexOfFirst { it === latest }
+        val shown = talk
         val openChat = View.OnClickListener { open(ChatActivity::class.java) }
         var plain: TextView? = null
-        shown.forEachIndexed { i, m ->
-            // 古いほうは、うっすら
-            val fade = when (shown.size - 1 - i) { 0, 1 -> 1f; else -> 0.8f }
+        shown.forEach { m ->
             val newest = m === latest
-            // いちばん新しいリリの返事から下は、リリの体の横(下のほう)へ。前のやりとりは上に
-            val col = if (at in 0..i) now else older
+            val col = older
             // 吹き出しは少し透けさせて、うしろのリリが見えるように
             val bgA = if (newest) 0xF2 else 0xDE
             val lp = LinearLayout.LayoutParams(-2, -2).apply {
@@ -215,7 +225,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 if (m.fromUser) marginStart = px(20)
             }
             val v: View = when {
-                m.image.isNotEmpty() -> ChatPhoto.view(a, m.image, px(120)) ?: return@forEachIndexed
+                m.image.isNotEmpty() -> ChatPhoto.view(a, m.image, px(120)) ?: return@forEach
                 m.voice > 0 && !m.fromUser && m.text != TYPING -> VoiceBubble.view(a, m, if (newest) 15f else 14f).apply {
                     background = round(tint(Color.WHITE, bgA), 18); setPadding(px(12), px(10), px(14), px(10))
                 }
@@ -223,13 +233,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     background = round(tint(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, bgA), 18)
                     setPadding(px(13), px(9), px(13), px(9))
                     setLineSpacing(0f, 1.15f)
-                    maxLines = if (newest) 5 else 3
-                    ellipsize = android.text.TextUtils.TruncateAt.END
                     if (newest && m.text != TYPING) plain = this
                 }
             }
             if (newest) v.elevation = px(2).toFloat()
-            v.alpha = fade
             v.setOnClickListener(openChat)
             col.addView(v, lp)
         }
@@ -238,7 +245,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         asked?.let { ChatChart.kindOf(it.text) }?.let { kind ->
             val recent = talk.filter { it.fromUser && it.time <= asked.time && asked.time - it.time < 30 * 60_000L }.takeLast(4).reversed().map { it.text }
             runCatching { ChatChart.card(a, kind, ChatChart.dateOf(recent)) }.getOrNull()?.let {
-                now.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+                older.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
             }
         }
         // 下の小さな文字: さっきの記録を取り消す / 前の会話を見る
@@ -258,7 +265,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         return plain
     }
 
-    // ---------- 丸いボタン(入力欄の上に横並び) ----------
+    // ---------- 丸いボタン(右上に横並び) ----------
 
     private fun sideButtons(): View {
         val c = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
@@ -582,12 +589,16 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     fun photoReading() { waiting = true; refresh() }
 
-    /** ホームに出す会話: 6時間以内の会話の最後の4つ(リリの発言で終わるように)。なければ今日のひと言 */
+    /** ホームに出す会話: その日(朝4時から)の会話。6時間リリが話していなければ今日のひと言 */
     private fun recentTalk(): List<ChatMessage> {
         val now = System.currentTimeMillis()
-        val recent = ChatStore(a).messages().filter { now - it.time < 6 * 3_600_000L && !it.text.startsWith("（さっきの記録") }.takeLast(5)
+        // その日の会話(朝4時で区切る)を全部。スクロールで前のほうも見られる
+        val dayStart = java.time.LocalDateTime.now().minusHours(4).toLocalDate().atTime(4, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val recent = ChatStore(a).messages().filter { it.time >= dayStart && !it.text.startsWith("（さっきの記録") }.takeLast(60)
         if (waiting) return recent + listOfNotNull(pendingUser?.let { ChatMessage(true, it, now) }) + ChatMessage(false, TYPING, now)
-        if (recent.isEmpty() || recent.none { !it.fromUser }) return recent + ChatMessage(false, heroLine(), now)
+        // 6時間リリが話していなければ、今日のひと言を最後に
+        if (recent.none { !it.fromUser && now - it.time < 6 * 3_600_000L }) return recent + ChatMessage(false, heroLine(), now)
         // リリの返事で終わるように(最後がご主人様なら、その前までのリリの発言をとなりに出す)
         return recent
     }
