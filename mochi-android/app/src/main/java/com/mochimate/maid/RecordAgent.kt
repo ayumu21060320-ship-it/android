@@ -29,10 +29,10 @@ object RecordAgent {
     fun cue(said: String): Pair<Meal?, LocalDate?> {
         val t = VoiceParser.normalize(said)
         val meals = listOf(
-            Meal.BREAKFAST to Regex("今朝|朝(ごはん|ご飯|飯|めし|食|に)"),
-            Meal.LUNCH to Regex("昼(ごはん|ご飯|飯|めし|食|に)|お昼|ランチ"),
-            Meal.DINNER to Regex("(夜|晩|夕)(ごはん|ご飯|飯|めし|食|に)|晩酌|夕方|ディナー"),
-            Meal.SNACK to Regex("おやつ|間食"),
+            Meal.BREAKFAST to Regex("今朝|朝(ごはん|ご飯|飯|めし|食|に|は|も)|あさごはん|モーニング"),
+            Meal.LUNCH to Regex("昼(ごはん|ご飯|飯|めし|食|に|は|も)|お昼|ランチ|ひるごはん"),
+            Meal.DINNER to Regex("(夜|晩|夕)(ごはん|ご飯|飯|めし|食|に|は|も)|晩酌|夕方|ディナー|ばんごはん|よるごはん"),
+            Meal.SNACK to Regex("おやつ|間食|デザート"),
         ).filter { it.second.containsMatchIn(t) }.map { it.first }
         val meal = meals.singleOrNull()
         val today = LocalDate.now()
@@ -51,13 +51,53 @@ object RecordAgent {
     private class Batch(val entries: List<FoodEntry>, val date: LocalDate, val at: Long)
     @Volatile private var last: Batch? = null
     @Volatile private var foodTouched = false
-    /** 直前の発言の手がかり(run の時だけ。null は確かめない) */
-    @Volatile private var flow: Pair<Meal?, LocalDate?>? = null
+    @Volatile private var moneyTouched = false
+    /** さっきつけたお金(「やっぱ600円」「それ昨日の」で直せるように) */
+    private class MoneyBatch(val entry: MoneyEntry, val at: Long)
+    @Volatile private var lastMoney: MoneyBatch? = null
+
+    /** 最近(1時間以内)のご主人様の発言のうち、いちばん新しい手がかり(朝昼晩・日付は同じ発言から) */
+    fun talkCue(c: Context, skip: String? = null): Pair<Meal?, LocalDate?> {
+        val now = System.currentTimeMillis()
+        val said = ChatStore(c).messages().filter { it.fromUser && now - it.time < 3_600_000L }.map { it.text }
+            .let { if (skip != null && it.lastOrNull()?.trim() == skip.trim()) it.dropLast(1) else it }.takeLast(4)
+        return said.asReversed().map { cue(it) }.firstOrNull { it.first != null || it.second != null } ?: (null to null)
+    }
 
     private val CORRECT = Regex("話|こと|だって|だよ|じゃなくて|じゃない|間違|まちがい|なんだけど|なんだ|です$|でした")
 
+    /** AI が直さなかった時: さっきつけたお金の金額・日付を直す(「やっぱ600円」「それ昨日の」) */
+    internal fun fixLastMoney(c: Context, said: String): Result? {
+        val b = lastMoney ?: return null
+        if (System.currentTimeMillis() - b.at > 3 * 3_600_000L) return null
+        val t = VoiceParser.normalize(said)
+        if (Regex("買った|使った|払った|買いました|使いました|払いました").containsMatchIn(t)) return null // 新しい買い物の話
+        if (!Regex("やっぱ|じゃなくて|じゃない|間違|まちがい|だった|でした|だよ|だって|の話|のこと|の分").containsMatchIn(t)) return null
+        val e = b.entry
+        val money = MoneyStore(c)
+        if (money.monthEntries().none { it.time == e.time } && money.entriesOf(java.time.YearMonth.now().minusMonths(1)).none { it.time == e.time }) return null
+        val amt = Regex("([0-9][0-9,]*)\\s*円").find(t)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull()?.takeIf { it in 1..10_000_000 }
+        val day = cue(said).second
+        // 金額を直すのは、はっきり直す言い方か、その品物の名前を言った時だけ(別の品物の値段の話とまちがえないように)
+        val explicit = Regex("やっぱ|じゃなくて|間違|まちがい|正しくは|に直して|になおして").containsMatchIn(t) ||
+            e.memo.removeSuffix("（目安）").let { m -> m.length >= 2 && t.contains(m.take(6)) }
+        val na = amt?.takeIf { explicit } ?: e.amount
+        val nd = day?.takeIf { it != dateOf(e.time) }
+        if (na == e.amount && nd == null) return null
+        val nt = nd?.let { (if (it == LocalDate.now()) System.currentTimeMillis() else it.atTime(12, 0).atZone(z).toInstant().toEpochMilli()) + e.time % 1000 } ?: e.time
+        val ne = e.copy(amount = na, time = nt, memo = if (na != e.amount) e.memo.removeSuffix("（目安）") else e.memo)
+        money.removeByTime(e.time); money.add(ne)
+        if (na != e.amount && e.memo.length >= 2) PriceLookup.teach(c, e.memo.removeSuffix("（目安）"), na)
+        lastMoney = MoneyBatch(ne, System.currentTimeMillis())
+        val what = listOfNotNull(if (na != e.amount) MoneyStore.yen(na) else null,
+            nd?.let { when (it) { LocalDate.now() -> "今日の分"; LocalDate.now().minusDays(1) -> "昨日の分"; else -> "${it.monthValue}/${it.dayOfMonth}の分" } })
+        return Result(listOf("家計簿の「${e.memo.ifBlank { e.category }} ${MoneyStore.yen(e.amount)}」を、${what.joinToString("・")}に直しておきました！")) {
+            money.removeByTime(ne.time); money.add(e); lastMoney = b
+        }
+    }
+
     /** AI が直さなかった時: さっきつけた食事を、発言の朝昼晩・日付に移す */
-    private fun fixLast(c: Context, said: String): Result? {
+    internal fun fixLast(c: Context, said: String): Result? {
         val b = last ?: return null
         if (System.currentTimeMillis() - b.at > 3 * 3_600_000L) return null
         if (!CORRECT.containsMatchIn(VoiceParser.normalize(said))) return null
@@ -152,24 +192,28 @@ object RecordAgent {
         val r = runCatching { LiliBrain.ask(c, RULES, null, listOf(true to prompt), 600L) }.getOrNull() ?: return null
         if (r.refused) return null
         val ops = runCatching { JSONObject(r.text.substring(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).getJSONArray("ops") }.getOrNull() ?: return null
-        foodTouched = false
         // 直前(1時間以内)のご主人様の発言に「昨日の夜」などがあった時だけ、その続きとして前の日につけてよい
-        val prev = ChatStore(c).messages().filter { it.fromUser && System.currentTimeMillis() - it.time < 3_600_000L }
-            .map { it.text }.let { if (it.lastOrNull()?.trim() == said.trim()) it.dropLast(1) else it }.takeLast(3)
-        flow = prev.asReversed().map { cue(it) }.firstOrNull { it.first != null || it.second != null } ?: (null to null)
-        val res = try { execute(c, ops, said) } finally { flow = null }
-        if (!foodTouched) fixLast(c, said)?.let { f ->
-            if (res == null || res.messages.isEmpty()) return f
-            return Result(res.messages + f.messages) { f.undo(); res.undo() }
-        }
-        return res
+        val res = execute(c, ops, said, talkCue(c, skip = said))
+        return withFixes(c, said, res)
+    }
+
+    /** AI が直さなかった訂正を、アプリが直す(食事の朝昼晩・日付、お金の金額・日付) */
+    internal fun withFixes(c: Context, said: String, res: Result?): Result? {
+        val fixes = listOfNotNull(
+            if (!foodTouched) fixLast(c, said) else null,
+            if (!moneyTouched) fixLastMoney(c, said) else null,
+        )
+        if (fixes.isEmpty()) return res
+        val all = listOfNotNull(res?.takeIf { it.messages.isNotEmpty() }) + fixes
+        return Result(all.flatMap { it.messages }) { all.asReversed().forEach { it.undo() } }
     }
 
     private fun parseDate(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         ?.takeIf { !it.isAfter(LocalDate.now().plusDays(365)) && it.isAfter(LocalDate.now().minusDays(60)) }
 
     /** AI が決めた op を実行して、リリのひと言と取り消し方を返す */
-    fun execute(c: Context, ops: JSONArray, said: String): Result? {
+    fun execute(c: Context, ops: JSONArray, said: String, flow: Pair<Meal?, LocalDate?>? = null): Result? {
+        foodTouched = false; moneyTouched = false
         val p = Prefs(c)
         val cal = CalorieStore(c)
         val money = MoneyStore(c)
@@ -181,6 +225,9 @@ object RecordAgent {
             for (d in listOf(today, today.minusDays(1), today.minusDays(2))) cal.entries(dayDate(d)).firstOrNull { it.time == id }?.let { return it to d }
             return null
         }
+        // 発言にはっきり「昨日」などがあればそれ。なければ AI の日付を、今日か直前の話の日の時だけ認める(flow が null なら確かめない)
+        val (cm, cd) = cue(said)
+        fun pickDay(ai: LocalDate?): LocalDate = cd ?: ai?.takeIf { flow == null || it == today || it == flow.second } ?: today
         fun findMoney(id: Long): MoneyEntry? = (money.monthEntries() + money.entriesOf(java.time.YearMonth.now().minusMonths(1))).firstOrNull { it.time == id }
 
         for (i in 0 until ops.length()) {
@@ -190,9 +237,8 @@ object RecordAgent {
                     "add_food" -> {
                         // 発言にはっきり「朝」「昨日」などがあれば、そちらを優先(会話の流れに引っぱられないように)
                         // 手がかりがない時、AI が前の日にしたら、直前の話がその日の話だった時だけ認める
-                        val (cm, cd) = cue(said)
                         val ai = parseDate(o.optString("date")) ?: today
-                        val d = cd ?: ai.takeIf { flow == null || it == today || it == flow?.second } ?: today
+                        val d = pickDay(ai)
                         val meal = cm ?: (if (cd == null && ai != d) null else mealOf(o.optString("meal"))) ?: Meal.now()
                         val items = o.optJSONArray("items") ?: return@runCatching
                         val base = if (d == today) System.currentTimeMillis() else d.atTime(mealHour(meal), 0).atZone(z).toInstant().toEpochMilli()
@@ -229,7 +275,7 @@ object RecordAgent {
                     }
                     "add_money" -> {
                         val amount = o.optInt("amount", 0).takeIf { it in 1..10_000_000 } ?: return@runCatching
-                        val d = parseDate(o.optString("date")) ?: today
+                        val d = pickDay(parseDate(o.optString("date")))
                         val t = if (d == today) System.currentTimeMillis() else d.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + System.currentTimeMillis() % 1000
                         // 通知で自動でついた同じ金額(3時間以内)があれば二重にしない
                         money.monthEntries().firstOrNull { it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && it.amount == amount && kotlin.math.abs(t - it.time) < 3 * 3_600_000L }
@@ -237,6 +283,8 @@ object RecordAgent {
                         val cat = MoneyStore.cat(o.optString("category")).name
                         val e = MoneyEntry(amount, cat, o.optString("memo").take(30), t, null)
                         money.add(e)
+                        moneyTouched = true
+                        lastMoney = MoneyBatch(e, System.currentTimeMillis())
                         // 品物の値段として覚えておく(次に同じものを食べた時、この値段でつける)
                         if (cat in setOf("食費", "日用品") && e.memo.length >= 2) PriceLookup.teach(c, e.memo, amount)
                         if (!p.careMoney) p.careMoney = true
@@ -276,6 +324,8 @@ object RecordAgent {
                         val nt = if (nd != null && nd != dateOf(e.time)) nd.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + e.time % 1000 else e.time
                         val ne = e.copy(amount = na, category = nc, memo = if (na != e.amount) nmemo.removeSuffix("（目安）") else nmemo, time = nt)
                         money.removeByTime(e.time); money.add(ne)
+                        moneyTouched = true
+                        lastMoney = MoneyBatch(ne, System.currentTimeMillis())
                         if (nc != e.category) money.learn(e.memo, nc)
                         if (na != e.amount) PriceLookup.teach(c, e.memo.removeSuffix("（目安）"), na)
                         msgs += "家計簿の「${e.memo.ifBlank { e.category }} ${MoneyStore.yen(e.amount)}」を直しておきました！（${MoneyStore.yen(na)}・$nc" + (nd?.let { "・${dn(it).removeSuffix("の").ifBlank { "今日" }}" } ?: "") + "）"
@@ -291,6 +341,7 @@ object RecordAgent {
                     "delete_money" -> {
                         val e = findMoney(o.optLong("id")) ?: return@runCatching
                         money.removeByTime(e.time)
+                        moneyTouched = true
                         msgs += "家計簿の「${e.memo.ifBlank { e.category }} ${MoneyStore.yen(e.amount)}」を消しておきました！"
                         undos += { money.add(e) }
                     }
@@ -328,13 +379,15 @@ object RecordAgent {
                         val store = o.optString("store").takeIf { it.isNotBlank() && it != "null" }
                         val price = PriceLookup.find(c, item, store)
                         if (price == null) { msgs += "${item}、いくらでしたか？家計簿にもつけておきますね"; return@runCatching }
-                        val d = parseDate(o.optString("date")) ?: today
+                        val d = pickDay(parseDate(o.optString("date")))
                         val t = if (d == today) System.currentTimeMillis() else d.atTime(12, 0).atZone(z).toInstant().toEpochMilli() + System.currentTimeMillis() % 1000
                         money.monthEntries().firstOrNull { it.autoFrom != null && it.autoFrom != MoneyStore.FIXED && kotlin.math.abs(t - it.time) < 3 * 3_600_000L && it.amount in (price.yen / 2)..(price.yen * 2) }
                             ?.let { msgs += "${it.autoFrom}の通知で、もうつけてありますよ！ ${MoneyStore.yen(it.amount)}"; return@runCatching }
                         val cat = MoneyStore.cat(o.optString("category").ifBlank { "食費" }).name
                         val e = MoneyEntry(price.yen, cat, item + if (price.taught) "" else "（目安）", t, null)
                         money.add(e)
+                        moneyTouched = true
+                        lastMoney = MoneyBatch(e, System.currentTimeMillis())
                         if (!p.careMoney) p.careMoney = true
                         msgs += if (price.taught) "${dn(d)}家計簿につけておきました！ ${item} ${MoneyStore.yen(price.yen)}（いつもの値段で）"
                             else "${item}はだいたい${MoneyStore.yen(price.yen)}くらいなので、${dn(d)}家計簿に目安でつけておきました。ちがったら教えてくださいね"

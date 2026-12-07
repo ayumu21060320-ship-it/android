@@ -21,12 +21,9 @@ object MealPhoto {
     /** メーカーやコンビニの名前(市販品として公式の値を調べる目印) */
     val BRANDS = Regex("セブン|ファミマ|ファミリーマート|ローソン|ミニストップ|ヤマザキ|山崎|パスコ|Pasco|フジパン|明治|森永|カルビー|ロッテ|日清|グリコ|ブルボン|不二家|湖池屋|東ハト|サントリー|伊藤園|キリン|アサヒ|コカ・コーラ|ポッカ|雪印|メグミルク|プリマ|日本ハム|マルちゃん|ハーゲンダッツ|井村屋|ガーナ|ポテトチップス|カップヌードル|ペヤング|イギリストースト")
 
-    /** 最近の会話(1時間以内のご主人様の発言)に「昨日」があれば、その日 */
-    fun dayFromTalk(c: Context): java.time.LocalDate {
-        val now = System.currentTimeMillis()
-        val said = ChatStore(c).messages().filter { it.fromUser && now - it.time < 60 * 60_000L }.takeLast(3).joinToString(" ") { it.text }
-        return ChatRecord.dayOf(said)
-    }
+    /** 最近の会話(1時間以内のご主人様の発言)の、いちばん新しい手がかりの日(なければ今日)。
+     *  朝昼晩と同じ発言から決める(「昨日の夜の話」のあとに「お昼の写真」で、昨日のお昼にしない) */
+    fun dayFromTalk(c: Context): java.time.LocalDate = RecordAgent.talkCue(c).second ?: java.time.LocalDate.now()
 
     /** 最近の会話(1時間以内のご主人様の発言)から、朝・昼・夜・おやつのどれの話か */
     /** お菓子・アイス・飲み物っぽい名前(ごはんの時間でも、話に出ていなければ間食にする) */
@@ -36,20 +33,7 @@ object MealPhoto {
     fun mealFor(c: Context, names: List<String>): Meal =
         mealFromTalk(c) ?: if (names.isNotEmpty() && names.all { SNACKY.containsMatchIn(it) }) Meal.SNACK else Meal.now()
 
-    fun mealFromTalk(c: Context): Meal? {
-        val now = System.currentTimeMillis()
-        val said = ChatStore(c).messages().filter { it.fromUser && now - it.time < 60 * 60_000L }.takeLast(4).asReversed()
-        for (m in said) {
-            val t = m.text
-            when {
-                Regex("朝(ごはん|ご飯|食)|あさごはん|朝に").containsMatchIn(t) -> return Meal.BREAKFAST
-                Regex("昼(ごはん|ご飯|食)|お昼|ランチ|ひるごはん").containsMatchIn(t) -> return Meal.LUNCH
-                Regex("夜(ごはん|ご飯)|晩(ごはん|ご飯)|夕(ごはん|ご飯|飯|食)|ディナー").containsMatchIn(t) -> return Meal.DINNER
-                Regex("おやつ|間食|デザート").containsMatchIn(t) -> return Meal.SNACK
-            }
-        }
-        return null
-    }
+    fun mealFromTalk(c: Context): Meal? = RecordAgent.talkCue(c).first
 
     private val io = Executors.newSingleThreadExecutor()
     private val main by lazy { Handler(Looper.getMainLooper()) }

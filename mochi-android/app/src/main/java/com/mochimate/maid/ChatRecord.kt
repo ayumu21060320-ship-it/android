@@ -92,6 +92,10 @@ object ChatRecord {
         else -> LocalDate.now()
     }
 
+    /** つける時刻: 今日なら今、ほかの日ならその食事の時間 */
+    private fun baseOf(day: LocalDate, meal: Meal): Long = if (day == LocalDate.now()) System.currentTimeMillis()
+        else day.atTime(mealHour(meal), 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
     /** 食事の時間帯の時刻(昨日の分をつける時に使う) */
     private fun mealHour(m: Meal) = when (m) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }
 
@@ -201,11 +205,12 @@ object ChatRecord {
     private val MENU_WORDS = Regex("定食|丼|セット|ランチ|ラーメン|そば|うどん|カレー|バーガー|寿司|ご飯|ごはん|食べ")
 
     /** 食事をつけた時のリリのひと言。お店のサイトで調べた時は、そう伝える */
-    private fun mealLine(c: Context, meal: Meal, items: List<FoodEntry>, kcal: Int, site: Boolean): String {
+    private fun mealLine(c: Context, meal: Meal, items: List<FoodEntry>, kcal: Int, site: Boolean, day: LocalDate = LocalDate.now()): String {
         val names = items.joinToString("・") { it.name.substringBefore("（") }
         val store = AutoMeal.chainIn(names)?.first
-        return if (site) "${store ?: "お店"}のサイトで見てみたら、${names}は約${kcal}kcalでした。${meal.label}につけておきました♪"
-        else RecordSay.meal(meal, items.map { it.name }, kcal, false)
+        val dn = when (day) { LocalDate.now() -> ""; LocalDate.now().minusDays(1) -> "昨日の"; LocalDate.now().minusDays(2) -> "おとといの"; else -> "${day.monthValue}/${day.dayOfMonth}の" }
+        return if (site) "${store ?: "お店"}のサイトで見てみたら、${names}は約${kcal}kcalでした。${dn}${meal.label}につけておきました♪"
+        else RecordSay.meal(meal, items.map { it.name }, kcal, false, dn)
     }
 
     /** 公式サイトで調べた値かどうか(リリのひと言を変える) */
@@ -253,14 +258,17 @@ object ChatRecord {
         // 「大戸屋でチキンかあさん煮定食」のように、食べたと言わなくても外食のメニューなら食事としてつける
         val parsed = VoiceParser.parse(text)
         if (parsed is VoiceParser.Result.Unknown && AutoMeal.chainIn(text) != null && Regex("定食|丼|セット|ランチ|ラーメン|そば|うどん|カレー|バーガー|寿司|ご飯|ごはん").containsMatchIn(text)) {
-            val meal = Meal.now()
-            val items = estimate(c, text, meal, System.currentTimeMillis()) ?: return null
+            // 「昨日の夜」「お昼」などがあればその日・その食事に
+            val (cm, cd) = RecordAgent.cue(text)
+            val meal = cm ?: Meal.now()
+            val day = cd ?: LocalDate.now()
+            val items = estimate(c, text, meal, baseOf(day, meal)) ?: return null
             val kcal = items.sumOf { it.kcal }
             val site = lastFromSite
             return Suggestion("") {
-                val s = CalorieStore(c); items.forEach { s.add(it) }
+                val s = CalorieStore(c); items.forEach { if (day == LocalDate.now()) s.add(it) else s.addOn(it, day) }
                 if (!prefs.careCalorie) prefs.careCalorie = true
-                Done(mealLine(c, meal, items, kcal, site)) { val st = CalorieStore(c); items.forEach { st.removeByTime(it.time) } }
+                Done(mealLine(c, meal, items, kcal, site, day)) { val st = CalorieStore(c); items.forEach { st.removeOn(it.time, day) } }
             }
         }
         return when (val r = parsed) {
@@ -271,10 +279,10 @@ object ChatRecord {
                 val memo = r.memo
                 // メニュー名まで言っていたら、ここで(裏で)お店のサイトを調べておく。保存は押した時
                 val dining = cat == "外食" || AutoMeal.chainIn(text) != null
-                val mealNow = Meal.now()
-                val looked = if (dining && MENU_WORDS.containsMatchIn(text)) estimate(c, text, mealNow, System.currentTimeMillis() + 7) else null
-                val lookedSite = lastFromSite
                 val day = dayOf(text)
+                val mealNow = RecordAgent.cue(text).first ?: Meal.now()
+                val looked = if (dining && MENU_WORDS.containsMatchIn(text)) estimate(c, text, mealNow, baseOf(day, mealNow) + 7) else null
+                val lookedSite = lastFromSite
                 Suggestion("${"%,d".format(r.amount)}円（${memo.ifEmpty { cat }}）、家計簿につけておきますか？") {
                     // 「昨日」の話なら昨日の日付で
                     val t = if (day == LocalDate.now()) System.currentTimeMillis()
@@ -292,9 +300,9 @@ object ChatRecord {
                     if (dining) {
                         if (!prefs.careCalorie) prefs.careCalorie = true
                         if (looked != null) {
-                            val st = CalorieStore(c); looked.forEach { st.add(it) }
+                            val st = CalorieStore(c); looked.forEach { if (day == LocalDate.now()) st.add(it) else st.addOn(it, day) }
                             mealTimes = looked.map { it.time }
-                            mealText = "\n" + mealLine(c, mealNow, looked, looked.sumOf { it.kcal }, lookedSite)
+                            mealText = "\n" + mealLine(c, mealNow, looked, looked.sumOf { it.kcal }, lookedSite, day)
                         } else runCatching { AutoMeal.fromPayment(c, AutoMeal.chainIn(text)?.first ?: memo, r.amount, "外食", t) }.getOrNull()?.let {
                             mealTimes = listOf(it.time)
                             mealText = "\n${it.meal.label}も、だいたい${it.kcal}kcalでつけておきますね"
@@ -302,7 +310,7 @@ object ChatRecord {
                     }
                     val dayName = if (day == LocalDate.now()) "" else if (day == LocalDate.now().minusDays(1)) "昨日の分として" else "${day.monthValue}/${day.dayOfMonth}の分として"
                     Done(RecordSay.money(r.amount, cat, dayName) + mealText) {
-                        MoneyStore(c).removeByTime(t); val st = CalorieStore(c); mealTimes.forEach { st.removeByTime(it) }
+                        MoneyStore(c).removeByTime(t); val st = CalorieStore(c); mealTimes.forEach { st.removeOn(it, day) }
                     }
                 }
             }
