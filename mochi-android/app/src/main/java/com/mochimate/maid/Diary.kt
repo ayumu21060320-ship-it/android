@@ -100,7 +100,7 @@ object Diary {
             val list = st.entries(Date.from(date.atStartOfDay(z).toInstant()))
             val k = list.sumOf { it.kcal }
             if (list.isEmpty()) {
-                lines += if (today) "ごはんの記録がまだです。食べたら教えてくださいね" else "ごはんの記録はありませんでした"
+                lines += if (today) "今日はなにを食べたんですか？あとで教えてくださいね♪" else "ごはんの記録はありませんでした"
             } else {
                 val has = list.map { it.meal }.toSet()
                 val big = list.maxByOrNull { it.kcal }

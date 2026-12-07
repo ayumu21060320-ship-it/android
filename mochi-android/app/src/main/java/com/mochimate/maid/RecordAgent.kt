@@ -143,8 +143,7 @@ object RecordAgent {
                         }
                         if (added.isEmpty()) return@runCatching
                         if (!p.careCalorie) p.careCalorie = true
-                        msgs += "${dn(d)}${meal.label}に「${added.joinToString("・") { it.name }}」（${if (official) "" else "約"}${added.sumOf { it.kcal }}kcal）をつけておきました！" +
-                            ""
+                        msgs += RecordSay.meal(meal, added.map { it.name }, added.sumOf { it.kcal }, official, dn(d))
                         undos += { added.forEach { e -> cal.removeOn(e.time, d) } }
                     }
                     "add_money" -> {
@@ -160,7 +159,7 @@ object RecordAgent {
                         // 品物の値段として覚えておく(次に同じものを食べた時、この値段でつける)
                         if (cat in setOf("食費", "日用品") && e.memo.length >= 2) PriceLookup.teach(c, e.memo, amount)
                         if (!p.careMoney) p.careMoney = true
-                        msgs += "${dn(d)}家計簿につけておきました！ ${MoneyStore.yen(amount)}・$cat"
+                        msgs += RecordSay.money(amount, cat, if (d == today) "" else dn(d).removeSuffix("の") + "の分として")
                         undos += { money.removeByTime(t) }
                     }
                     "edit_food" -> {

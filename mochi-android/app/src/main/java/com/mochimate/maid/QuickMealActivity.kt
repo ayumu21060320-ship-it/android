@@ -107,7 +107,7 @@ class QuickMealActivity : Activity() {
             if (isFinishing) return@readAndSave
             if (entries == null) { say.text = error; return@readAndSave }
             saved = saved + entries
-            say.text = "${entries.first().meal.label}に、${entries.joinToString("と") { it.name }}（約${entries.sumOf { it.kcal }}kcal）をつけておきました！" +
+            say.text = RecordSay.meal(entries.first().meal, entries.map { it.name }, entries.sumOf { it.kcal }, false) +
                 (HomeCook.line(this, entries)?.let { "\n$it" } ?: "") + "\nちがったら、タップして直してくださいね"
             maid.react()
             renderList()

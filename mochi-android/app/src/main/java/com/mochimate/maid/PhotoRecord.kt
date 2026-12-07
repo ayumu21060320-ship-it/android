@@ -55,8 +55,8 @@ object PhotoRecord {
                     val items = MealPhoto.officialize(app, raw)
                     val saved = MealPhoto.save(app, items)
                     val official = items.any { it.fromSite || it.fromLabel }
-                    return@runCatching Result("${saved.first().meal.label}に、${saved.joinToString("と") { it.name }}（${if (official) "" else "約"}${saved.sumOf { it.kcal }}kcal）をつけておきました！" +
-                        (if (official) "（パッケージ・公式の値です）" else "") + (HomeCook.line(app, saved)?.let { "\n$it" } ?: "")) {
+                    return@runCatching Result(RecordSay.meal(saved.first().meal, saved.map { it.name }, saved.sumOf { it.kcal }, official) +
+                        (HomeCook.line(app, saved)?.let { "\n$it" } ?: "")) {
                         val st = CalorieStore(app); saved.forEach { st.removeByTime(it.time) }
                     }
                 }

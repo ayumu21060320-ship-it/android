@@ -204,8 +204,8 @@ object ChatRecord {
     private fun mealLine(c: Context, meal: Meal, items: List<FoodEntry>, kcal: Int, site: Boolean): String {
         val names = items.joinToString("・") { it.name.substringBefore("（") }
         val store = AutoMeal.chainIn(names)?.first
-        return if (site) "${store ?: "お店"}のサイトで調べたら、${names}は約${kcal}kcalでした。${meal.label}につけておきました！"
-        else "${meal.label}につけておきました！ $names 約${kcal}kcal"
+        return if (site) "${store ?: "お店"}のサイトで見てみたら、${names}は約${kcal}kcalでした。${meal.label}につけておきました♪"
+        else RecordSay.meal(meal, items.map { it.name }, kcal, false)
     }
 
     /** 公式サイトで調べた値かどうか(リリのひと言を変える) */
@@ -301,7 +301,7 @@ object ChatRecord {
                         }
                     }
                     val dayName = if (day == LocalDate.now()) "" else if (day == LocalDate.now().minusDays(1)) "昨日の分として" else "${day.monthValue}/${day.dayOfMonth}の分として"
-                    Done("${dayName}家計簿につけておきました！ ${"%,d".format(r.amount)}円・${cat}$mealText") {
+                    Done(RecordSay.money(r.amount, cat, dayName) + mealText) {
                         MoneyStore(c).removeByTime(t); val st = CalorieStore(c); mealTimes.forEach { st.removeByTime(it) }
                     }
                 }
@@ -328,7 +328,7 @@ object ChatRecord {
                         moved.forEach { s.addOn(it, day) }
                         if (!prefs.careCalorie) prefs.careCalorie = true
                         val dn = if (day == LocalDate.now().minusDays(1)) "昨日" else "${day.monthValue}/${day.dayOfMonth}"
-                        return@Suggestion Done("${dn}の${r.meal.label}につけておきました！ ${moved.joinToString("・") { it.name.substringBefore("（") }} 約${kcal}kcal") {
+                        return@Suggestion Done(RecordSay.meal(r.meal, moved.map { it.name }, kcal, false, "${dn}の")) {
                             moved.forEach { s.removeOn(it.time, day) }
                         }
                     }

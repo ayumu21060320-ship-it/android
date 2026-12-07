@@ -166,7 +166,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     }
 
     private fun highlight() {
-        val found = Insights.find(a, prefs.masterName).firstOrNull()
+        // 気づきが見つかるまでは出さない(「観察中です」のような途中経過はホームに出さない)
+        val found = Insights.find(a, prefs.masterName).firstOrNull() ?: return
         val c = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -177,14 +178,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }
         c.addView(iconCircle(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), 40, 22))
         val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, 0, 0) }
-        if (found != null) {
-            t.addView(text("リリの気づき", 12f, sub, bold = true))
-            t.addView(text(found.line, 14f, ink).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, px(2), 0, 0) })
-        } else {
-            val best = Insights.progress(a).maxByOrNull { it.days }?.days ?: 0
-            t.addView(text("リリの気づき", 12f, sub, bold = true))
-            t.addView(text(if (best >= Insights.ENOUGH_DAYS) "${prefs.masterName}のクセ、さがしてます…" else "${prefs.masterName}の毎日を観察中です（あと${Insights.ENOUGH_DAYS - best}日くらい）", 14f, ink).apply { setPadding(0, px(2), 0, 0) })
-        }
+        t.addView(text("リリの気づき", 12f, sub, bold = true))
+        t.addView(text(found.line, 14f, ink).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, px(2), 0, 0) })
         c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }

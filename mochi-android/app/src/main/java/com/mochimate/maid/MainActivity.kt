@@ -353,7 +353,7 @@ class MainActivity : Activity() {
             t.invalidate()
         }
         findViewById<TextView>(R.id.tabTitle).text = when (i) {
-            1 -> "健康管理"
+            1 -> "ふりかえり"
             2 -> "お金"
             3 -> "設定"
             else -> "もちもちメイド"
