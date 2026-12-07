@@ -138,16 +138,16 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         (maid.parent as? ViewGroup)?.removeView(maid)
         root.addView(maid, maidParams())
         // 上: お願い(横いっぱい) → 右に最近の会話
-        // 上に前のやりとり、ボタンのすぐ上(リリの体の横)にいちばん新しい返事
+        // 右にまとめた会話。いちばん新しい返事がボタンのすぐ上
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply { bottomMargin = chatBottom() })
         chatBox = top
         requests(top)
-        // 前のやりとりは、リリの頭の上あたりに横長で(顔にかからないように)
-        val older = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP; clipChildren = true }
-        top.addView(older, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.12f).toInt() })
+        // 会話は右に縦1列(上から古い順、いちばん下が最新)。せまい時は古いほうが上に隠れていく
+        val older = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; clipChildren = true }
+        top.addView(older, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.34f).toInt() })
         val now = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        top.addView(now, LinearLayout.LayoutParams(-1, -2).apply { marginStart = (screenW * 0.30f).toInt() })
+        top.addView(now, LinearLayout.LayoutParams(-1, -2).apply { marginStart = (screenW * 0.34f).toInt() })
         val bubble = talk(older, now)
         maid.setOnClickListener {
             (maid as MaidBody).react()
@@ -249,7 +249,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 refresh()
             }
         })
-        links.addView(text("前の会話を見る ›", 12f, sub).apply { setPadding(0, px(4), 0, px(4)); setOnClickListener(openChat) })
+        links.addView(text("前の会話を見る ›", 12f, sub).apply { background = round(tint(Color.WHITE, 0xB3), 10); setPadding(px(8), px(2), px(8), px(2)); setOnClickListener(openChat) })
         now.addView(links, LinearLayout.LayoutParams(-1, -2))
         return plain
     }
@@ -276,7 +276,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(px(2), px(4), px(2), px(4))
                 addView(b, LinearLayout.LayoutParams(px(60), px(60)))
-                addView(text(label, 11f, ink, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, px(2), 0, 0) })
+                // リリに重なっても読めるように、文字に白い下地
+                addView(text(label, 11f, ink, bold = true).apply { gravity = Gravity.CENTER; background = round(tint(Color.WHITE, 0xD9), 8); setPadding(px(5), px(1), px(5), px(1)); maxLines = 1 },
+                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(2) })
                 setOnClickListener { onClick() }
                 long?.let { f -> setOnLongClickListener { f(); true } }
                 pressable()
@@ -300,9 +302,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, px(12), px(10)) }
         val running = OverlayService.isRunning
         c.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
-            setPadding(px(8), px(4), px(8), px(6))
+            background = round(tint(Color.WHITE, 0xD9), 10)
+            setPadding(px(8), px(2), px(8), px(2))
             setOnClickListener { toggleOverlay() }
-        })
+        }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = px(6); marginStart = px(2) })
         val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         inputRow.addView(android.widget.ImageView(a).apply {
             setImageResource(R.drawable.ic_ms_photo_camera_fill); setColorFilter(a.getColor(R.color.accent))
