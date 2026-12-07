@@ -750,39 +750,84 @@ class HealthTab(a: Activity) : TabUi(a) {
         col = c
     }
 
-    // 記録タブは「これまでを見返す場所」(今日のことはホームの「リリのメモ」)
+    // ふりかえりは「リリといっしょに、これまでを見返す場所」。
+    // 上でリリが今週をひと言でまとめて、下は1行ずつ(押すとくわしい画面へ)。スクロールしなくても全部見える
     fun refresh() {
         col.removeAllViews()
-        col.addView(text("これまでを見返す場所", 12f, sub).apply { gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) }, LinearLayout.LayoutParams(-1, -2))
-        diaryWeek()
         val prefs = Prefs(a)
-        if (prefs.careCalorie || prefs.careWeight || prefs.careCondition) section("からだ")
-        if (prefs.careCalorie) food()
-        if (prefs.careWeight) weight()
-        if (prefs.careCondition) conditionMonth()
-        life()
-        plans()
-    }
+        val today = LocalDate.now()
+        val week = (0..6).map { today.minusDays(it.toLong()) }
+        // 数字は先にまとめて出しておく(リリのひと言にも使う)
+        val sleep = if (!prefs.careRoutine) null else runCatching {
+            val h = Routine.history(a, 8)
+            week.mapNotNull { h[it]?.sleepMinutes }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        }.getOrNull()
+        val moods = if (!prefs.careCondition) emptyList() else runCatching {
+            val st = ConditionStore(a)
+            week.map { st.get(it) }.mapNotNull { it.mood ?: it.body }
+        }.getOrDefault(emptyList())
+        val foodAvg = if (!prefs.careCalorie) null else runCatching { monthKcal() }.getOrNull()
+        val weight = if (!prefs.careWeight) null else runCatching { WeightStore(a).latest() }.getOrNull()
+        val screen = if (!prefs.careScreenTime || !ScreenTime.granted(a)) null else runCatching {
+            week.map { d -> ScreenTime.on(a, d).sumOf { it.second } }.filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { (it.average() / 60_000).roundToInt() }
+        }.getOrNull()
+        val focus = if (!prefs.careFocus) null else runCatching { val fs = FocusStore(a); week.sumOf { fs.minutesOn(it) }.takeIf { it > 0 } }.getOrNull()
 
-    private fun section(t: String) = col.addView(text(t, 13f, a.getColor(R.color.accent), bold = true).apply { setPadding(px(6), px(16), 0, 0) })
+        liliSays(summary(sleep, moods))
+        // 今週の日記(リリの顔が並ぶ)。押すと日記へ
+        diaryWeek()
+
+        val list = card(col, top = 10)
+        fun row(ic: Int, color: Int, label: String, value: String?, strong: Boolean, go: () -> Unit): TextView {
+            val r = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, px(11), 0, px(11))
+                setOnClickListener { go() }
+            }
+            if (list.childCount > 0) list.addView(View(a).apply { setBackgroundColor(0xFFF3ECEE.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+            r.addView(iconDot(ic, color), LinearLayout.LayoutParams(px(34), px(34)))
+            r.addView(text(label, 15f, ink, bold = true).apply { setPadding(px(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val v = text(value ?: "", if (strong) 15f else 13f, if (strong) ink else sub, bold = strong)
+            r.addView(v)
+            r.addView(text(" ›", 16f, sub))
+            list.addView(r)
+            return v
+        }
+        if (prefs.careCalorie) row(R.drawable.ic_ms_cookie_fill, 0xFFF47230.toInt(), "ごはん", foodAvg?.let { "%,d kcal/日".format(it) } ?: "まだ記録なし", foodAvg != null) { MonthLogActivity.open(a, MonthLogActivity.FOOD) }
+        if (prefs.careWeight) row(R.drawable.ic_ms_monitor_weight_fill, 0xFF5B9BD5.toInt(), "体重", weight?.let { "${it.second} kg" } ?: "まだ記録なし", weight != null) { open(WeightActivity::class.java) }
+        if (prefs.careCondition) row(R.drawable.ic_ms_favorite_fill, 0xFFF2B84B.toInt(), "体調・気分", moodWord(moods), false) { MonthLogActivity.open(a, MonthLogActivity.MOOD) }
+        if (prefs.careRoutine) row(R.drawable.ic_ms_bedtime_fill, 0xFF2F4A7A.toInt(), "睡眠リズム", sleep?.let { "平均 " + FocusStore.hm(it) }, sleep != null) { open(RoutineActivity::class.java) }
+        if (prefs.careScreenTime) row(R.drawable.ic_ms_mobile_fill, 0xFFEC4647.toInt(), "スマホ時間", screen?.let { "平均 " + FocusStore.hm(it) }, false) { open(ScreenTimeActivity::class.java) }
+        if (prefs.careFocus) row(R.drawable.ic_ms_timer_fill, 0xFF008A17.toInt(), "集中タイマー", focus?.let { "今週 " + FocusStore.hm(it) }, false) { open(FocusActivity::class.java) }
+
+        // 予定・設定は小さいボタンで
+        val chips = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(12), 0, 0) }
+        fun chip(ic: Int, color: Int, label: String, cls: Class<*>) {
+            val c = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(android.graphics.Color.WHITE); cornerRadius = px(18).toFloat() }
+                elevation = px(1).toFloat()
+                setPadding(px(10), px(7), px(12), px(7))
+                setOnClickListener { open(cls) }
+            }
+            c.addView(android.widget.ImageView(a).apply { setImageResource(ic); setColorFilter(color) }, LinearLayout.LayoutParams(px(16), px(16)))
+            c.addView(text(label, 12f, ink, bold = true).apply { setPadding(px(5), 0, 0, 0); maxLines = 1 })
+            chips.addView(c, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(8) })
+        }
+        if (prefs.careSchedule) chip(R.drawable.ic_ms_calendar_month_fill, 0xFF00B894.toInt(), "予定表", ScheduleActivity::class.java)
+        if (prefs.careGarbage) chip(R.drawable.ic_ms_delete_fill, 0xFF8A8A8A.toInt(), "ゴミ出し日", GarbageActivity::class.java)
+        chip(R.drawable.ic_ms_edit_fill, 0xFF8A8A8A.toInt(), "からだの設定", BodySettingsActivity::class.java)
+        col.addView(chips)
+    }
 
     private fun iconDot(ic: Int, color: Int) = android.widget.FrameLayout(a).apply {
         background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor((color and 0xFFFFFF) or 0x26000000) }
         addView(android.widget.ImageView(a).apply { setImageResource(ic); setColorFilter(color) }, android.widget.FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
     }
 
-    /** 見出し: 丸いアイコン + 名前 + 右に「○○ ›」 */
-    private fun head(c: LinearLayout, ic: Int, color: Int, title: String, link: String) {
-        val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        r.addView(iconDot(ic, color), LinearLayout.LayoutParams(px(34), px(34)))
-        r.addView(text(title, 16f, ink, bold = true).apply { setPadding(px(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(text(link, 13f, a.getColor(R.color.accent), bold = true))
-        c.addView(r)
-    }
-
     /** リリの日記: 今週のリリの顔。カレンダーへ */
     private fun diaryWeek() {
-        val c = card(col, { DiaryActivity.open(a, null) }, top = 8)
+        val c = card(col, { DiaryActivity.open(a, null) }, top = 12)
         val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         r.addView(android.widget.ImageView(a).apply {
             setImageResource(R.drawable.diary_face_happy); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
@@ -822,150 +867,62 @@ class HealthTab(a: Activity) : TabUi(a) {
         }.start()
     }
 
-    /** ごはん: 今月の1日平均と、日ごとの量(色の濃さ) */
-    private fun food() {
+    /** いちばん上: リリの顔と、ふきだしのひと言 */
+    private fun liliSays(line: String) {
+        val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(6), 0, 0) }
+        r.addView(android.widget.ImageView(a).apply {
+            setImageResource(R.drawable.diary_face_happy); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFFFDE2EA.toInt()) }
+            clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        }, LinearLayout.LayoutParams(px(64), px(64)))
+        r.addView(text(line, 14f, ink).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE)
+                val big = px(16).toFloat(); val small = px(4).toFloat()
+                cornerRadii = floatArrayOf(big, big, big, big, big, big, small, small)
+            }
+            elevation = px(1).toFloat()
+            setLineSpacing(0f, 1.25f)
+            setPadding(px(14), px(10), px(14), px(10))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(10) })
+        col.addView(r)
+    }
+
+    /** 今月のごはんの1日平均(記録した日だけ) */
+    private fun monthKcal(): Int? {
         val st = CalorieStore(a)
         val z = java.time.ZoneId.systemDefault()
         val today = LocalDate.now()
-        val month = java.time.YearMonth.from(today)
-        val kcal = (1..month.lengthOfMonth()).map { month.atDay(it) }.map { dt ->
-            if (dt.isAfter(today)) null else st.entries(java.util.Date.from(dt.atStartOfDay(z).toInstant())).sumOf { it.kcal }
-        }
-        val logged = kcal.filterNotNull().filter { it > 0 }
-        val c = card(col, { MonthLogActivity.open(a, MonthLogActivity.FOOD) }, top = 8)
-        head(c, R.drawable.ic_ms_cookie_fill, 0xFFF47230.toInt(), "ごはん", "カレンダー ›")
-        val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(8), 0, 0) }
-        val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        left.addView(text("今月の平均", 11f, sub))
-        left.addView(if (logged.isEmpty()) text("まだ記録なし", 15f, sub, bold = true) else big("%,d".format(logged.average().roundToInt()), "kcal/日"))
-        r.addView(left, LinearLayout.LayoutParams(-2, -2))
-        // 日ごとの量: 目標に近いほど濃いオレンジ(記録なしは うす灰)
-        val dots = object : View(a) {
-            val pp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            override fun onDraw(cv: android.graphics.Canvas) {
-                val cols = 16; val gap = px(3).toFloat()
-                val w = (width - gap * (cols - 1)) / cols
-                kcal.forEachIndexed { i, k ->
-                    val x = (i % cols) * (w + gap); val y = (i / cols) * (w + gap)
-                    pp.color = when {
-                        k == null || k == 0 -> 0xFFF3ECE9.toInt()
-                        k < st.goal * 0.5 -> 0xFFFAD2BF.toInt()
-                        k < st.goal * 0.9 -> 0xFFF6A47E.toInt()
-                        k <= st.goal * 1.15 -> 0xFFF47230.toInt()
-                        else -> 0xFFC2410C.toInt()
-                    }
-                    cv.drawRoundRect(x, y, x + w, y + w, px(3).toFloat(), px(3).toFloat(), pp)
-                }
-            }
-        }
-        r.addView(dots, LinearLayout.LayoutParams(0, px(34), 1f).apply { marginStart = px(14) })
-        c.addView(r)
-        // 自炊1食あたり(家計簿の食費 ÷ 家で食べた回数。写真の目安ではなく本当に払ったお金から)
-        runCatching { HomeCook.month(a) }.getOrNull()?.let { m ->
-            m.perMeal?.let { per ->
-                c.addView(text("自炊 1食あたり 約${"%,d".format(per)}円（食費 ${"%,d".format(m.foodYen)}円 ÷ ${m.homeMeals}食）", 12f, sub).apply { setPadding(0, px(8), 0, 0) })
-            }
-        }
+        return (1..today.dayOfMonth).map { today.withDayOfMonth(it) }
+            .map { dt -> st.entries(java.util.Date.from(dt.atStartOfDay(z).toInstant())).sumOf { it.kcal } }
+            .filter { it > 0 }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
     }
 
-    /** 体調・気分: 今月の様子をひと言で */
-    private fun conditionMonth() {
-        val store = ConditionStore(a)
-        val today = LocalDate.now()
-        val days = (1..today.dayOfMonth).map { today.withDayOfMonth(it) }.map { it to store.get(it) }.filter { it.second.body != null || it.second.mood != null }
-        val c = card(col, { MonthLogActivity.open(a, MonthLogActivity.MOOD) }, top = 8)
-        head(c, R.drawable.ic_ms_favorite_fill, 0xFFF2B84B.toInt(), "体調・気分", "今月 ›")
-        val line = if (days.isEmpty()) "まだ今月の記録がありません" else {
-            val avg = days.mapNotNull { it.second.mood ?: it.second.body }.average()
-            val word = when { avg >= 4 -> "元気な日が多め"; avg >= 3 -> "「ふつう」が多め"; else -> "ちょっと元気がない日が多め" }
-            val low = days.filter { (it.second.body ?: 5) <= 2 || (it.second.mood ?: 5) <= 2 }.map { it.first.dayOfMonth }
-            "今月は$word（${days.size}日記録）" + if (low.isNotEmpty()) "。${low.takeLast(3).joinToString("・") { "${it}日" }}は低めでした" else ""
-        }
-        c.addView(text(line, 13f, sub).apply { setPadding(0, px(8), 0, 0) })
+    private fun moodWord(m: List<Int>): String = if (m.isEmpty()) "今週の記録なし" else {
+        val avg = m.average()
+        when { avg >= 4 -> "元気な日が多め"; avg >= 3 -> "ふつうの日が多め"; else -> "元気少なめ" }
     }
 
-    /** くらし: 睡眠・スマホ・集中を、今週の平均で */
-    private fun life() {
-        val prefs = Prefs(a)
-        val today = LocalDate.now()
-        val week = (0..6).map { today.minusDays(it.toLong()) }
-        val items = buildList {
-            if (prefs.careRoutine) add(Triple(R.drawable.ic_ms_bedtime_fill to 0xFF2F4A7A.toInt(), "睡眠リズム", RoutineActivity::class.java) to {
-                val h = runCatching { Routine.history(a, 8) }.getOrDefault(emptyMap())
-                week.mapNotNull { h[it]?.sleepMinutes }.takeIf { it.isNotEmpty() }?.let { "今週 平均${FocusStore.hm(it.average().roundToInt())}" }
-            })
-            if (prefs.careScreenTime) add(Triple(R.drawable.ic_ms_mobile_fill to 0xFFEC4647.toInt(), "スマホ時間", ScreenTimeActivity::class.java) to {
-                if (!ScreenTime.granted(a)) null else week.map { d -> runCatching { ScreenTime.on(a, d).sumOf { it.second } }.getOrDefault(0L) }
-                    .filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { "今週 平均${FocusStore.hm((it.average() / 60_000).roundToInt())}" }
-            })
-            if (prefs.careFocus) add(Triple(R.drawable.ic_ms_timer_fill to 0xFF008A17.toInt(), "集中タイマー", FocusActivity::class.java) to {
-                val fs = FocusStore(a)
-                week.sumOf { fs.minutesOn(it) }.takeIf { it > 0 }?.let { "今週 ${FocusStore.hm(it)}" }
-            })
-        }
-        if (items.isEmpty()) return
-        section("くらし")
-        list(items.map { (t, v) -> t to runCatching { v() }.getOrNull() })
-    }
-
-    /** 予定・設定 */
-    private fun plans() {
-        val prefs = Prefs(a)
-        val items = buildList {
-            if (prefs.careSchedule) add(Triple(R.drawable.ic_ms_calendar_month_fill to 0xFF00B894.toInt(), "予定表", ScheduleActivity::class.java) to null)
-            if (prefs.careGarbage) add(Triple(R.drawable.ic_ms_delete_fill to 0xFF8A8A8A.toInt(), "ゴミ出し日", GarbageActivity::class.java) to null)
-            add(Triple(R.drawable.ic_ms_edit_fill to 0xFF8A8A8A.toInt(), "からだの設定", BodySettingsActivity::class.java) to "目標 1日 ${CalorieStore(a).goal}kcal")
-        }
-        section("予定・設定")
-        list(items)
-    }
-
-    private fun list(items: List<Pair<Triple<Pair<Int, Int>, String, Class<*>>, String?>>) {
-        val c = card(col, top = 8)
-        items.forEachIndexed { i, (t, value) ->
-            val (ic, label, cls) = t
-            val r = LinearLayout(a).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, if (i == 0) px(2) else px(10), 0, px(6))
-                setOnClickListener { open(cls) }
-            }
-            r.addView(iconDot(ic.first, ic.second), LinearLayout.LayoutParams(px(36), px(36)))
-            r.addView(text(label, 15f, ink, bold = true).apply { setPadding(px(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-            value?.let { r.addView(text(it, 12f, sub).apply { setPadding(0, 0, px(6), 0) }) }
-            r.addView(text("›", 18f, sub))
-            c.addView(r)
-        }
-    }
-
-    private fun weight() {
-        val ws = WeightStore(a)
-        val c = card(col, { open(WeightActivity::class.java) }, top = 8)
-        head(c, R.drawable.ic_ms_monitor_weight_fill, 0xFF5B9BD5.toInt(), "体重", "グラフ ›")
-        val last = ws.latest()
-        val target = ws.target
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        when {
-            last == null -> left.addView(text("まだ記録がありません", 15f, sub, bold = true))
-            target != null -> {
-                left.addView(text("目標 ${target}kg まであと", 12f, sub))
-                left.addView(big("%.1f".format(abs(last.second - target)), "kg"))
-                left.addView(text("いま ${last.second}kg", 12f, sub))
-            }
-            else -> {
-                left.addView(text("いまの体重", 12f, sub))
-                left.addView(big(last.second.toString(), "kg"))
-                left.addView(text("目標を決めると予測が出ます", 12f, sub))
+    /** リリのひと言: 今週の記録から(本当の数字だけを使う。記録がないことは言わない) */
+    private fun summary(sleep: Int?, moods: List<Int>): String {
+        val parts = ArrayList<String>()
+        sleep?.let {
+            parts += when {
+                it >= 7 * 60 -> "今週はよく眠れてましたね！"
+                it >= 6 * 60 -> "今週の睡眠は平均${FocusStore.hm(it)}でした。"
+                else -> "今週はちょっと寝不足ぎみかも…平均${FocusStore.hm(it)}でした。"
             }
         }
-        row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(SparkView(a).apply { set(ws.all().takeLast(14).map { it.second }) }, LinearLayout.LayoutParams(px(160), px(64)))
-        c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
-        ws.prediction()?.let { p ->
-            c.addView(text("このペースだと ${p.monthValue}月${p.dayOfMonth}日ごろ目標に届きそう", 12f, sub).apply {
-                gravity = Gravity.END; setPadding(0, px(6), 0, 0)
-            }, LinearLayout.LayoutParams(-1, -2))
+        if (moods.isNotEmpty()) {
+            val low = moods.count { it <= 2 }
+            parts += when {
+                low >= 2 -> (if (parts.isEmpty()) "" else "でも") + "気分が低めの日がちょっと多かったかも…むりしないでくださいね。"
+                moods.average() >= 4 -> "元気な日が多くて、わたしもうれしいです。"
+                else -> "気分はおだやかな一週間でしたね。"
+            }
         }
+        if (parts.isEmpty()) return "記録がたまってきたら、ここでいっしょにふりかえりましょうね。"
+        return parts.joinToString("\n")
     }
 
 }
