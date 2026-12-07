@@ -57,8 +57,11 @@ class HealthTab(a: Activity, private val lend: () -> Maid3DView? = { null }) : T
         showing = null; draw(); return true
     }
 
+    /** 3D のリリの枠(作り直さない。外すと一瞬消えるので) */
+    private val clip = FrameLayout(a).apply { clipChildren = true }
+
     private fun draw() {
-        root.removeAllViews()
+        for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !== clip) root.removeViewAt(i)
         val items = runCatching { items() }.getOrDefault(emptyList())
         val ranked = items.filter { it.score > 0 }.sortedByDescending { it.score }
         val cur = items.firstOrNull { it.key == showing }
@@ -114,16 +117,17 @@ class HealthTab(a: Activity, private val lend: () -> Maid3DView? = { null }) : T
     private fun addLili(face: Int, topDp: Int) {
         val m = runCatching { lend() }.getOrNull()
         if (m == null) {
+            root.removeView(clip)
             root.addView(liliView(face), FrameLayout.LayoutParams(px(200), px(330)).apply { marginStart = -px(40); topMargin = -px(6) })
             return
         }
-        val clip = FrameLayout(a).apply { clipChildren = true }
-        (m.parent as? ViewGroup)?.removeView(m)
         m.translationY = 0f
         // 3D は下の120dpぶん余分に描くので、その上の 316dp に髪から太ももまでが入る(顔は上 5%〜41%)。胸のあたりでカードが始まる
-        clip.addView(m, FrameLayout.LayoutParams(px(230), px(436)).apply { marginStart = -px(48); topMargin = -px(16) })
+        val lp = FrameLayout.LayoutParams(px(230), px(436)).apply { marginStart = -px(48); topMargin = -px(16) }
+        if (m.parent !== clip) { (m.parent as? ViewGroup)?.removeView(m); clip.addView(m, lp) } else m.layoutParams = lp
         m.setOnClickListener { m.react() }
-        root.addView(clip, FrameLayout.LayoutParams(-1, px(topDp)))
+        val clp = FrameLayout.LayoutParams(-1, px(topDp))
+        if (clip.parent !== root) root.addView(clip, 0, clp) else clip.layoutParams = clp
         if (face != 0) m.post { m.react() }
     }
 

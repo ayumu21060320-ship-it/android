@@ -160,8 +160,13 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         // 入力欄だけは作り直さずに残す(キーボードを出したまま続けて話せるように。打ちかけの文字も消えない)
-        for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !== inputBox) root.removeViewAt(i)
-        fun under(v: View, lp: ViewGroup.LayoutParams) = inputBox?.takeIf { it.parent === root }?.let { root.addView(v, root.indexOfChild(it), lp) } ?: root.addView(v, lp)
+        // 景色とリリも外さない(3D のリリは外すと一瞬消えるので、送るたびにチカッとしないように)
+        val keep = listOfNotNull(inputBox, sky, heroView?.takeIf { it.parent === root })
+        for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !in keep) root.removeViewAt(i)
+        fun under(v: View, lp: ViewGroup.LayoutParams) {
+            if (v.parent === root) { v.layoutParams = lp; return }
+            inputBox?.takeIf { it.parent === root }?.let { root.addView(v, root.indexOfChild(it), lp) } ?: root.addView(v, lp)
+        }
         sheetViews = null
         // うしろの景色: 時間(朝・昼・夕方・夜)と天気(晴れ・くもり・雨・雪)で変わる。押すとリリが天気を教えてくれる
         val weather = if (prefs.careWeather) WeatherRepository.cachedToday(prefs) else null
@@ -174,7 +179,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         under(sky, android.widget.FrameLayout.LayoutParams(-1, -1))
         // 左に大きいリリ
         val maid = heroMaid()
-        (maid.parent as? ViewGroup)?.removeView(maid)
+        if (maid.parent !== root) (maid.parent as? ViewGroup)?.removeView(maid)
         under(maid, maidParams())
         maid.translationY = -maidLift()
         // 上: お願い(横いっぱい) → 右上にボタン
