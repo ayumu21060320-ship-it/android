@@ -313,6 +313,16 @@ class NameFixTest {
 
 @RunWith(RobolectricTestRunner::class)
 class RecordAgentTest {
+    @Test fun mealCueFromWords() {
+        val t = java.time.LocalDate.now()
+        assertEquals(Meal.BREAKFAST to t, RecordAgent.cue("俺今日の朝飯の話をしてるんだけど"))
+        assertEquals(Meal.DINNER to t.minusDays(1), RecordAgent.cue("昨日の晩飯はカレー"))
+        assertEquals(null to null, RecordAgent.cue("プロテインとバナナとみかん"))
+        assertEquals(Meal.LUNCH to t.minusDays(2), RecordAgent.cue("おとといの昼ごはんはそば"))
+        // 2つの食事が出てきたら決めない
+        assertEquals(null to null, RecordAgent.cue("昨日の夜ごはんはカレーで今朝はパン"))
+    }
+
     @Test fun executeOps() {
         val c = ApplicationProvider.getApplicationContext<android.content.Context>()
         val y = java.time.LocalDate.now().minusDays(1)

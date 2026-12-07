@@ -25,6 +25,67 @@ object RecordAgent {
     private fun mealHour(m: Meal) = when (m) { Meal.BREAKFAST -> 8; Meal.LUNCH -> 12; Meal.DINNER -> 19; else -> 15 }
     private fun dayDate(d: LocalDate) = Date.from(d.atStartOfDay(z).toInstant())
 
+    /** 発言にはっきり出ている朝昼晩と日付(1つに決まる時だけ)。AI が会話の流れに引っぱられても、これを優先する */
+    fun cue(said: String): Pair<Meal?, LocalDate?> {
+        val t = VoiceParser.normalize(said)
+        val meals = listOf(
+            Meal.BREAKFAST to Regex("今朝|朝(ごはん|ご飯|飯|めし|食|に)"),
+            Meal.LUNCH to Regex("昼(ごはん|ご飯|飯|めし|食|に)|お昼|ランチ"),
+            Meal.DINNER to Regex("(夜|晩|夕)(ごはん|ご飯|飯|めし|食|に)|晩酌|夕方|ディナー"),
+            Meal.SNACK to Regex("おやつ|間食"),
+        ).filter { it.second.containsMatchIn(t) }.map { it.first }
+        val meal = meals.singleOrNull()
+        val today = LocalDate.now()
+        val days = listOfNotNull(
+            if (Regex("一昨日|おととい").containsMatchIn(t)) today.minusDays(2) else null,
+            if (Regex("(?<!一)昨日|きのう|昨晩|昨夜|ゆうべ").containsMatchIn(t)) today.minusDays(1) else null,
+            if (Regex("今日|今朝|さっき").containsMatchIn(t)) today else null,
+        ).distinct()
+        val day = days.singleOrNull()
+            ?: if (days.isEmpty() && meal != null)
+                (if (meal == Meal.DINNER && LocalTime.now().hour < 4) today.minusDays(1) else today) else null
+        return meal to (if (days.size > 1 || meals.size > 1) null else day)
+    }
+
+    /** さっきつけた食事(「今日の朝の話だよ」で直せるように) */
+    private class Batch(val entries: List<FoodEntry>, val date: LocalDate, val at: Long)
+    @Volatile private var last: Batch? = null
+    @Volatile private var foodTouched = false
+    /** 直前の発言の手がかり(run の時だけ。null は確かめない) */
+    @Volatile private var flow: Pair<Meal?, LocalDate?>? = null
+
+    private val CORRECT = Regex("話|こと|だって|だよ|じゃなくて|じゃない|間違|まちがい|なんだけど|なんだ|です$|でした")
+
+    /** AI が直さなかった時: さっきつけた食事を、発言の朝昼晩・日付に移す */
+    private fun fixLast(c: Context, said: String): Result? {
+        val b = last ?: return null
+        if (System.currentTimeMillis() - b.at > 3 * 3_600_000L) return null
+        if (!CORRECT.containsMatchIn(VoiceParser.normalize(said))) return null
+        val (m, d) = cue(said)
+        if (m == null && d == null) return null
+        val cal = CalorieStore(c)
+        val today = LocalDate.now()
+        val nd = d ?: b.date
+        val moved = ArrayList<FoodEntry>()
+        for (e in b.entries) {
+            val nm = m ?: e.meal
+            if (nm == e.meal && nd == b.date) continue
+            val ne = e.copy(meal = nm, time = nd.atTime(mealHour(nm), 0).atZone(z).toInstant().toEpochMilli() + e.time % 1000)
+            cal.removeOn(e.time, b.date)
+            if (nd == today) cal.add(ne) else cal.addOn(ne, nd)
+            moved += ne
+        }
+        if (moved.isEmpty()) return null
+        val old = b
+        last = Batch(moved, nd, System.currentTimeMillis())
+        val dn = when (nd) { today -> "今日の"; today.minusDays(1) -> "昨日の"; today.minusDays(2) -> "おとといの"; else -> "${nd.monthValue}/${nd.dayOfMonth}の" }
+        return Result(listOf("${moved.joinToString("・") { it.name.substringBefore("（") }}を、${dn}${moved.first().meal.label}に直しておきました！")) {
+            moved.forEach { cal.removeOn(it.time, nd) }
+            old.entries.forEach { if (old.date == today) cal.add(it) else cal.addOn(it, old.date) }
+            last = old
+        }
+    }
+
     private val RULES = """
 あなたは、メイドアプリの「記録係」です。ご主人様の最新の発言を、それまでの会話の流れと今ある記録と合わせて読み、
 家計簿・食事・体重・予定・体調の記録を「つける・直す・消す」必要があるかを判断して、JSON だけを出力します（説明や ``` はつけない）。
@@ -45,7 +106,11 @@ object RecordAgent {
 
 大事なルール:
 - ご主人様がはっきり言った事実だけを記録する。質問・予定の相談・「〜したい」・たとえ話は記録しない。迷ったら何もしない。
-- 日付と朝昼夜は、この発言だけでなく会話の流れから決める（前の発言で「昨日の昼」の話をしていたら、その続き）。
+- 日付と朝昼晩: この発言に「朝ごはん・朝飯・今朝・昼・晩飯・夜ごはん・昨日・今日」などの手がかりがあれば、必ずそれに従う。
+  手がかりに「昨日」「おととい」がなければ今日のこと（いまの時刻も見る。朝に「朝ごはん」と言ったら今日の朝）。
+  会話の流れから決めるのは、この発言に手がかりが何もない時だけ（前の発言で「昨日の昼」の話をしていて、その続きの時）。
+  時間がたっていたり、話題が変わっていたら、前の日の話は引き継がない。迷ったら今日・いまの時間の区分。
+- 「今日の朝の話なんだけど」「朝飯だって」のように、さっきつけた食事の日付や朝昼晩がちがうと言われたら、edit_food でその記録の date と meal を直す。
 - 「ちがう」「やっぱり」「それ昼の話」「おとといだった」など、前の記録の訂正なら add ではなく edit / delete を使う。id は下の一覧から選ぶ。
 - すでに同じ記録がある時（支払い通知で自動でついた分など）は、二重につけない。
 - kcal は、ご主人様が数字を言った時だけ入れる。言っていなければ null（アプリが調べる）。市販品・チェーン店なら official にお店やメーカーの名前を入れる。
@@ -87,7 +152,17 @@ object RecordAgent {
         val r = runCatching { LiliBrain.ask(c, RULES, null, listOf(true to prompt), 600L) }.getOrNull() ?: return null
         if (r.refused) return null
         val ops = runCatching { JSONObject(r.text.substring(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).getJSONArray("ops") }.getOrNull() ?: return null
-        return execute(c, ops, said)
+        foodTouched = false
+        // 直前(1時間以内)のご主人様の発言に「昨日の夜」などがあった時だけ、その続きとして前の日につけてよい
+        val prev = ChatStore(c).messages().filter { it.fromUser && System.currentTimeMillis() - it.time < 3_600_000L }
+            .map { it.text }.let { if (it.lastOrNull()?.trim() == said.trim()) it.dropLast(1) else it }.takeLast(3)
+        flow = prev.asReversed().map { cue(it) }.firstOrNull { it.first != null || it.second != null } ?: (null to null)
+        val res = try { execute(c, ops, said) } finally { flow = null }
+        if (!foodTouched) fixLast(c, said)?.let { f ->
+            if (res == null || res.messages.isEmpty()) return f
+            return Result(res.messages + f.messages) { f.undo(); res.undo() }
+        }
+        return res
     }
 
     private fun parseDate(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -113,8 +188,12 @@ object RecordAgent {
             runCatching {
                 when (o.optString("op")) {
                     "add_food" -> {
-                        val d = parseDate(o.optString("date")) ?: today
-                        val meal = mealOf(o.optString("meal")) ?: Meal.now()
+                        // 発言にはっきり「朝」「昨日」などがあれば、そちらを優先(会話の流れに引っぱられないように)
+                        // 手がかりがない時、AI が前の日にしたら、直前の話がその日の話だった時だけ認める
+                        val (cm, cd) = cue(said)
+                        val ai = parseDate(o.optString("date")) ?: today
+                        val d = cd ?: ai.takeIf { flow == null || it == today || it == flow?.second } ?: today
+                        val meal = cm ?: (if (cd == null && ai != d) null else mealOf(o.optString("meal"))) ?: Meal.now()
                         val items = o.optJSONArray("items") ?: return@runCatching
                         val base = if (d == today) System.currentTimeMillis() else d.atTime(mealHour(meal), 0).atZone(z).toInstant().toEpochMilli()
                         val added = ArrayList<FoodEntry>()
@@ -142,6 +221,8 @@ object RecordAgent {
                             added += e
                         }
                         if (added.isEmpty()) return@runCatching
+                        foodTouched = true
+                        last = Batch(added.toList(), d, System.currentTimeMillis())
                         if (!p.careCalorie) p.careCalorie = true
                         msgs += RecordSay.meal(meal, added.map { it.name }, added.sumOf { it.kcal }, official, dn(d))
                         undos += { added.forEach { e -> cal.removeOn(e.time, d) } }
@@ -181,6 +262,8 @@ object RecordAgent {
                             if (nn != e.name) "「$nn」" else null,
                         )
                         if (what.isEmpty()) return@runCatching
+                        foodTouched = true
+                        last = Batch(listOf(ne), nd, System.currentTimeMillis())
                         msgs += "「${e.name}」を${what.joinToString("・")}に直しておきました！"
                         undos += { cal.removeOn(ne.time, nd); if (d == today) cal.add(e) else cal.addOn(e, d) }
                     }
@@ -201,6 +284,7 @@ object RecordAgent {
                     "delete_food" -> {
                         val (e, d) = findFood(o.optLong("id")) ?: return@runCatching
                         cal.removeOn(e.time, d)
+                        foodTouched = true
                         msgs += "食事の「${e.name}」を消しておきました！"
                         undos += { if (d == today) cal.add(e) else cal.addOn(e, d) }
                     }
