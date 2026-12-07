@@ -159,7 +159,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
-        root.removeAllViews()
+        // 入力欄だけは作り直さずに残す(キーボードを出したまま続けて話せるように。打ちかけの文字も消えない)
+        for (i in root.childCount - 1 downTo 0) if (root.getChildAt(i) !== inputBox) root.removeViewAt(i)
+        fun under(v: View, lp: ViewGroup.LayoutParams) = inputBox?.takeIf { it.parent === root }?.let { root.addView(v, root.indexOfChild(it), lp) } ?: root.addView(v, lp)
         sheetViews = null
         // うしろの景色: 時間(朝・昼・夕方・夜)と天気(晴れ・くもり・雨・雪)で変わる。押すとリリが天気を教えてくれる
         val weather = if (prefs.careWeather) WeatherRepository.cachedToday(prefs) else null
@@ -169,15 +171,15 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             ChatStore(a).add(ChatMessage(false, WeatherRepository.line(WeatherRepository.cachedToday(prefs), prefs), System.currentTimeMillis()))
             refresh()
         }
-        root.addView(sky, android.widget.FrameLayout.LayoutParams(-1, -1))
+        under(sky, android.widget.FrameLayout.LayoutParams(-1, -1))
         // 左に大きいリリ
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
-        root.addView(maid, maidParams())
+        under(maid, maidParams())
         maid.translationY = -maidLift()
         // 上: お願い(横いっぱい) → 右上にボタン
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
-        root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        under(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         requests(top)
         // 右上: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
         side = sideButtons().also { it.alpha = 1f - liftT; it.visibility = if (liftT >= 0.95f) View.GONE else View.VISIBLE }
@@ -185,7 +187,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // 会話は右に縦1列(上から古い順、いちばん下が最新)。上下にスクロールすると前の会話も見られる。
         // 見えるのはリリのあごの高さから下だけ(顔にかからないように)
         val chatCol = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding((screenW * 0.34f).toInt(), 0, px(12), 0) }
-        root.addView(chatCol, chatParams())
+        under(chatCol, chatParams())
         chatBox = chatCol
         val older = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(0, 0, 0, px(4)) }
         val scroll = object : ScrollView(a) {
@@ -224,7 +226,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             bubble?.text = MochiLines.random(prefs.masterName)
         }
                 // 下: 入力欄
-        root.addView(inputArea(), android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        val box = inputArea()
+        if (box.parent !== root) root.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         openSheet?.let { showSheet(it, animate = false) }
     }
 
@@ -358,13 +361,23 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     // ---------- 下の入力欄(ここに打てば、リリがその場で記録して返事する) ----------
 
+    private var inputBox: View? = null
+    private var overlayLabel: TextView? = null
+
     private fun inputArea(): View {
-        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, px(12), px(10)) }
         val running = OverlayService.isRunning
+        overlayLabel?.let { l ->
+            l.text = if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ"
+            l.setTextColor(if (running) Color.parseColor("#2E8B57") else sub)
+            l.setTypeface(null, if (running) android.graphics.Typeface.NORMAL else android.graphics.Typeface.BOLD)
+        }
+        inputBox?.let { return it }
+        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, px(12), px(10)) }
         c.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
             background = round(tint(Color.WHITE, 0xD9), 10)
             setPadding(px(8), px(2), px(8), px(2))
             setOnClickListener { toggleOverlay() }
+            overlayLabel = this
         }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = px(6); marginStart = px(2) })
         val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         inputRow.addView(android.widget.ImageView(a).apply {
@@ -391,7 +404,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             val t = input.text.toString().trim()
             if (t.isEmpty() || waiting) return
             input.setText("")
-            a.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+            // キーボードは閉じない(LINE みたいに、閉じたい時に自分で閉じる)
             sendHome(t)
         }
         input.setOnEditorActionListener { _, _, _ -> send(); true }
@@ -403,6 +416,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             pressable()
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
         c.addView(inputRow)
+        inputBox = c
         return c
     }
 
