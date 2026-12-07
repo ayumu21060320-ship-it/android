@@ -116,7 +116,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         topMargin = if (kbOpen) px(8) else (h * 0.36f).toInt()
         bottomMargin = chatBottom()
         // キーボードの間は会話が上まで来るので、リリの顔の右側だけを使う(リリは動かさない)
-        if (kbOpen) marginStart = (screenW * 0.16f).toInt()
+        if (kbOpen) marginStart = (screenW * 0.08f).toInt()
     }
 
     init {
