@@ -285,6 +285,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handleTalkIntent()
+        // ほかの画面に連れて行った3Dのリリを、ホーム(ふりかえり)に連れ戻す
+        if (::homeTab.isInitialized && (current == 0 || current == 1) && SharedMaid.away(this)) refreshTab()
         // 開いてくれた: しばらくぶりなら、リリがよろこぶ(ホームの会話に出る)
         Absence.touch(this)
         if (::prefs.isInitialized) refreshAiUsage()

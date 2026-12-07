@@ -84,17 +84,8 @@ open class MochiActivity : Activity() {
                 intArrayOf(0xFFFFE3EA.toInt(), 0xFFFFF1E6.toInt()))
             setPadding(0, 0, px(12), px(10))
         }
-        // リリの顔(上半身の絵の上のほう)
-        val face = object : android.widget.ImageView(this) {
-            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                val dr = drawable ?: return
-                val sc = w * 1.35f / dr.intrinsicWidth
-                imageMatrix = android.graphics.Matrix().apply { setScale(sc, sc); postTranslate(-w * 0.2f, -px(2).toFloat()) }
-            }
-        }.apply {
-            setImageResource(when (n.face) { 1 -> R.drawable.lili_still_happy; -1 -> R.drawable.lili_still_surprised; else -> R.drawable.lili_still })
-            scaleType = android.widget.ImageView.ScaleType.MATRIX
-        }
+        // リリ(ホームの3Dのリリを連れてくる。だめな時は絵)
+        val face = LiliFace(this, chinAt = 0.55f)
         strip.addView(face, LinearLayout.LayoutParams(px(96), px(118)))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         col.addView(TextView(this).apply {

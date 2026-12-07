@@ -26,7 +26,7 @@ class InsightsActivity : MochiActivity() {
 
         // リリのひと言
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(MochiView(this), LinearLayout.LayoutParams(px(72), px(72)))
+        head.addView(LiliFace(this), LinearLayout.LayoutParams(px(72), px(72)))
         val found = Insights.find(this, name)
         head.addView(text(
             if (found.isEmpty()) "${name}の毎日を見て、クセを見つけたらここに書いておきますね！"

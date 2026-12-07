@@ -18,7 +18,7 @@ class FocusActivity : MochiActivity() {
     private lateinit var col: LinearLayout
     private lateinit var clock: TextView
     private lateinit var say: TextView
-    private lateinit var maid: MochiView
+    private lateinit var maid: LiliFace
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -54,7 +54,7 @@ class FocusActivity : MochiActivity() {
         // タイマー
         val c = card()
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        maid = MochiView(this)
+        maid = LiliFace(this)
         head.addView(maid, LinearLayout.LayoutParams(px(64), px(82)))
         say = text("", 14f).apply {
             setBackgroundResource(R.drawable.bubble_card_bg)

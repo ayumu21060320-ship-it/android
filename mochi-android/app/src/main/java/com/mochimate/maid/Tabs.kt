@@ -579,13 +579,16 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var heroView: View? = null
 
     private fun heroMaid(): View {
-        heroView?.let { return it }
-        val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(a, card = true, belowDp = MAID_BOTTOM) {
+        heroView?.let { SharedMaid.rebase(a); return it }
+        val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(SharedMaid.wrap(a), card = true, belowDp = MAID_BOTTOM) {
             // 3D が出せない時は、リリの絵に差し替える
             Prefs(a).maid3dFailed = true
             val old = heroView as? Maid3DView ?: return@Maid3DView
             heroView = null
+            SharedMaid.register(null)
             val parent = old.parent as? ViewGroup
+            // ほかの画面に連れて行かれている時は、その画面の絵に切り替えるだけ
+            if (parent is LiliFace) { parent.showFallback(); old.release(); return@Maid3DView }
             val i = parent?.indexOfChild(old) ?: -1
             val lp = old.layoutParams
             parent?.removeView(old)
@@ -594,6 +597,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             if (parent != null && i >= 0) parent.addView(still, i, lp)
         }
         heroView = v
+        SharedMaid.register(v as? Maid3DView)
         return v
     }
 
@@ -603,6 +607,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun release() {
         (heroView as? Maid3DView)?.release()
         heroView = null
+        SharedMaid.register(null)
     }
 
     // ---------- ホームの会話(ここに打てば、リリが記録して返事する) ----------

@@ -26,7 +26,7 @@ class QuickMealActivity : Activity() {
     private fun px(v: Int) = (v * d).toInt()
     private fun round(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(r).toFloat() }
     private lateinit var say: TextView
-    private lateinit var maid: MochiView
+    private lateinit var maid: LiliFace
     private lateinit var list: LinearLayout
     private var saved: List<FoodEntry> = emptyList()
     private val reqCamera = 7601
@@ -47,7 +47,7 @@ class QuickMealActivity : Activity() {
         root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        maid = MochiView(this)
+        maid = LiliFace(this)
         head.addView(maid, LinearLayout.LayoutParams(px(54), px(68)))
         say = TextView(this).apply {
             text = "なにを食べました？写真を撮ってくれれば、わたしがつけますね♪"

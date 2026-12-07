@@ -22,7 +22,7 @@ class QuickWeightActivity : Activity() {
     private var kg = 60.0
     private lateinit var value: TextView
     private lateinit var say: TextView
-    private lateinit var maid: MochiView
+    private lateinit var maid: LiliFace
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +41,7 @@ class QuickWeightActivity : Activity() {
         root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        maid = MochiView(this)
+        maid = LiliFace(this)
         head.addView(maid, LinearLayout.LayoutParams(px(54), px(68)))
         say = TextView(this).apply {
             text = if (store.latest() != null) "今日の体重は何キロでした？前回からちょっと動かすだけでいいですよ♪" else "今日の体重は何キロでした？"

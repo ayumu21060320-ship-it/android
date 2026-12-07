@@ -24,7 +24,7 @@ class QuickMoneyActivity : Activity() {
     private var digits = ""
     private lateinit var amount: TextView
     private lateinit var say: TextView
-    private lateinit var maid: MochiView
+    private lateinit var maid: LiliFace
 
     private fun round(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(r).toFloat() }
 
@@ -44,7 +44,7 @@ class QuickMoneyActivity : Activity() {
 
         // リリとひと言
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        maid = MochiView(this)
+        maid = LiliFace(this)
         head.addView(maid, LinearLayout.LayoutParams(px(54), px(68)))
         say = TextView(this).apply {
             text = "いくら使いました？"

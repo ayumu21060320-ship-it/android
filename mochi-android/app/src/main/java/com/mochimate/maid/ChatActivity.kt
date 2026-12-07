@@ -26,7 +26,7 @@ class ChatActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var send: TextView
     private lateinit var typing: TextView
-    private lateinit var maid: MochiView
+    private lateinit var maid: LiliFace
     private var waiting = false
 
     // ---- 声で会話 ----
@@ -57,7 +57,7 @@ class ChatActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(12), px(6), px(12), px(6))
         }
-        maid = MochiView(this)
+        maid = LiliFace(this)
         top.addView(maid, LinearLayout.LayoutParams(px(52), px(66)))
         top.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
