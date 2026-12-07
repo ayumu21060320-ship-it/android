@@ -364,7 +364,15 @@ class MainActivity : Activity() {
         }
         var moving = false
         var last: android.view.WindowInsets? = null
-        shell.setOnApplyWindowInsetsListener { _, ins -> last = ins; if (!moving) apply(ins); android.view.WindowInsets.CONSUMED }
+        shell.setOnApplyWindowInsetsListener { _, ins ->
+            last = ins
+            // キーボードを開ききった時に画面がどれだけ縮むか(ホームのリリをキーボードと同じ割合で動かすのに使う)
+            val bars = ins.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
+            val drop = ins.getInsets(android.view.WindowInsets.Type.ime()).bottom - navH - bars
+            if (drop > 0 && ::homeTab.isInitialized) homeTab.kbDrop = drop
+            if (!moving) apply(ins)
+            android.view.WindowInsets.CONSUMED
+        }
         shell.setWindowInsetsAnimationCallback(object : android.view.WindowInsetsAnimation.Callback(android.view.WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
             override fun onPrepare(anim: android.view.WindowInsetsAnimation) {
                 if (anim.typeMask and android.view.WindowInsets.Type.ime() != 0) moving = true

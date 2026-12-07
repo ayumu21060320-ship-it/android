@@ -78,7 +78,14 @@ open class TabUi(protected val a: Activity) {
 
 class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** ホームは1画面(スクロールしない): 大きいリリ・上に吹き出し・右に丸いボタン・下に入力欄。ボタンを押すと下から半分のパネル */
-    private val root = android.widget.FrameLayout(a).apply {
+    private val root = object : android.widget.FrameLayout(a) {
+        // 高さが決まる(キーボードの動きで1コマずつ変わる)たびに、その同じコマの中でリリと会話の位置を合わせる。
+        // あとから直すと1コマ遅れて、ガクッと見えるので
+        override fun onMeasure(w: Int, h: Int) {
+            onHeight(MeasureSpec.getSize(h))
+            super.onMeasure(w, h)
+        }
+    }.apply {
         // ひらいた時に入力欄が勝手にフォーカスしてキーボードが出ないように
         isFocusableInTouchMode = true
         descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
@@ -92,6 +99,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var kbOpen = false
     /** キーボードで今どれだけ持ち上げているか(0〜1)。キーボードの動きに合わせて少しずつ変わる */
     private var liftT = 0f
+    /** キーボードを開ききった時に、ホームがどれだけ低くなるか(分からない時は 0) */
+    var kbDrop = 0
     private var side: View? = null
 
     /** リリはキーボードを閉じた時の大きさのまま(キーボードを出すと、下のほうが入力欄にかくれるだけ) */
@@ -127,29 +136,24 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** キーボードの間、リリを持ち上げる量。キーボードといっしょに上がって、顔が上に来たところで止まる */
     private fun maidLift(): Float = if (fullH <= 0) 0f else fullH * hairAt() * liftT
 
-    init {
-        root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-            val h = bottom - top
-            if (h <= 0) return@addOnLayoutChangeListener
-            val open = fullH > 0 && h < fullH * 0.85f
-            // キーボードを閉じた直後(下のタブがまだ出ていない間)の高さでは大きさを変えない
-            if (!open && !kbOpen && h > fullH) {
-                fullH = h
-                root.post {
-                    heroView?.let { if (it.parent === root) it.layoutParams = maidParams() }
-                    if (!kbOpen) chatBox?.layoutParams = chatParams()
-                }
-            }
-            kbOpen = open
-            // キーボードが上がったぶんだけ(最大で顔が上に来るまで)、リリと会話をいっしょに持ち上げる。
-            // キーボードの動きに1コマずつ合わせて呼ばれるので、なめらかに動く
-            val t = if (fullH <= 0) 0f else ((fullH - h) / (fullH * hairAt())).coerceIn(0f, 1f)
-            if (t != liftT) {
-                liftT = t
-                heroView?.translationY = -maidLift()
-                side?.let { it.alpha = 1f - t; it.visibility = if (t >= 0.95f) View.GONE else View.VISIBLE }
-                root.post { chatBox?.layoutParams = chatParams() }
-            }
+    private fun onHeight(h: Int) {
+        if (h <= 0) return
+        val open = fullH > 0 && h < fullH * 0.85f
+        if (!open && !kbOpen && h > fullH) {
+            fullH = h
+            heroView?.let { if (it.parent === root) it.layoutParams = maidParams() }
+        }
+        kbOpen = open
+        // キーボードが上がったぶんだけ(最大で顔が上に来るまで)、リリと会話をいっしょに持ち上げる
+        // キーボードと同じ割合で動かす(キーボードが半分まで来たら、リリも半分まで)
+        val whole = if (kbDrop > 0) kbDrop.toFloat() else fullH * hairAt()
+        val t = if (fullH <= 0) 0f else ((fullH - h) / whole).coerceIn(0f, 1f)
+        liftT = t
+        heroView?.translationY = -maidLift()
+        side?.let { it.alpha = 1f - t; it.visibility = if (t >= 0.95f) View.GONE else View.VISIBLE }
+        (chatBox?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+            val n = chatParams()
+            lp.topMargin = n.topMargin; lp.bottomMargin = n.bottomMargin
         }
     }
 
@@ -187,6 +191,19 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val scroll = object : ScrollView(a) {
             // うすく消すのは上のはしだけ
             override fun getBottomFadingEdgeStrength() = 0f
+            // いちばん下を見ている間は、高さが変わってもいちばん下のまま(同じコマの中で合わせる)
+            private var atBottom = true
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                val stick = atBottom
+                super.onLayout(changed, l, t, r, b)
+                if (stick) getChildAt(0)?.let { scrollTo(0, (it.height - height).coerceAtLeast(0)) }
+                atBottom = stick
+            }
+            override fun onScrollChanged(x: Int, y: Int, ox: Int, oy: Int) {
+                super.onScrollChanged(x, y, ox, oy)
+                val c = getChildAt(0) ?: return
+                atBottom = y + height >= c.height - px(8)
+            }
         }.apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
@@ -199,8 +216,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         chatCol.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // いちばん新しい会話が見えるように、下までスクロールしておく
         older.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
-        // キーボードで会話の欄が低くなった時も、いちばん新しいところを見せる
-        scroll.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
         val now = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         chatCol.addView(now, LinearLayout.LayoutParams(-1, -2))
         val bubble = talk(older, now)
