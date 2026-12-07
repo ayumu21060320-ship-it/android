@@ -32,10 +32,12 @@ object SharedMaid {
 }
 
 /**
- * 小さな画面のリリ(顔〜胸のアップ)。ホームの3Dのリリがいれば連れてきて、いなければ絵のリリ。
- * chinAt: あごを、この枠の高さのどのへんに置くか(大きいほど引きで、胸まで見える)
+ * ほかの画面のリリ。ホームの3Dのリリがいれば連れてきて、いなければ絵のリリ。
+ * chinAt: あごを、この枠の高さのどのへんに置くか(顔〜胸のアップ)。
+ * null の時はふりかえりタブと同じ大きさ(枠は SIZE_W × SIZE_H dp で置く)
  */
-class LiliFace(context: Context, private val chinAt: Float = 0.62f) : FrameLayout(context) {
+class LiliFace(context: Context, private val chinAt: Float? = 0.62f) : FrameLayout(context) {
+    companion object { const val SIZE_W = 150; const val SIZE_H = 172 }
 
     private var fallback: MochiView? = null
     private val dp = resources.displayMetrics.density
@@ -85,12 +87,21 @@ class LiliFace(context: Context, private val chinAt: Float = 0.62f) : FrameLayou
     /** 3D は下に 120dp 余分に描き、その上の高さ h0 に髪(5%)〜あご(41.5%)が入る。顔は横のまん中 */
     private fun frame(w: Int, h: Int): LayoutParams {
         if (w <= 0 || h <= 0) return LayoutParams(-1, -1)
-        val h0 = (chinAt - 0.05f) * h / 0.365f
+        val c = chinAt ?: return review(w)
+        val h0 = (c - 0.05f) * h / 0.365f
         val ih = (h0 + 120 * dp).toInt()
         val iw = maxOf(w, (h0 * 0.8f).toInt())
         return LayoutParams(iw, ih).apply {
             leftMargin = (w - iw) / 2
             topMargin = (0.05f * h - 0.05f * h0).toInt()
+        }
+    }
+
+    /** ふりかえりタブと同じ大きさ(230×436dp で描いて、上半身だけ見せる) */
+    private fun review(w: Int): LayoutParams {
+        return LayoutParams((230 * dp).toInt(), (436 * dp).toInt()).apply {
+            leftMargin = w / 2 - (115 * dp).toInt()
+            topMargin = -(16 * dp).toInt()
         }
     }
 

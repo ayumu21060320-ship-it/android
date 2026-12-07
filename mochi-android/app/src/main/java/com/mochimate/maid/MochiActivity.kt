@@ -85,8 +85,8 @@ open class MochiActivity : Activity() {
             setPadding(0, 0, px(12), px(10))
         }
         // リリ(ホームの3Dのリリを連れてくる。だめな時は絵)
-        val face = LiliFace(this, chinAt = 0.55f)
-        strip.addView(face, LinearLayout.LayoutParams(px(96), px(118)))
+        val face = LiliFace(this, chinAt = null)
+        strip.addView(face, LinearLayout.LayoutParams(px(LiliFace.SIZE_W), px(LiliFace.SIZE_H)))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         col.addView(TextView(this).apply {
             text = n.talk; textSize = 14f; setTextColor(getColor(R.color.ink)); setLineSpacing(0f, 1.25f)
