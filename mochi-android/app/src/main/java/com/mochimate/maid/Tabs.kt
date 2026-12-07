@@ -93,9 +93,14 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var side: View? = null
 
     /** リリはキーボードを閉じた時の大きさのまま(キーボードを出すと、下のほうが入力欄にかくれるだけ) */
-    private fun maidParams() = android.widget.FrameLayout.LayoutParams(-1, if (fullH > 0) fullH - px(92) - px(84) else -1, Gravity.TOP).apply {
-        topMargin = px(92); if (fullH <= 0) bottomMargin = px(84); marginEnd = px(44)
+    private val screenW get() = if (root.width > 0) root.width else a.resources.displayMetrics.widthPixels
+
+    /** リリは左に大きく(体の右側が少し会話にかかる) */
+    private fun maidParams() = android.widget.FrameLayout.LayoutParams((screenW * 0.72f).toInt(), if (fullH > 0) fullH - px(MAID_TOP) - px(MAID_BOTTOM) else -1, Gravity.TOP or Gravity.START).apply {
+        topMargin = px(MAID_TOP); if (fullH <= 0) bottomMargin = px(MAID_BOTTOM); marginStart = -(screenW * 0.15f).toInt()
     }
+    private val MAID_TOP = 96
+    private val MAID_BOTTOM = 150
 
     init {
         root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
@@ -124,22 +129,24 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         root.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(0xFFFFE3EA.toInt(), 0xFFFFF1E6.toInt(), 0xFFFFF7F2.toInt()))
-        // まんなかに大きいリリ
+        // 左に大きいリリ
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
         root.addView(maid, maidParams())
-        // 上: お願い → いちばん新しいリリのひと言
-        val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(14), 0) }
+        // 上: お願い(横いっぱい) → 右に最近の会話
+        val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         requests(top)
-        val bubble = talk(top)
+        val chat = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        top.addView(chat, LinearLayout.LayoutParams(-1, -2).apply { marginStart = (screenW * 0.36f).toInt() - px(14) })
+        val bubble = talk(chat)
         maid.setOnClickListener {
             (maid as MaidBody).react()
             bubble?.text = MochiLines.random(prefs.masterName)
         }
-        // 右: 今日のメモ・リリの日記・気づき・記録する
+        // 入力欄の上の右: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
         side = sideButtons().also { it.visibility = if (kbOpen) View.GONE else View.VISIBLE }
-        root.addView(side, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(10); topMargin = px(40) })
+        root.addView(side, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { marginEnd = px(8); bottomMargin = px(90) })
         // 下: 入力欄
         root.addView(inputArea(), android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         openSheet?.let { showSheet(it, animate = false) }
@@ -172,44 +179,52 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp))
         }
 
-    // ---------- 上の吹き出し(押すとチャット画面で前の会話) ----------
+    // ---------- 右の会話(最近の3つ。押すとチャット画面で前の会話) ----------
 
-    /** いちばん新しいリリのひと言。リリを押した時に言葉を変えられるよう、ふつうの吹き出しなら返す */
-    private fun talk(top: LinearLayout): TextView? {
+    /** 最近の会話を、上から古い順に3つ。リリを押した時に言葉を変えられるよう、いちばん新しいリリの吹き出しを返す */
+    private fun talk(col: LinearLayout): TextView? {
         val talk = recentTalk()
         val latest = talk.lastOrNull { !it.fromUser }
-        // 送った直後は、送った言葉を小さく右に
-        if (waiting) pendingUser?.let { u ->
-            top.addView(text(u, 14f, ink).apply {
-                background = round(0xFFFFD9E2.toInt(), 16); setPadding(px(12), px(8), px(12), px(8)); maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; marginStart = px(64); topMargin = px(6) })
-        }
+        val shown = talk.takeLast(3)
         val openChat = View.OnClickListener { open(ChatActivity::class.java) }
         var plain: TextView? = null
-        val view: View = if (!waiting && latest != null && latest.voice > 0) VoiceBubble.view(a, latest, 16f).apply {
-            setPadding(px(14), px(12), px(14), px(12))
-        } else text(if (waiting) "…" else latest?.text ?: heroLine(), 16f, ink).apply {
-            setPadding(px(16), px(12), px(16), px(12))
-            setLineSpacing(0f, 1.2f)
-            maxLines = 5
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            plain = this
+        shown.forEachIndexed { i, m ->
+            // 古いほうは、うっすら
+            val fade = when (shown.size - 1 - i) { 0 -> 1f; 1 -> 0.85f; else -> 0.6f }
+            val newest = m === latest
+            val lp = LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = px(6); gravity = if (m.fromUser) Gravity.END else Gravity.START
+                if (m.fromUser) marginStart = px(20)
+            }
+            val v: View = when {
+                m.image.isNotEmpty() -> ChatPhoto.view(a, m.image, px(120)) ?: return@forEachIndexed
+                m.voice > 0 && !m.fromUser && m.text != TYPING -> VoiceBubble.view(a, m, if (newest) 15f else 14f).apply {
+                    background = round(Color.WHITE, 18); setPadding(px(12), px(10), px(14), px(10))
+                }
+                else -> text(if (m.text == TYPING) "…" else m.text, if (newest) 15f else 14f, ink).apply {
+                    background = round(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, 18)
+                    setPadding(px(13), px(9), px(13), px(9))
+                    setLineSpacing(0f, 1.15f)
+                    maxLines = if (newest) 5 else 3
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    if (newest && m.text != TYPING) plain = this
+                }
+            }
+            if (newest) v.elevation = px(2).toFloat()
+            v.alpha = fade
+            v.setOnClickListener(openChat)
+            col.addView(v, lp)
         }
-        view.background = round(Color.WHITE, 20)
-        view.elevation = px(2).toFloat()
-        view.setOnClickListener(openChat)
-        top.addView(view, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); marginEnd = px(48) })
         // 記録をたずねられた時は、返事の下にグラフのカード
         val asked = if (latest != null && !waiting) talk.lastOrNull { it.fromUser && it.time <= latest.time } else null
         asked?.let { ChatChart.kindOf(it.text) }?.let { kind ->
             val recent = talk.filter { it.fromUser && it.time <= asked.time && asked.time - it.time < 30 * 60_000L }.takeLast(4).reversed().map { it.text }
             runCatching { ChatChart.card(a, kind, ChatChart.dateOf(recent)) }.getOrNull()?.let {
-                top.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8); marginEnd = px(72) })
+                col.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
             }
         }
         // 下の小さな文字: さっきの記録を取り消す / 前の会話を見る
-        val links = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(6), px(4), 0, 0) }
+        val links = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END; setPadding(0, px(4), px(4), 0) }
         val undo = lastUndo
         if (undo != null && latest != null && latest.time == lastUndoAt && !waiting) links.addView(text("取り消す", 13f, sub, bold = true).apply {
             setPadding(0, px(4), px(16), px(4))
@@ -221,14 +236,14 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             }
         })
         links.addView(text("前の会話を見る ›", 12f, sub).apply { setPadding(0, px(4), 0, px(4)); setOnClickListener(openChat) })
-        top.addView(links)
+        col.addView(links, LinearLayout.LayoutParams(-1, -2))
         return plain
     }
 
-    // ---------- 右の丸いボタン ----------
+    // ---------- 丸いボタン(入力欄の上に横並び) ----------
 
     private fun sideButtons(): View {
-        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        val c = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         fun button(icon: Int, color: Int, label: String, dot: Boolean = false, long: (() -> Unit)? = null, onClick: () -> Unit) {
             val b = android.widget.FrameLayout(a)
             b.addView(android.widget.ImageView(a).apply {
@@ -252,7 +267,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 long?.let { f -> setOnLongClickListener { f(); true } }
                 pressable()
             }
-            c.addView(item, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6) })
+            c.addView(item, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(4) })
         }
         button(R.drawable.ic_ms_edit_note_fill, 0xFFF47230.toInt(), "今日のメモ") { showSheet("memo") }
         button(R.drawable.ic_ms_menu_book_fill, a.getColor(R.color.accent), "リリの日記", dot = diaryNew()) { showSheet("diary") }
