@@ -115,11 +115,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val h = if (fullH > 0) fullH else if (root.height > 0) root.height else a.resources.displayMetrics.heightPixels - px(120)
         topMargin = if (kbOpen) px(8) else (h * 0.36f).toInt()
         bottomMargin = chatBottom()
-        if (kbOpen) marginStart = (screenW * 0.05f).toInt()
+        // キーボードの間は会話が上まで来るので、リリの顔の右側だけを使う(リリは動かさない)
+        if (kbOpen) marginStart = (screenW * 0.16f).toInt()
     }
-
-    /** キーボードの間だけ、リリを左へずらす量 */
-    private fun maidShift() = if (kbOpen) -screenW * 0.13f else 0f
 
     init {
         root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
@@ -139,8 +137,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 root.post {
                     side?.visibility = if (open) View.GONE else View.VISIBLE
                     chatBox?.layoutParams = chatParams()
-                    // キーボードの間は会話が上まで来るので、リリを少し左へよけて顔にかからないように
-                    heroView?.animate()?.translationX(maidShift())?.setDuration(220)?.start()
                     (a as? MainActivity)?.showNav(!open)
                 }
             }
@@ -164,7 +160,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
         root.addView(maid, maidParams())
-        maid.translationX = maidShift()
         // 上: お願い(横いっぱい) → 右上にボタン
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
