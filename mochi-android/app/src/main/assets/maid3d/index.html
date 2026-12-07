@@ -37,12 +37,24 @@ scene.add(new THREE.AmbientLight(0xffffff, 0.6));
 const rig = new THREE.Group();
 scene.add(rig);
 
+// ?below=120 … 下に 120px ぶん余分に描く(大きさはそのまま、ドレスの下のほうまで見せてうすく消す)
+const BELOW = Math.max(0, Number(new URLSearchParams(location.search).get('below')) || 0);
+if (BELOW > 0) {
+  const fade = document.createElement('style');
+  fade.textContent = `canvas { -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - ${BELOW + 90}px), rgba(0,0,0,.3) 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - ${BELOW + 90}px), rgba(0,0,0,.3) 100%); }`;
+  document.head.appendChild(fade);
+}
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  // 大きさは「下の余分を除いた高さ」で決めて、余分は下に描き足す
+  const h0 = Math.max(1, h - BELOW);
+  camera.aspect = w / h0;
+  if (BELOW > 0) camera.setViewOffset(w, h0, 0, 0, w, h);
+  else camera.updateProjectionMatrix();
   frameModel();
 }
 window.addEventListener('resize', resize);

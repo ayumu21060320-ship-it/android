@@ -23,6 +23,8 @@ class Maid3DView(
     context: Context,
     /** アプリの中のカード用(ふとももから上・歩かない・大きさはレイアウトに従う) */
     private val card: Boolean = false,
+    /** カード用: 下に余分に描く高さ(dp)。大きさはそのままで、ドレスの下のほうがうすく見える */
+    private val belowDp: Int = 0,
     private val onFailed: () -> Unit,
 ) : FrameLayout(context), MaidBody {
 
@@ -72,7 +74,7 @@ class Maid3DView(
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         Maid3D.loadingStarted(context)
-        web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card" else "")
+        web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card&below=$belowDp" else "")
         // 45秒たっても表示できなければあきらめて 2D に
         main.postDelayed({ if (!ready) fail() }, 45_000)
     }

@@ -95,9 +95,13 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** リリはキーボードを閉じた時の大きさのまま(キーボードを出すと、下のほうが入力欄にかくれるだけ) */
     private val screenW get() = if (root.width > 0) root.width else a.resources.displayMetrics.widthPixels
 
-    /** リリは画面いっぱいに大きく、少し左寄り(顔は左に、体の右側に会話がかかる) */
-    private fun maidParams() = android.widget.FrameLayout.LayoutParams((screenW * 1.1f).toInt(), if (fullH > 0) fullH - px(MAID_TOP) - px(MAID_BOTTOM) else -1, Gravity.TOP or Gravity.START).apply {
-        topMargin = px(MAID_TOP); if (fullH <= 0) bottomMargin = px(MAID_BOTTOM); marginStart = -(screenW * 0.27f).toInt()
+    /** リリは画面いっぱいに大きく、少し左寄り(顔は左に、体の右側に会話がかかる)。
+     *  3D は入力欄のうしろ(下の MAID_BOTTOM ぶん)まで描いて、ドレスの下のほうをうすく見せる */
+    private fun maidParams(): android.widget.FrameLayout.LayoutParams {
+        val bottom = if (heroView is Maid3DView) 0 else px(MAID_BOTTOM)
+        return android.widget.FrameLayout.LayoutParams((screenW * 1.1f).toInt(), if (fullH > 0) fullH - px(MAID_TOP) - bottom else -1, Gravity.TOP or Gravity.START).apply {
+            topMargin = px(MAID_TOP); if (fullH <= 0) bottomMargin = bottom; marginStart = -(screenW * 0.27f).toInt()
+        }
     }
     private val MAID_TOP = 64
     private val MAID_BOTTOM = 120
@@ -506,7 +510,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     private fun heroMaid(): View {
         heroView?.let { return it }
-        val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(a, card = true) {
+        val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(a, card = true, belowDp = MAID_BOTTOM) {
             // 3D が出せない時は、リリの絵に差し替える
             Prefs(a).maid3dFailed = true
             val old = heroView as? Maid3DView ?: return@Maid3DView
