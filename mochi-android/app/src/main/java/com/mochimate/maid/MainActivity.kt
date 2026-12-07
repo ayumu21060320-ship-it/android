@@ -397,7 +397,7 @@ class MainActivity : Activity() {
         // ホームは右の「記録する」ボタンがあるので、右下の呼び鈴は出さない
         val bell = if (i == 0) View.GONE else View.VISIBLE
         findViewById<View>(R.id.bellBox).visibility = bell
-        navSpacer?.visibility = bell
+        navSpacer?.visibility = View.GONE // 呼び鈴はタブの上に浮いているので、右をあけておかない(タブは均等に)
         listOf(homeTab.view, healthTab.view, moneyTab.view, settingsView).forEachIndexed { j, v ->
             v.visibility = if (j == i) View.VISIBLE else View.GONE
         }
