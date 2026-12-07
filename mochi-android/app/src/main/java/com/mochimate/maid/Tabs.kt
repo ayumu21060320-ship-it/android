@@ -86,6 +86,37 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     val view: View = root
     private val prefs = Prefs(a)
 
+    // ---------- キーボードを出してもリリの大きさを変えない ----------
+    /** キーボードを閉じている時の、いちばん高いホームの高さ */
+    private var fullH = 0
+    private var kbOpen = false
+    private var side: View? = null
+
+    /** リリはキーボードを閉じた時の大きさのまま(キーボードを出すと、下のほうが入力欄にかくれるだけ) */
+    private fun maidParams() = android.widget.FrameLayout.LayoutParams(-1, if (fullH > 0) fullH - px(92) - px(84) else -1, Gravity.TOP).apply {
+        topMargin = px(92); if (fullH <= 0) bottomMargin = px(84); marginEnd = px(44)
+    }
+
+    init {
+        root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h <= 0) return@addOnLayoutChangeListener
+            val open = fullH > 0 && h < fullH * 0.85f
+            if (!open && h > fullH) {
+                fullH = h
+                root.post { heroView?.let { if (it.parent === root) it.layoutParams = maidParams() } }
+            }
+            if (open != kbOpen) {
+                kbOpen = open
+                // キーボードの間は、右のボタンと下のタブをしまって、リリと会話だけに
+                root.post {
+                    side?.visibility = if (open) View.GONE else View.VISIBLE
+                    (a as? MainActivity)?.showNav(!open)
+                }
+            }
+        }
+    }
+
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         root.removeAllViews()
@@ -96,7 +127,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // まんなかに大きいリリ
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
-        root.addView(maid, android.widget.FrameLayout.LayoutParams(-1, -1).apply { topMargin = px(92); bottomMargin = px(84); marginEnd = px(44) })
+        root.addView(maid, maidParams())
         // 上: お願い → いちばん新しいリリのひと言
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(14), 0) }
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
@@ -107,7 +138,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             bubble?.text = MochiLines.random(prefs.masterName)
         }
         // 右: 今日のメモ・リリの日記・気づき・記録する
-        root.addView(sideButtons(), android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(10); topMargin = px(40) })
+        side = sideButtons().also { it.visibility = if (kbOpen) View.GONE else View.VISIBLE }
+        root.addView(side, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(10); topMargin = px(40) })
         // 下: 入力欄
         root.addView(inputArea(), android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         openSheet?.let { showSheet(it, animate = false) }

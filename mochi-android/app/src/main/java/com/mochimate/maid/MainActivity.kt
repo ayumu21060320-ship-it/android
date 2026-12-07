@@ -345,8 +345,14 @@ class MainActivity : Activity() {
 
     private var navSpacer: View? = null
 
+    /** ホームでキーボードを出している間は、下のタブをしまう */
+    fun showNav(show: Boolean) {
+        findViewById<View>(R.id.bottomNav).visibility = if (show || current != 0) View.VISIBLE else View.GONE
+    }
+
     private fun showTab(i: Int) {
         current = i
+        showNav(true)
         // ホームは右の「記録する」ボタンがあるので、右下の呼び鈴は出さない
         val bell = if (i == 0) View.GONE else View.VISIBLE
         findViewById<View>(R.id.bellBox).visibility = bell
