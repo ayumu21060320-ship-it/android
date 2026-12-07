@@ -299,6 +299,7 @@ class MainActivity : Activity() {
         when {
             findViewById<View>(R.id.recordSheet).visibility == View.VISIBLE -> closeRecordMenu()
             current == 0 && homeTab.closeSheet() -> {}
+            current == 1 && healthTab.back() -> {}
             current != 0 -> showTab(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
