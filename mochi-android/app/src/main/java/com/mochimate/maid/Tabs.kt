@@ -109,6 +109,13 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private fun chatBottom() = px(88)
     private var chatBox: View? = null
 
+    /** 会話の欄: リリのあごのあたり(高さの 36%)から入力欄の上まで。キーボードの間は上から */
+    private fun chatParams() = android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply {
+        val h = if (fullH > 0) fullH else if (root.height > 0) root.height else a.resources.displayMetrics.heightPixels - px(120)
+        topMargin = if (kbOpen) px(8) else (h * 0.36f).toInt()
+        bottomMargin = chatBottom()
+    }
+
     init {
         root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = bottom - top
@@ -116,14 +123,17 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             val open = fullH > 0 && h < fullH * 0.85f
             if (!open && h > fullH) {
                 fullH = h
-                root.post { heroView?.let { if (it.parent === root) it.layoutParams = maidParams() } }
+                root.post {
+                    heroView?.let { if (it.parent === root) it.layoutParams = maidParams() }
+                    if (!kbOpen) chatBox?.layoutParams = chatParams()
+                }
             }
             if (open != kbOpen) {
                 kbOpen = open
                 // キーボードの間は、右のボタンと下のタブをしまって、リリと会話だけに
                 root.post {
                     side?.visibility = if (open) View.GONE else View.VISIBLE
-                    chatBox?.let { b -> (b.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.bottomMargin = chatBottom(); b.layoutParams = it } }
+                    chatBox?.layoutParams = chatParams()
                     (a as? MainActivity)?.showNav(!open)
                 }
             }
@@ -141,16 +151,18 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
         root.addView(maid, maidParams())
-        // 上: お願い(横いっぱい) → 右に最近の会話
-        // 右にまとめた会話。いちばん新しい返事が入力欄のすぐ上
+        // 上: お願い(横いっぱい) → 右上にボタン
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
-        root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply { bottomMargin = chatBottom() })
-        chatBox = top
+        root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         requests(top)
         // 右上: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
         side = sideButtons().also { it.visibility = if (kbOpen) View.GONE else View.VISIBLE }
         top.addView(side, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = px(2) })
-        // 会話は右に縦1列(上から古い順、いちばん下が最新)。上下にスクロールすると前の会話も見られる
+        // 会話は右に縦1列(上から古い順、いちばん下が最新)。上下にスクロールすると前の会話も見られる。
+        // 見えるのはリリのあごの高さから下だけ(顔にかからないように)
+        val chatCol = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding((screenW * 0.34f).toInt(), 0, px(12), 0) }
+        root.addView(chatCol, chatParams())
+        chatBox = chatCol
         val older = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM; setPadding(0, 0, 0, px(4)) }
         val scroll = object : ScrollView(a) {
             // うすく消すのは上のはしだけ
@@ -161,14 +173,14 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             overScrollMode = View.OVER_SCROLL_NEVER
             // 上のはしは、うすく消えていく
             isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(px(150))
+            setFadingEdgeLength(px(70))
             addView(older, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        top.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.34f).toInt(); topMargin = px(58) })
+        chatCol.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // いちばん新しい会話が見えるように、下までスクロールしておく
         older.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
         val now = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        top.addView(now, LinearLayout.LayoutParams(-1, -2).apply { marginStart = (screenW * 0.34f).toInt() })
+        chatCol.addView(now, LinearLayout.LayoutParams(-1, -2))
         val bubble = talk(older, now)
         maid.setOnClickListener {
             (maid as MaidBody).react()
