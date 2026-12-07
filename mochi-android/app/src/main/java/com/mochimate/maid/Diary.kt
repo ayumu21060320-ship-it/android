@@ -29,8 +29,10 @@ object Diary {
      * sleptFrom = 前の夜に寝た時間(0時より前なら null で、0時からねていたことにする)
      * sleepAt = その夜に寝た時間(24時より前の時だけ)
      */
-    data class Timeline(val sleptFrom: Int?, val wake: Int?, val leave: Int?, val back: Int?, val sleepAt: Int?, val meals: List<Pair<Meal, Int>>) {
-        val empty get() = wake == null && leave == null && back == null && sleepAt == null && meals.isEmpty()
+    data class Timeline(val sleptFrom: Int?, val wake: Int?, val leave: Int?, val back: Int?, val sleepAt: Int?, val meals: List<Pair<Meal, Int>>,
+                        /** 予定表の予定(時間つき)。allDay = 時間のない予定の名前 */
+                        val plans: List<Pair<String, Int>> = emptyList(), val allDay: List<String> = emptyList()) {
+        val empty get() = wake == null && leave == null && back == null && sleepAt == null && meals.isEmpty() && plans.isEmpty() && allDay.isEmpty()
     }
 
     fun timeline(c: Context, date: LocalDate): Timeline? = runCatching {
@@ -48,7 +50,10 @@ object Diary {
         val meals = if (p.careCalorie) CalorieStore(c).entries(Date.from(date.atStartOfDay(z).toInstant()))
             .groupBy { it.meal }.map { (m, l) -> m to l.minOf { e -> Instant.ofEpochMilli(e.time).atZone(z).toLocalTime().let { it.hour * 60 + it.minute } } }
             .sortedBy { it.second } else emptyList()
-        Timeline(sleptFrom, wake, r?.leave, r?.back?.takeIf { b -> r.leave == null || b > r.leave!! }, sleepAt, meals).takeIf { !it.empty }
+        val plans = if (p.careSchedule) runCatching { ScheduleStore(c).on(date) }.getOrDefault(emptyList()) else emptyList()
+        Timeline(sleptFrom, wake, r?.leave, r?.back?.takeIf { b -> r.leave == null || b > r.leave!! }, sleepAt, meals,
+            plans.mapNotNull { pl -> pl.time?.let { clean(pl.title) to it.hour * 60 + it.minute } }.sortedBy { it.second },
+            plans.filter { it.time == null }.map { clean(it.title) }).takeIf { !it.empty }
     }.getOrNull()
 
     /** ページのすみのリリの顔 */

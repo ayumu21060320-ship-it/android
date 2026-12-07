@@ -92,7 +92,10 @@ class TimelineView(context: Context, private val t: Diary.Timeline) : View(conte
         t.back?.let { "帰った" to it }, t.sleepAt?.let { "寝た" to it },
     ).sortedBy { it.second }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ((if (pins.isEmpty()) 0 else 34) + 16 + 30 + (if (t.meals.isEmpty()) 0 else 4)) .times(d).toInt() + (6 * d).toInt())
+    private val planC = 0xFFE8708A.toInt()
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w),
+        ((if (pins.isEmpty()) 0 else 34) + 16 + 30 + (if (t.meals.isEmpty()) 0 else 4) + (if (t.plans.isEmpty()) 0 else 18) + (if (t.allDay.isEmpty()) 0 else 18)).times(d).toInt() + (6 * d).toInt())
 
     private fun hhmm(m: Int) = "%d:%02d".format(m / 60, m % 60)
 
@@ -110,6 +113,9 @@ class TimelineView(context: Context, private val t: Diary.Timeline) : View(conte
         if (t.leave != null && t.back != null) { p.color = outC; c.drawRect(x(t.leave), top, x(t.back), top + barH, p) }
         t.sleepAt?.let { p.color = sleepC; c.drawRect(x(it), top, right, top + barH, p) }
         c.restore()
+        // 予定の印(帯の上に小さな丸)
+        p.color = planC
+        t.plans.forEach { (_, m) -> c.drawCircle(x(m), top + barH / 2, 3.5f * d, p) }
         // 名前と時間(帯の上)
         p.textSize = 11 * d; p.isFakeBoldText = true; p.textAlign = Paint.Align.CENTER; p.color = ink
         var lastEnd = -1f; var row = 0
@@ -138,6 +144,20 @@ class TimelineView(context: Context, private val t: Diary.Timeline) : View(conte
             }
             y += 16 * d
         } else y += 2 * d
+        // 予定(ピンクの文字)
+        if (t.plans.isNotEmpty()) {
+            p.textSize = 10.5f * d; p.color = planC; p.isFakeBoldText = true
+            var lastE = -1f
+            t.plans.forEach { (title, m) ->
+                val label = "${hhmm(m)} ${if (title.length > 8) title.take(8) + "…" else title}"
+                val half = p.measureText(label) / 2
+                var cx = x(m).coerceIn(left + half, right - half)
+                if (cx - half < lastE + 4 * d) cx = lastE + 4 * d + half
+                c.drawText(label, cx, y, p); lastE = cx + half
+            }
+            p.isFakeBoldText = false
+            y += 18 * d
+        }
         // 目盛り
         p.textSize = 9.5f * d; p.color = 0xFFB3A9B0.toInt()
         listOf(0 to "0時", 360 to "6", 720 to "12", 1080 to "18", 1440 to "24時").forEach { (m, s) ->
@@ -145,5 +165,10 @@ class TimelineView(context: Context, private val t: Diary.Timeline) : View(conte
             c.drawText(s, x(m), y, p)
         }
         p.textAlign = Paint.Align.LEFT
+        // 時間のない予定
+        if (t.allDay.isNotEmpty()) {
+            p.textSize = 10.5f * d; p.color = planC
+            c.drawText("終日：" + t.allDay.joinToString("・"), left, y + 18 * d, p)
+        }
     }
 }
