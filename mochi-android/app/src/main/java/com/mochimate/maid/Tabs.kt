@@ -161,10 +161,10 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             overScrollMode = View.OVER_SCROLL_NEVER
             // 上のはしは、うすく消えていく
             isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(px(40))
+            setFadingEdgeLength(px(170))
             addView(older, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        top.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.34f).toInt() })
+        top.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { marginStart = (screenW * 0.34f).toInt(); topMargin = px(14) })
         // いちばん新しい会話が見えるように、下までスクロールしておく
         older.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
         val now = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
