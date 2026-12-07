@@ -108,6 +108,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** 会話の欄の下の余白(入力欄の上まで) */
     private fun chatBottom() = px(88)
     private var chatBox: View? = null
+    private val sky by lazy { SkyView(a) }
 
     /** 会話の欄: リリのあごのあたり(高さの 36%)から入力欄の上まで。キーボードの間は上から */
     private fun chatParams() = android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply {
@@ -144,9 +145,15 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
         root.removeAllViews()
         sheetViews = null
-        root.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFFFFE3EA.toInt(), 0xFFFFF1E6.toInt(), 0xFFFFF7F2.toInt()))
+        // うしろの景色: 時間(朝・昼・夕方・夜)と天気(晴れ・くもり・雨・雪)で変わる。押すとリリが天気を教えてくれる
+        val weather = if (prefs.careWeather) WeatherRepository.cachedToday(prefs) else null
+        sky.set(SkyView.timeOf(java.time.LocalTime.now()), SkyView.skyOf(weather))
+        sky.setOnClickListener {
+            if (!prefs.careWeather || waiting) return@setOnClickListener
+            ChatStore(a).add(ChatMessage(false, WeatherRepository.line(WeatherRepository.cachedToday(prefs), prefs), System.currentTimeMillis()))
+            refresh()
+        }
+        root.addView(sky, android.widget.FrameLayout.LayoutParams(-1, -1))
         // 左に大きいリリ
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
