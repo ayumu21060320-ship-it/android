@@ -101,6 +101,8 @@ object Diary {
             val k = list.sumOf { it.kcal }
             if (list.isEmpty()) {
                 lines += if (today) "今日はなにを食べたんですか？あとで教えてくださいね♪" else "ごはんの記録はありませんでした"
+                // 今日のメモには、まだ食べていなくても 0kcal で出す(お金の 0円 と同じ)
+                if (today) stickers += Sticker.Bar("food", "食べた量", "0kcal", "目標 ${"%,d".format(st.goal)}", 0f, 0xFFF47230.toInt())
             } else {
                 val has = list.map { it.meal }.toSet()
                 val big = list.maxByOrNull { it.kcal }
