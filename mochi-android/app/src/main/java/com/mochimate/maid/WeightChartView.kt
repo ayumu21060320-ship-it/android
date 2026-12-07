@@ -161,7 +161,9 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
         fun y(kg: Double) = bottom - ((kg - lo) / (hi - lo)).toFloat() * (bottom - top)
 
         // 横の目盛り(kg)
-        val step = if (hi - lo > 8) 2.0 else 1.0
+        // 数字どうしが 32dp 以上はなれるように、きりのいい間隔(1・2・5・10…kg)をえらぶ
+        val rows = ((bottom - top) / (32 * d)).coerceAtLeast(2f)
+        val step = listOf(1.0, 2.0, 5.0, 10.0, 20.0, 50.0).firstOrNull { (hi - lo) / it <= rows } ?: 100.0
         var v = ceil(lo / step) * step
         while (v <= hi + 1e-6) {
             val yy = y(v)
