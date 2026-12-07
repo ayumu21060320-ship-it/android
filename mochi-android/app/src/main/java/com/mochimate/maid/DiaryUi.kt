@@ -101,21 +101,61 @@ object DiaryUi {
         }, LinearLayout.LayoutParams(-1, a.px(14)))
         val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.px(12), a.px(10), a.px(12), a.px(2)) }
         stickers(a, grid, page.stickers)
-        // その日のタイムスケジュール(リリがつけた、起きた・出かけた・帰った・寝た・ごはん)
+        // その日のタイムスケジュール: くわしく見たい時だけ、押して開く
         page.timeline?.let { t ->
-            val card = LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL
-                background = round(a, Color.WHITE, 14)
-                elevation = a.px(1).toFloat()
-                setPadding(a.px(10), a.px(8), a.px(10), a.px(8))
-                setOnClickListener { open(a, "sleep") }
+            val sub = a.getColor(R.color.ink_sub)
+            val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            val toggle = text(a, "この日のタイムスケジュールを見る ›", 13f, sub).apply {
+                gravity = Gravity.CENTER; setPadding(0, a.px(4), 0, a.px(10))
             }
-            card.addView(text(a, if (page.date == java.time.LocalDate.now()) "今日のタイムスケジュール" else "この日のタイムスケジュール", 11f, a.getColor(R.color.ink_sub)))
-            card.addView(TimelineView(a, t), LinearLayout.LayoutParams(-1, -2).apply { topMargin = a.px(4) })
-            grid.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = a.px(10) })
+            toggle.setOnClickListener {
+                val open = box.visibility != View.VISIBLE
+                if (open && box.childCount == 0) timeline(a, box, t)
+                box.visibility = if (open) View.VISIBLE else View.GONE
+                toggle.text = if (open) "タイムスケジュールを閉じる" else "この日のタイムスケジュールを見る ›"
+            }
+            grid.addView(toggle, LinearLayout.LayoutParams(-1, -2))
+            grid.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = a.px(10) })
         }
         outer.addView(grid)
         return outer
+    }
+
+    /** タイムスケジュール: 色だけの帯と、時間の順のリスト */
+    private fun timeline(a: Activity, parent: LinearLayout, t: Diary.Timeline) {
+        val ink = a.getColor(R.color.ink)
+        val card = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(a, Color.WHITE, 14)
+            elevation = a.px(1).toFloat()
+            setPadding(a.px(14), a.px(12), a.px(14), a.px(8))
+        }
+        card.addView(TimelineView(a, t), LinearLayout.LayoutParams(-1, -2))
+        fun hm(m: Int) = "%d:%02d".format(m / 60, m % 60)
+        val sleepC = 0xFF2F4A7A.toInt(); val outC = 0xFFF6A47E.toInt(); val foodC = 0xFFF47230.toInt(); val planC = 0xFFE8708A.toInt()
+        val rows = buildList {
+            t.wake?.let { w -> add(Triple(w, sleepC, "起きた" + (t.sleptFrom?.let { "（${FocusStore.hm(w - it)}ねた）" } ?: ""))) }
+            t.leave?.let { add(Triple(it, outC, "出かけた")) }
+            t.back?.let { add(Triple(it, outC, "帰ってきた")) }
+            t.meals.forEach { (m, at) -> add(Triple(at, foodC, m.label)) }
+            t.plans.forEach { (title, at) -> add(Triple(at, planC, "★$title")) }
+            t.sleepAt?.let { add(Triple(it, sleepC, "寝た")) }
+        }.sortedBy { it.first }
+        rows.forEach { (at, color, label) ->
+            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, a.px(6), 0, a.px(6)) }
+            r.addView(text(a, hm(at), 15f, ink, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(a.px(48), -2))
+            r.addView(View(a).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } },
+                LinearLayout.LayoutParams(a.px(10), a.px(10)).apply { marginStart = a.px(10); marginEnd = a.px(10) })
+            val plan = label.startsWith("★")
+            r.addView(text(a, label.removePrefix("★"), 15f, ink, bold = plan))
+            card.addView(r)
+        }
+        if (t.allDay.isNotEmpty()) card.addView(text(a, "終日：" + t.allDay.joinToString("・"), 14f, ink, bold = true).apply { setPadding(a.px(68), a.px(6), 0, a.px(6)) })
+        card.addView(text(a, "生活リズムをくわしく見る ›", 12f, a.getColor(R.color.ink_sub)).apply {
+            gravity = Gravity.END; setPadding(0, a.px(6), 0, a.px(4))
+            setOnClickListener { open(a, "sleep") }
+        })
+        parent.addView(card)
     }
 
     /** グラフの付箋を2列で並べる(タップでくわしく) */

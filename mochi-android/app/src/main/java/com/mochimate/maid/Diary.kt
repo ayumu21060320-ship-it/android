@@ -184,6 +184,14 @@ object Diary {
             if (min > 0) stickers += Sticker.Bar("screen", "スマホ", hm(min), null, min / 480f, 0xFFEC4647.toInt())
         }
 
+        // その日の流れ(予定・帰った時間)は、タイムスケジュールの表ではなくリリの言葉で
+        runCatching {
+            val tl = timeline(c, date)
+            val titles = (tl?.plans?.map { it.first }.orEmpty() + tl?.allDay.orEmpty()).distinct()
+            if (titles.isNotEmpty()) lines.add(0, (if (today) "今日は" else "この日は") + titles.take(2).joinToString("と") { "「$it」" } + "がありましたね")
+            tl?.back?.takeIf { it >= 17 * 60 }?.let { b -> lines.add(if (titles.isNotEmpty()) 1 else 0, "帰ってきたのは${b / 60}時すぎでした") }
+        }
+
         // 明日のこと(今日のページだけ)
         if (today) {
             val tomorrow = date.plusDays(1)
