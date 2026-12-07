@@ -42,6 +42,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashLog.showIfAny(this)
         setContentView(R.layout.activity_shell)
+        smoothKeyboard()
         prefs = Prefs(this)
         setupShell()
         Icons.watch(window.decorView)
@@ -346,6 +347,38 @@ class MainActivity : Activity() {
     private var navSpacer: View? = null
 
     /** ホームでキーボードを出している間は、下のタブをしまう */
+    /** キーボードの出し入れに1コマずつ合わせて画面を縮める(LINE みたいに、なめらかに押し上がる)。
+     *  下のタブはキーボードのうしろにかくれるように、その高さぶんだけ下げておく */
+    private fun smoothKeyboard() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val shell = findViewById<View>(R.id.shell)
+        val navH = findViewById<View>(R.id.bottomNav).layoutParams.height
+        window.setDecorFitsSystemWindows(false)
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        shell.fitsSystemWindows = false
+        fun apply(ins: android.view.WindowInsets) {
+            val bars = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+            val ime = ins.getInsets(android.view.WindowInsets.Type.ime()).bottom
+            shell.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime - navH))
+        }
+        var moving = false
+        var last: android.view.WindowInsets? = null
+        shell.setOnApplyWindowInsetsListener { _, ins -> last = ins; if (!moving) apply(ins); android.view.WindowInsets.CONSUMED }
+        shell.setWindowInsetsAnimationCallback(object : android.view.WindowInsetsAnimation.Callback(android.view.WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            override fun onPrepare(anim: android.view.WindowInsetsAnimation) {
+                if (anim.typeMask and android.view.WindowInsets.Type.ime() != 0) moving = true
+            }
+            override fun onProgress(ins: android.view.WindowInsets, list: MutableList<android.view.WindowInsetsAnimation>): android.view.WindowInsets {
+                if (moving) apply(ins)
+                return ins
+            }
+            override fun onEnd(anim: android.view.WindowInsetsAnimation) {
+                if (anim.typeMask and android.view.WindowInsets.Type.ime() != 0) { moving = false; last?.let { apply(it) } }
+            }
+        })
+    }
+
     fun showNav(show: Boolean) {
         findViewById<View>(R.id.bottomNav).visibility = if (show || current != 0) View.VISIBLE else View.GONE
     }

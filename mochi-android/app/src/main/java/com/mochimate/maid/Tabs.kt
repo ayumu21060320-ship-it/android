@@ -90,8 +90,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** キーボードを閉じている時の、いちばん高いホームの高さ */
     private var fullH = 0
     private var kbOpen = false
-    /** キーボードが出ている時の、ホームの高さ */
-    private var kbH = 0
+    /** キーボードで今どれだけ持ち上げているか(0〜1)。キーボードの動きに合わせて少しずつ変わる */
+    private var liftT = 0f
     private var side: View? = null
 
     /** リリはキーボードを閉じた時の大きさのまま(キーボードを出すと、下のほうが入力欄にかくれるだけ) */
@@ -116,17 +116,16 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
      *  キーボードの間は LINE みたいに全体を持ち上げる(リリは顔が上に来るところまで、会話はそのあごの下から) */
     private fun chatParams() = android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply {
         val h = if (fullH > 0) fullH else if (root.height > 0) root.height else a.resources.displayMetrics.heightPixels - px(120)
-        topMargin = if (kbOpen) ((h * chinAt()) - maidLift()).toInt().coerceAtLeast(px(8)) else (h * 0.36f).toInt()
+        val closed = h * 0.36f
+        val open = (h * chinAt() - h * hairAt()).coerceAtLeast(px(8).toFloat())
+        topMargin = (closed + (open - closed) * liftT).toInt()
         bottomMargin = chatBottom()
     }
     /** リリの髪のてっぺん・あごが、ホームの高さのどのへんにあるか(3D と静止画で少しちがう) */
-    private fun hairAt() = if (heroView is Maid3DView) 0.17f else 0.19f
-    private fun chinAt() = if (heroView is Maid3DView) 0.43f else 0.41f
-    /** キーボードの間、リリを持ち上げる量(顔が上に来るところまで。キーボードの高さよりは上げない) */
-    private fun maidLift(): Float {
-        if (!kbOpen || fullH <= 0) return 0f
-        return (fullH * hairAt()).coerceAtMost((fullH - kbH).toFloat()).coerceAtLeast(0f)
-    }
+    private fun hairAt() = if (heroView is Maid3DView) 0.12f else 0.19f
+    private fun chinAt() = if (heroView is Maid3DView) 0.40f else 0.41f
+    /** キーボードの間、リリを持ち上げる量。キーボードといっしょに上がって、顔が上に来たところで止まる */
+    private fun maidLift(): Float = if (fullH <= 0) 0f else fullH * hairAt() * liftT
 
     init {
         root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
@@ -141,16 +140,15 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     if (!kbOpen) chatBox?.layoutParams = chatParams()
                 }
             }
-            if (open) kbH = h
-            if (open != kbOpen) {
-                kbOpen = open
-                // キーボードの間は、右のボタンと下のタブをしまって、リリと会話だけに
-                root.post {
-                    side?.visibility = if (open) View.GONE else View.VISIBLE
-                    chatBox?.layoutParams = chatParams()
-                    heroView?.animate()?.translationY(-maidLift())?.setDuration(160)?.start()
-                    (a as? MainActivity)?.showNav(!open)
-                }
+            kbOpen = open
+            // キーボードが上がったぶんだけ(最大で顔が上に来るまで)、リリと会話をいっしょに持ち上げる。
+            // キーボードの動きに1コマずつ合わせて呼ばれるので、なめらかに動く
+            val t = if (fullH <= 0) 0f else ((fullH - h) / (fullH * hairAt())).coerceIn(0f, 1f)
+            if (t != liftT) {
+                liftT = t
+                heroView?.translationY = -maidLift()
+                side?.let { it.alpha = 1f - t; it.visibility = if (t >= 0.95f) View.GONE else View.VISIBLE }
+                root.post { chatBox?.layoutParams = chatParams() }
             }
         }
     }
@@ -178,7 +176,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         requests(top)
         // 右上: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
-        side = sideButtons().also { it.visibility = if (kbOpen) View.GONE else View.VISIBLE }
+        side = sideButtons().also { it.alpha = 1f - liftT; it.visibility = if (liftT >= 0.95f) View.GONE else View.VISIBLE }
         top.addView(side, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = px(2) })
         // 会話は右に縦1列(上から古い順、いちばん下が最新)。上下にスクロールすると前の会話も見られる。
         // 見えるのはリリのあごの高さから下だけ(顔にかからないように)
