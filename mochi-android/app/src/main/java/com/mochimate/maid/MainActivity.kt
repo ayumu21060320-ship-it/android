@@ -297,6 +297,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when {
             findViewById<View>(R.id.recordSheet).visibility == View.VISIBLE -> closeRecordMenu()
+            current == 0 && homeTab.closeSheet() -> {}
             current != 0 -> showTab(0)
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }
@@ -329,7 +330,8 @@ class MainActivity : Activity() {
             nav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
         // 右の呼び鈴とかぶらないよう、タブを少し左に寄せる
-        nav.addView(View(this), LinearLayout.LayoutParams((84 * resources.displayMetrics.density).toInt(), -1))
+        navSpacer = View(this)
+        nav.addView(navSpacer, LinearLayout.LayoutParams((84 * resources.displayMetrics.density).toInt(), -1))
 
         // 呼び鈴を長押し → すぐ声で記録
         findViewById<View>(R.id.bell).setOnLongClickListener { closeRecordMenu(); voice.start(); true }
@@ -341,8 +343,14 @@ class MainActivity : Activity() {
         showTab(0)
     }
 
+    private var navSpacer: View? = null
+
     private fun showTab(i: Int) {
         current = i
+        // ホームは右の「記録する」ボタンがあるので、右下の呼び鈴は出さない
+        val bell = if (i == 0) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.bellBox).visibility = bell
+        navSpacer?.visibility = bell
         listOf(homeTab.view, healthTab.view, moneyTab.view, settingsView).forEachIndexed { j, v ->
             v.visibility = if (j == i) View.VISIBLE else View.GONE
         }
@@ -465,7 +473,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openRecordMenu() {
+    /** ホームの「記録する」ボタンを長押し → すぐ声で記録 */
+    fun startVoice() = voice.start()
+
+    fun openRecordMenu() {
         buildRecordMenu() // 呼び方が変わっていても反映されるように
         findViewById<View>(R.id.dim).visibility = View.VISIBLE
         findViewById<View>(R.id.recordSheet).visibility = View.VISIBLE

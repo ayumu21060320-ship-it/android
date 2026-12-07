@@ -77,29 +77,40 @@ open class TabUi(protected val a: Activity) {
 // ======================== 🏠 ホーム ========================
 
 class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
-    val view: View
-    private val col: LinearLayout
-    private val prefs = Prefs(a)
-
-    init {
-        val (sv, c) = page()
-        view = sv
-        col = c
+    /** ホームは1画面(スクロールしない): 大きいリリ・上に吹き出し・右に丸いボタン・下に入力欄。ボタンを押すと下から半分のパネル */
+    private val root = android.widget.FrameLayout(a).apply {
+        // ひらいた時に入力欄が勝手にフォーカスしてキーボードが出ないように
+        isFocusableInTouchMode = true
+        descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     }
+    val view: View = root
+    private val prefs = Prefs(a)
 
     fun refresh() {
         MoneyStore(a).applyFixed() // 固定費の日が来ていたら家計簿に入れておく
-        col.removeAllViews()
-        // リリと会話 → お願い → 気づき → リリの手帳(道具はここにしまう)
-        hero()
-        requests()
-        highlight()
-        menu()
-        col.addView(text("お世話することを変える", 13f, sub).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, px(18), 0, px(8))
-            setOnClickListener { goSettings() }
-        }, LinearLayout.LayoutParams(-1, -2))
+        root.removeAllViews()
+        sheetViews = null
+        root.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFFFFE3EA.toInt(), 0xFFFFF1E6.toInt(), 0xFFFFF7F2.toInt()))
+        // まんなかに大きいリリ
+        val maid = heroMaid()
+        (maid.parent as? ViewGroup)?.removeView(maid)
+        root.addView(maid, android.widget.FrameLayout.LayoutParams(-1, -1).apply { topMargin = px(92); bottomMargin = px(84); marginEnd = px(44) })
+        // 上: お願い → いちばん新しいリリのひと言
+        val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(14), 0) }
+        root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        requests(top)
+        val bubble = talk(top)
+        maid.setOnClickListener {
+            (maid as MaidBody).react()
+            bubble?.text = MochiLines.random(prefs.masterName)
+        }
+        // 右: 今日のメモ・リリの日記・気づき・記録する
+        root.addView(sideButtons(), android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(10); topMargin = px(40) })
+        // 下: 入力欄
+        root.addView(inputArea(), android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        openSheet?.let { showSheet(it, animate = false) }
     }
 
     // ---------- やわらかい部品 ----------
@@ -129,216 +140,112 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             layoutParams = LinearLayout.LayoutParams(px(sizeDp), px(sizeDp))
         }
 
-    // ---------- リリの気づき(ひとつだけ大きく) ----------
+    // ---------- 上の吹き出し(押すとチャット画面で前の会話) ----------
 
-    /** リリの今日のまとめ: 1日の終わり(23時〜朝)だけ出す。食べた量と使ったお金を大きく、リリのひと言 */
-    private fun todaySummary() {
-        if (!prefs.careCalorie && !prefs.careMoney) return
-        if (!DaySummary.showing()) return
-        val s = DaySummary.build(a)
-        val c = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            background = round(Color.WHITE, 22)
-            setPadding(px(16), px(14), px(16), px(14))
-        }
-        c.addView(text("リリの今日のまとめ", 13f, sub, bold = true))
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(8), 0, 0) }
-        fun tile(icon: Int, color: Int, label: String, line: String, onClick: () -> Unit) = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            background = round(tint(color, 0x1A), 18)
-            setPadding(px(12), px(10), px(12), px(12))
-            setOnClickListener { onClick() }
-            pressable()
-            val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            head.addView(android.widget.ImageView(a).apply { setImageResource(icon); setColorFilter(color) }, LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(6) })
-            head.addView(text(label, 12f, sub, bold = true))
-            addView(head)
-            val body = line.substringAfter("　")
-            addView(text(body.substringBefore("（").substringBefore(" / "), 22f, ink, bold = true).apply { setPadding(0, px(6), 0, 0); maxLines = 1 })
-            addView(text(body.substringAfter(" / ", "").let { if (it.isNotEmpty()) "目標 $it" else body.substringAfter("（", "").removeSuffix("）") }, 12f, sub).apply { maxLines = 2 })
-        }
-        s.kcalLine?.let { row.addView(tile(R.drawable.ic_ms_rice_bowl_fill, 0xFFF47230.toInt(), "食べた量", it) { open(CalorieActivity::class.java) }, LinearLayout.LayoutParams(0, -2, 1f)) }
-        s.moneyLine?.let { row.addView(tile(R.drawable.ic_ms_account_balance_wallet_fill, 0xFF257DE0.toInt(), "使ったお金", it) { open(MoneyActivity::class.java) },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { if (s.kcalLine != null) marginStart = px(10) }) }
-        c.addView(row)
-        c.addView(text(s.comment, 14f, ink).apply { setPadding(px(2), px(10), 0, 0); setLineSpacing(0f, 1.15f) })
-        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
-    }
-
-    private fun highlight() {
-        // 気づきが見つかるまでは出さない(「観察中です」のような途中経過はホームに出さない)
-        val found = Insights.find(a, prefs.masterName).firstOrNull() ?: return
-        val c = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = round(0xFFFFF1D6.toInt(), 22)
-            setPadding(px(16), px(14), px(16), px(14))
-            setOnClickListener { open(InsightsActivity::class.java) }
-            pressable()
-        }
-        c.addView(iconCircle(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), 40, 22))
-        val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, 0, 0) }
-        t.addView(text("リリの気づき", 12f, sub, bold = true))
-        t.addView(text(found.line, 14f, ink).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, px(2), 0, 0) })
-        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
-    }
-
-    // ---------- リリのメモ(今の数字のシール) と リリの日記(夜11時に書く。‹ › で前の日へ) ----------
-
-    private var diaryDate: java.time.LocalDate? = null // null = おまかせ(日中は昨日、日記を書いたら今日)
-
-    private fun menu() {
-        // 今日の日記を書いたら、同じカードが日記に貼ってあるので、リリのメモは出さない
-        if (!DaySummary.written(a)) todayStickers()
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
-        diary(box)
-    }
-
-    /** リリのメモ: 今日ここまでの記録を、小さなグラフのシールで(タップでくわしく) */
-    private fun todayStickers() {
-        val page = runCatching { Diary.page(a, java.time.LocalDate.now()) }.getOrNull() ?: return
-        val outer = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            background = round(0xFFFFF7F9.toInt(), 22)
-            elevation = px(1).toFloat()
-            setPadding(px(12), px(12), px(12), px(2))
-        }
-        col.addView(outer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12); marginStart = -px(6); marginEnd = -px(6) })
-        outer.addView(text("リリのメモ", 12f, a.getColor(R.color.accent), bold = true).apply { setPadding(px(6), 0, 0, px(8)) })
-        if (page.stickers.isEmpty()) {
-            outer.addView(text("まだ記録がありません。リリに話しかけてみてくださいね", 13f, sub).apply { setPadding(px(6), 0, px(6), px(12)) })
-            return
-        }
-        DiaryUi.stickers(a, outer, page.stickers)
-    }
-
-    private fun diary(box: LinearLayout) {
-        box.removeAllViews()
-        val today = java.time.LocalDate.now()
-        // 日中は昨日の日記を開いておく(朝に読めるように)。夜11時に今日の日記を書いたら今日へ
-        val date = (diaryDate ?: if (DaySummary.written(a)) today else today.minusDays(1)).let { if (it.isAfter(today)) today else it }
-        val page = runCatching { Diary.page(a, date) }.getOrNull() ?: return
-        box.addView(DiaryUi.page(a, page, DiaryUi.Nav(
-            canPrev = date > today.minusDays(60), canNext = date < today,
-            onPrev = { diaryDate = date.minusDays(1); diary(box) },
-            onNext = { diaryDate = date.plusDays(1); diary(box) },
-            // 日付を押すと、日記のカレンダー(見た目はそのまま)
-            onTitle = { DiaryActivity.open(a, null) },
-        )), LinearLayout.LayoutParams(-1, -2))
-    }
-
-
-    /** リリからのお願い: まだの準備を、1つずつ小さく(タップで理由を見て設定) */
-    private fun requests() {
-        val items = Setup.pending(a, goSettings)
-        if (items.isEmpty()) return
-        val it = items.first()
-        val c = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = round(Color.WHITE, 22)
-            setPadding(px(14), px(12), px(8), px(12))
-            setOnClickListener { _ ->
-                android.app.AlertDialog.Builder(a).setTitle(it.title).setMessage(it.why)
-                    .setPositiveButton("設定する") { _, _ -> it.action(a) }
-                    .setNegativeButton("あとで", null)
-                    .setNeutralButton("いらない") { _, _ -> Setup.dismiss(a, it.key); refresh() }
-                    .show()
-            }
-            pressable()
-        }
-        c.addView(iconCircle(R.drawable.ic_ms_chat_fill, a.getColor(R.color.accent), 36, 20))
-        val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, px(8), 0) }
-        t.addView(text("リリからのお願い" + if (items.size > 1) "（あと${items.size - 1}つ）" else "", 12f, sub, bold = true))
-        t.addView(text(it.title, 15f, ink, bold = true).apply { maxLines = 2 })
-        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        c.addView(text("設定", 13f, Color.WHITE, bold = true).apply {
-            background = round(a.getColor(R.color.accent), 16)
-            setPadding(px(14), px(7), px(14), px(7))
-            setOnClickListener { _ -> it.action(a) }
-        })
-        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(2) })
-    }
-
-    private fun hero() {
-        // 枠のカードにしない。うすいグラデーションの上に、大きめのリリと吹き出し
-        val c = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.hero_bg)
-            setPadding(px(10), px(12), px(14), px(14))
-        }
-        col.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
-        // 会話: 前のやりとりは上に横いっぱいで、いちばん新しいリリのひと言は大きいリリのとなりに(上から古い順)
+    /** いちばん新しいリリのひと言。リリを押した時に言葉を変えられるよう、ふつうの吹き出しなら返す */
+    private fun talk(top: LinearLayout): TextView? {
         val talk = recentTalk()
         val latest = talk.lastOrNull { !it.fromUser }
-        talk.takeWhile { it !== latest }.forEach { m ->
-            if (m.text == TYPING) return@forEach
-            if (m.image.isNotEmpty()) ChatPhoto.view(a, m.image, px(180))?.let { v ->
-                c.addView(v, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); gravity = if (m.fromUser) Gravity.END else Gravity.START })
-                return@forEach
-            }
-            if (m.voice > 0 && !m.fromUser) {
-                c.addView(VoiceBubble.view(a, m).apply { background = round(Color.WHITE, 18); setPadding(px(12), px(10), px(16), px(10)) },
-                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); gravity = Gravity.START; marginEnd = px(56) })
-                return@forEach
-            }
-            c.addView(text(m.text, 15f, ink).apply {
-                background = round(if (m.fromUser) 0xFFFFD9E2.toInt() else Color.WHITE, 18)
-                setPadding(px(14), px(10), px(14), px(10))
-                setLineSpacing(0f, 1.15f)
-            }, LinearLayout.LayoutParams(-2, -2).apply {
-                topMargin = px(6); gravity = if (m.fromUser) Gravity.END else Gravity.START
-                if (m.fromUser) marginStart = px(56) else marginEnd = px(56)
-            })
+        // 送った直後は、送った言葉を小さく右に
+        if (waiting) pendingUser?.let { u ->
+            top.addView(text(u, 14f, ink).apply {
+                background = round(0xFFFFD9E2.toInt(), 16); setPadding(px(12), px(8), px(12), px(8)); maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; marginStart = px(64); topMargin = px(6) })
         }
-        val top = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val maid = heroMaid()
-        (maid.parent as? ViewGroup)?.removeView(maid)
-        top.addView(maid, LinearLayout.LayoutParams(px(132), px(180)))
-        val bubble = text(if (waiting) "…" else latest?.text ?: heroLine(), 16f, ink).apply {
-            background = round(Color.WHITE, 18)
-            elevation = px(2).toFloat()
+        val openChat = View.OnClickListener { open(ChatActivity::class.java) }
+        var plain: TextView? = null
+        val view: View = if (!waiting && latest != null && latest.voice > 0) VoiceBubble.view(a, latest, 16f).apply {
             setPadding(px(14), px(12), px(14), px(12))
+        } else text(if (waiting) "…" else latest?.text ?: heroLine(), 16f, ink).apply {
+            setPadding(px(16), px(12), px(16), px(12))
             setLineSpacing(0f, 1.2f)
+            maxLines = 5
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            plain = this
         }
-        val right = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        if (!waiting && latest != null && latest.voice > 0) right.addView(VoiceBubble.view(a, latest, 16f).apply {
-            background = round(Color.WHITE, 18)
-            elevation = px(2).toFloat()
-            setPadding(px(12), px(12), px(14), px(12))
-        }) else right.addView(bubble)
+        view.background = round(Color.WHITE, 20)
+        view.elevation = px(2).toFloat()
+        view.setOnClickListener(openChat)
+        top.addView(view, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6); marginEnd = px(48) })
         // 記録をたずねられた時は、返事の下にグラフのカード
         val asked = if (latest != null && !waiting) talk.lastOrNull { it.fromUser && it.time <= latest.time } else null
         asked?.let { ChatChart.kindOf(it.text) }?.let { kind ->
-            // 「昨日の〜」のように、ここ最近の会話で話していた日の分を出す
             val recent = talk.filter { it.fromUser && it.time <= asked.time && asked.time - it.time < 30 * 60_000L }.takeLast(4).reversed().map { it.text }
-            runCatching { ChatChart.card(a, kind, ChatChart.dateOf(recent)) }.getOrNull()?.let { right.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }) }
+            runCatching { ChatChart.card(a, kind, ChatChart.dateOf(recent)) }.getOrNull()?.let {
+                top.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8); marginEnd = px(72) })
+            }
         }
-        // さっきつけた記録を取り消す
+        // 下の小さな文字: さっきの記録を取り消す / 前の会話を見る
+        val links = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(6), px(4), 0, 0) }
         val undo = lastUndo
-        if (undo != null && latest != null && latest.time == lastUndoAt && !waiting) right.addView(text("取り消す", 13f, sub).apply {
-            gravity = Gravity.END; setPadding(0, px(6), px(6), 0)
+        if (undo != null && latest != null && latest.time == lastUndoAt && !waiting) links.addView(text("取り消す", 13f, sub, bold = true).apply {
+            setPadding(0, px(4), px(16), px(4))
             setOnClickListener {
                 runCatching { undo() }
                 lastUndo = null
                 ChatStore(a).add(ChatMessage(false, "取り消しました！", System.currentTimeMillis()))
                 refresh()
             }
-        }, LinearLayout.LayoutParams(-1, -2))
-        top.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(2) })
-        c.addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
+        })
+        links.addView(text("前の会話を見る ›", 12f, sub).apply { setPadding(0, px(4), 0, px(4)); setOnClickListener(openChat) })
+        top.addView(links)
+        return plain
+    }
+
+    // ---------- 右の丸いボタン ----------
+
+    private fun sideButtons(): View {
+        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        fun button(icon: Int, color: Int, label: String, dot: Boolean = false, long: (() -> Unit)? = null, onClick: () -> Unit) {
+            val b = android.widget.FrameLayout(a)
+            b.addView(android.widget.ImageView(a).apply {
+                setImageResource(icon); setColorFilter(Color.WHITE)
+                background = circle(color); elevation = px(4).toFloat()
+                setPadding(px(14), px(14), px(14), px(14))
+                contentDescription = label
+            }, android.widget.FrameLayout.LayoutParams(px(56), px(56)))
+            if (dot) b.addView(View(a).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFFE53950.toInt()); setStroke(px(2), Color.WHITE)
+                }
+                elevation = px(5).toFloat()
+            }, android.widget.FrameLayout.LayoutParams(px(16), px(16), Gravity.END or Gravity.TOP))
+            val item = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(px(2), px(4), px(2), px(4))
+                addView(b, LinearLayout.LayoutParams(px(60), px(60)))
+                addView(text(label, 11f, ink, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, px(2), 0, 0) })
+                setOnClickListener { onClick() }
+                long?.let { f -> setOnLongClickListener { f(); true } }
+                pressable()
+            }
+            c.addView(item, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6) })
+        }
+        button(R.drawable.ic_ms_edit_note_fill, 0xFFF47230.toInt(), "今日のメモ") { showSheet("memo") }
+        button(R.drawable.ic_ms_menu_book_fill, a.getColor(R.color.accent), "リリの日記", dot = diaryNew()) { showSheet("diary") }
+        // 気づきが見つかるまでは出さない(「観察中です」のような途中経過は出さない)
+        if (runCatching { Insights.find(a, prefs.masterName) }.getOrDefault(emptyList()).isNotEmpty())
+            button(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), "気づき") { showSheet("insight") }
+        button(R.drawable.ic_ms_room_service, a.getColor(R.color.navy), "記録する", long = { (a as? MainActivity)?.startVoice() }) {
+            (a as? MainActivity)?.openRecordMenu()
+        }
+        return c
+    }
+
+    // ---------- 下の入力欄(ここに打てば、リリがその場で記録して返事する) ----------
+
+    private fun inputArea(): View {
+        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, px(12), px(10)) }
         val running = OverlayService.isRunning
         c.addView(text(if (running) "ホーム画面にいます" else "ホーム画面に呼ぶ", 12f, if (running) Color.parseColor("#2E8B57") else sub, bold = !running).apply {
-            setPadding(px(8), px(2), px(4), px(2))
+            setPadding(px(8), px(4), px(8), px(6))
             setOnClickListener { toggleOverlay() }
         })
-        // ホームの会話の入力欄: ここに打てば、リリがその場で記録して返事する(チャット画面に移らない)
-        val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(4), px(8), 0, 0) }
+        val inputRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         inputRow.addView(android.widget.ImageView(a).apply {
             setImageResource(R.drawable.ic_ms_photo_camera_fill); setColorFilter(a.getColor(R.color.accent))
-            background = circle(Color.WHITE); setPadding(px(12), px(12), px(12), px(12))
+            background = circle(Color.WHITE); elevation = px(1).toFloat(); setPadding(px(12), px(12), px(12), px(12))
             contentDescription = "写真をリリにわたす"
             setOnClickListener { (a as? MainActivity)?.takeHomePhoto() }
         }, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(8) })
@@ -349,6 +256,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             setTextColor(ink)
             setHintTextColor(sub)
             background = round(Color.WHITE, 22)
+            elevation = px(1).toFloat()
             setPadding(px(16), px(10), px(16), px(10))
             maxLines = 3
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
@@ -371,14 +279,162 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             pressable()
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
         c.addView(inputRow)
-        c.addView(text("チャット画面でゆっくり話す ›", 12f, sub).apply {
-            gravity = Gravity.END; setPadding(0, px(8), px(6), 0)
-            setOnClickListener { open(ChatActivity::class.java) }
-        }, LinearLayout.LayoutParams(-1, -2))
-        maid.setOnClickListener {
-            (maid as MaidBody).react()
-            bubble.text = MochiLines.random(prefs.masterName)
+        return c
+    }
+
+    // ---------- 下から半分だけ出てくるパネル(下にスワイプか、外を押すと閉じる) ----------
+
+    private var openSheet: String? = null
+    private var sheetViews: Pair<View, View>? = null
+
+    /** 今日の日記が書けていて、まだ開いていない(日記のボタンに赤い点) */
+    private fun diaryNew(): Boolean {
+        if (!DaySummary.written(a)) return false
+        return a.getSharedPreferences("mochi_home", 0).getString("diary_seen", "") != LocalDate.now().toString()
+    }
+
+    private fun showSheet(kind: String, animate: Boolean = true) {
+        sheetViews?.let { (d, s) -> root.removeView(d); root.removeView(s) }
+        openSheet = kind
+        if (kind == "diary" && DaySummary.written(a)) a.getSharedPreferences("mochi_home", 0).edit().putString("diary_seen", LocalDate.now().toString()).apply()
+        val dim = View(a).apply { setBackgroundColor(0x59281E2D); setOnClickListener { closeSheet() } }
+        val h = if (root.height > 0) (root.height * 0.66f).toInt() else px(470)
+        val sheet = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                val r = px(24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+            elevation = px(16).toFloat()
+            isClickable = true
         }
+        // つまみ + 見出し(ここを下にスワイプで閉じる)
+        val head = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(18), px(10), px(18), px(4)) }
+        head.addView(View(a).apply { background = round(0xFFDDD3D6.toInt(), 2) }, LinearLayout.LayoutParams(px(40), px(4)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        val title = when (kind) { "memo" -> "今日のメモ"; "diary" -> "リリの日記"; else -> "リリの気づき" }
+        head.addView(text(title, 16f, a.getColor(R.color.accent), bold = true).apply { setPadding(0, px(12), 0, 0) })
+        sheet.addView(head)
+        var startY = 0f
+        head.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> startY = e.rawY
+                android.view.MotionEvent.ACTION_MOVE -> sheet.translationY = (e.rawY - startY).coerceAtLeast(0f)
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    if (e.rawY - startY > px(70)) closeSheet() else sheet.animate().translationY(0f).setDuration(150).start()
+            }
+            true
+        }
+        val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(4), px(12), px(20)) }
+        sheet.addView(ScrollView(a).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        when (kind) {
+            "memo" -> todayStickers(body)
+            "diary" -> diary(body)
+            else -> insights(body)
+        }
+        root.addView(dim, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(sheet, android.widget.FrameLayout.LayoutParams(-1, h, Gravity.BOTTOM))
+        sheetViews = dim to sheet
+        if (animate) {
+            sheet.translationY = h.toFloat()
+            sheet.animate().translationY(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            dim.alpha = 0f
+            dim.animate().alpha(1f).setDuration(220).start()
+        }
+    }
+
+    /** パネルを閉じる(開いていなければ false) */
+    fun closeSheet(): Boolean {
+        val (dim, sheet) = sheetViews ?: return false
+        openSheet = null
+        sheetViews = null
+        dim.animate().alpha(0f).setDuration(180).start()
+        sheet.animate().translationY(sheet.height.toFloat().coerceAtLeast(px(400).toFloat())).setDuration(180).withEndAction {
+            root.removeView(dim); root.removeView(sheet)
+            refresh() // 日記の赤い点を消す
+        }.start()
+        return true
+    }
+
+    // ---------- パネルの中身 ----------
+
+    private var diaryDate: java.time.LocalDate? = null // null = おまかせ(日中は昨日、日記を書いたら今日)
+
+    /** 今日のメモ: 今日ここまでの記録を、小さなグラフのシールで(タップでくわしく) */
+    private fun todayStickers(box: LinearLayout) {
+        val page = runCatching { Diary.page(a, java.time.LocalDate.now()) }.getOrNull()
+        if (page == null || page.stickers.isEmpty()) {
+            box.addView(text("まだ記録がありません。リリに話しかけてみてくださいね", 14f, sub).apply { setPadding(px(6), px(8), px(6), px(12)) })
+            return
+        }
+        DiaryUi.stickers(a, box, page.stickers)
+    }
+
+    private fun diary(box: LinearLayout) {
+        box.removeAllViews()
+        val today = java.time.LocalDate.now()
+        // 日中は昨日の日記を開いておく(朝に読めるように)。夜11時に今日の日記を書いたら今日へ
+        val date = (diaryDate ?: if (DaySummary.written(a)) today else today.minusDays(1)).let { if (it.isAfter(today)) today else it }
+        val page = runCatching { Diary.page(a, date) }.getOrNull() ?: return
+        box.addView(DiaryUi.page(a, page, DiaryUi.Nav(
+            canPrev = date > today.minusDays(60), canNext = date < today,
+            onPrev = { diaryDate = date.minusDays(1); diary(box) },
+            onNext = { diaryDate = date.plusDays(1); diary(box) },
+            // 日付を押すと、日記のカレンダー(見た目はそのまま)
+            onTitle = { DiaryActivity.open(a, null) },
+        )), LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun insights(box: LinearLayout) {
+        val found = runCatching { Insights.find(a, prefs.masterName) }.getOrDefault(emptyList()).take(3)
+        for (f in found) {
+            val c = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = round(0xFFFFF1D6.toInt(), 20)
+                setPadding(px(14), px(12), px(14), px(12))
+                setOnClickListener { open(InsightsActivity::class.java) }
+            }
+            c.addView(iconCircle(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), 36, 20))
+            c.addView(text(f.line, 14f, ink).apply { setPadding(px(12), 0, 0, 0); setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(0, -2, 1f))
+            box.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        }
+        box.addView(text("気づきをもっと見る ›", 13f, a.getColor(R.color.accent), bold = true).apply {
+            gravity = Gravity.END; setPadding(0, px(12), px(6), 0)
+            setOnClickListener { open(InsightsActivity::class.java) }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** リリからのお願い: まだの準備を、1つずつ小さく(タップで理由を見て設定) */
+    private fun requests(parent: LinearLayout) {
+        val items = Setup.pending(a, goSettings)
+        if (items.isEmpty()) return
+        val it = items.first()
+        val c = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(Color.WHITE, 22)
+            setPadding(px(14), px(10), px(8), px(10))
+            setOnClickListener { _ ->
+                android.app.AlertDialog.Builder(a).setTitle(it.title).setMessage(it.why)
+                    .setPositiveButton("設定する") { _, _ -> it.action(a) }
+                    .setNegativeButton("あとで", null)
+                    .setNeutralButton("いらない") { _, _ -> Setup.dismiss(a, it.key); refresh() }
+                    .show()
+            }
+            pressable()
+        }
+        c.addView(iconCircle(R.drawable.ic_ms_chat_fill, a.getColor(R.color.accent), 32, 18))
+        val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(8), 0) }
+        t.addView(text("リリからのお願い" + if (items.size > 1) "（あと${items.size - 1}つ）" else "", 11f, sub, bold = true))
+        t.addView(text(it.title, 14f, ink, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(text("設定", 13f, Color.WHITE, bold = true).apply {
+            background = round(a.getColor(R.color.accent), 16)
+            setPadding(px(14), px(7), px(14), px(7))
+            setOnClickListener { _ -> it.action(a) }
+        })
+        parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
     }
 
     // ホームのリリは 1 つだけ作って使い回す(更新のたびに 3D を読み込み直さない)
