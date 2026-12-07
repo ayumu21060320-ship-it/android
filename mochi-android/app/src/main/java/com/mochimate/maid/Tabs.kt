@@ -90,6 +90,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     /** キーボードを閉じている時の、いちばん高いホームの高さ */
     private var fullH = 0
     private var kbOpen = false
+    /** キーボードが出ている時の、ホームの高さ */
+    private var kbH = 0
     private var side: View? = null
 
     /** リリはキーボードを閉じた時の大きさのまま(キーボードを出すと、下のほうが入力欄にかくれるだけ) */
@@ -110,13 +112,20 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var chatBox: View? = null
     private val sky by lazy { SkyView(a) }
 
-    /** 会話の欄: リリのあごのあたり(高さの 36%)から入力欄の上まで。キーボードの間は上から */
+    /** 会話の欄: リリのあごのあたり(高さの 36%)から入力欄の上まで。
+     *  キーボードの間は LINE みたいに全体を持ち上げる(リリは顔が上に来るところまで、会話はそのあごの下から) */
     private fun chatParams() = android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.TOP).apply {
         val h = if (fullH > 0) fullH else if (root.height > 0) root.height else a.resources.displayMetrics.heightPixels - px(120)
-        topMargin = if (kbOpen) px(8) else (h * 0.36f).toInt()
+        topMargin = if (kbOpen) ((h * chinAt()) - maidLift()).toInt().coerceAtLeast(px(8)) else (h * 0.36f).toInt()
         bottomMargin = chatBottom()
-        // キーボードの間は会話が上まで来るので、リリの顔の右側だけを使う(リリは動かさない)
-        if (kbOpen) marginStart = (screenW * 0.08f).toInt()
+    }
+    /** リリの髪のてっぺん・あごが、ホームの高さのどのへんにあるか(3D と静止画で少しちがう) */
+    private fun hairAt() = if (heroView is Maid3DView) 0.17f else 0.19f
+    private fun chinAt() = if (heroView is Maid3DView) 0.43f else 0.41f
+    /** キーボードの間、リリを持ち上げる量(顔が上に来るところまで。キーボードの高さよりは上げない) */
+    private fun maidLift(): Float {
+        if (!kbOpen || fullH <= 0) return 0f
+        return (fullH * hairAt()).coerceAtMost((fullH - kbH).toFloat()).coerceAtLeast(0f)
     }
 
     init {
@@ -124,19 +133,22 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             val h = bottom - top
             if (h <= 0) return@addOnLayoutChangeListener
             val open = fullH > 0 && h < fullH * 0.85f
-            if (!open && h > fullH) {
+            // キーボードを閉じた直後(下のタブがまだ出ていない間)の高さでは大きさを変えない
+            if (!open && !kbOpen && h > fullH) {
                 fullH = h
                 root.post {
                     heroView?.let { if (it.parent === root) it.layoutParams = maidParams() }
                     if (!kbOpen) chatBox?.layoutParams = chatParams()
                 }
             }
+            if (open) kbH = h
             if (open != kbOpen) {
                 kbOpen = open
                 // キーボードの間は、右のボタンと下のタブをしまって、リリと会話だけに
                 root.post {
                     side?.visibility = if (open) View.GONE else View.VISIBLE
                     chatBox?.layoutParams = chatParams()
+                    heroView?.animate()?.translationY(-maidLift())?.setDuration(160)?.start()
                     (a as? MainActivity)?.showNav(!open)
                 }
             }
@@ -160,6 +172,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val maid = heroMaid()
         (maid.parent as? ViewGroup)?.removeView(maid)
         root.addView(maid, maidParams())
+        maid.translationY = -maidLift()
         // 上: お願い(横いっぱい) → 右上にボタン
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
         root.addView(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
@@ -188,6 +201,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         chatCol.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // いちばん新しい会話が見えるように、下までスクロールしておく
         older.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
+        // キーボードで会話の欄が低くなった時も、いちばん新しいところを見せる
+        scroll.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) scroll.post { scroll.scrollTo(0, older.height) } }
         val now = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         chatCol.addView(now, LinearLayout.LayoutParams(-1, -2))
         val bubble = talk(older, now)
