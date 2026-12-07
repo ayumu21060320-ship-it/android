@@ -57,9 +57,71 @@ open class MochiActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         bar = b
         root.addView(b, LinearLayout.LayoutParams(-1, px(56)))
+        takeNote()?.let { root.addView(noteStrip(it), LinearLayout.LayoutParams(-1, -2)) }
         root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         super.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         Icons.watch(root)
+    }
+
+    /** ふりかえりのカードから来た時: リリのひと言と「この話をリリとする」を上に出す */
+    class ReviewNote(val talk: String, val opener: String?, val face: Int, val at: Long = android.os.SystemClock.elapsedRealtime())
+
+    companion object {
+        /** 次にひらく画面に持っていくひと言(ひらいたら消す) */
+        @JvmStatic var pending: ReviewNote? = null
+    }
+
+    private fun takeNote(): ReviewNote? {
+        val n = pending ?: return null
+        pending = null
+        return n.takeIf { android.os.SystemClock.elapsedRealtime() - it.at < 5000 }
+    }
+
+    private fun noteStrip(n: ReviewNote): View {
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFFFE3EA.toInt(), 0xFFFFF1E6.toInt()))
+            setPadding(0, 0, px(12), px(10))
+        }
+        // リリの顔(上半身の絵の上のほう)
+        val face = object : android.widget.ImageView(this) {
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                val dr = drawable ?: return
+                val sc = w * 1.35f / dr.intrinsicWidth
+                imageMatrix = android.graphics.Matrix().apply { setScale(sc, sc); postTranslate(-w * 0.2f, -px(2).toFloat()) }
+            }
+        }.apply {
+            setImageResource(when (n.face) { 1 -> R.drawable.lili_still_happy; -1 -> R.drawable.lili_still_surprised; else -> R.drawable.lili_still })
+            scaleType = android.widget.ImageView.ScaleType.MATRIX
+        }
+        strip.addView(face, LinearLayout.LayoutParams(px(96), px(118)))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        col.addView(TextView(this).apply {
+            text = n.talk; textSize = 14f; setTextColor(getColor(R.color.ink)); setLineSpacing(0f, 1.25f)
+            runCatching { typeface = resources.getFont(R.font.klee_one) }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE)
+                val b = px(16).toFloat(); val s = px(4).toFloat()
+                cornerRadii = floatArrayOf(b, b, b, b, b, b, s, s)
+            }
+            setPadding(px(12), px(9), px(12), px(9))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        n.opener?.let { line ->
+            col.addView(TextView(this).apply {
+                text = "💬 この話をリリとする"; textSize = 13f; setTextColor(android.graphics.Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = px(20).toFloat(); setColor(getColor(R.color.accent)) }
+                setPadding(px(14), px(7), px(14), px(7))
+                setOnClickListener {
+                    startActivity(android.content.Intent(this@MochiActivity, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_TALK_LINE, line)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    finish()
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8) })
+        }
+        strip.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        return strip
     }
 
     /** バーの右に小さなボタンを置く */

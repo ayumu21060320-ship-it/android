@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -22,7 +23,7 @@ import kotlin.math.roundToInt
  * カードを選ぶと、リリがグラフを見せながら話してくれて、次のおすすめも出してくれる。
  * 数字はリリが言うことも含めて、本当の記録だけから作る(ない記録のことは言わない)。
  */
-class HealthTab(a: Activity) : TabUi(a) {
+class HealthTab(a: Activity, private val lend: () -> Maid3DView? = { null }) : TabUi(a) {
 
     private val root = FrameLayout(a).apply {
         background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -67,7 +68,7 @@ class HealthTab(a: Activity) : TabUi(a) {
         val rec = if (cur == null) ranked.firstOrNull { !it.empty } ?: data.firstOrNull() else null
         // 左上のリリ(上半身)。ほめる時はにこにこ、心配な時はおどろいた顔
         val face = (cur ?: rec?.takeIf { it.score > 0 })?.face ?: 0
-        root.addView(liliView(face), FrameLayout.LayoutParams(px(200), px(330)).apply { marginStart = -px(40); topMargin = -px(6) })
+        addLili(face, if (cur == null) 172 else 206)
 
         if (cur == null) {
             // おすすめのセリフは、本当におすすめする理由がある時だけ
@@ -108,6 +109,24 @@ class HealthTab(a: Activity) : TabUi(a) {
 
     // ---------- 部品 ----------
 
+    /** 左上のリリ。ホームの3Dのリリを連れてきて、上半身だけ見せる(下はカードの上で切る)。
+     *  3D が使えない時は、今までどおりの絵 */
+    private fun addLili(face: Int, topDp: Int) {
+        val m = runCatching { lend() }.getOrNull()
+        if (m == null) {
+            root.addView(liliView(face), FrameLayout.LayoutParams(px(200), px(330)).apply { marginStart = -px(40); topMargin = -px(6) })
+            return
+        }
+        val clip = FrameLayout(a).apply { clipChildren = true }
+        (m.parent as? ViewGroup)?.removeView(m)
+        m.translationY = 0f
+        // 3D は下の120dpぶん余分に描くので、その上の 316dp に髪から太ももまでが入る(顔は上 5%〜41%)。胸のあたりでカードが始まる
+        clip.addView(m, FrameLayout.LayoutParams(px(230), px(436)).apply { marginStart = -px(48); topMargin = -px(16) })
+        m.setOnClickListener { m.react() }
+        root.addView(clip, FrameLayout.LayoutParams(-1, px(topDp)))
+        if (face != 0) m.post { m.react() }
+    }
+
     private fun liliView(face: Int) = object : ImageView(a) {
         // 上半身が見えるように、横幅に合わせて上から
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -139,8 +158,13 @@ class HealthTab(a: Activity) : TabUi(a) {
         setColor(0xF7FFFFFF.toInt()); cornerRadius = px(16).toFloat(); setStroke(px(width), stroke)
     }
 
+    /** カードを押したら、すぐくわしい画面へ(リリのひと言と「この話をリリとする」もいっしょに持っていく) */
     private fun open(it: Item) {
         it.direct?.let { f -> f(); return }
+        it.go?.let { g ->
+            MochiActivity.pending = MochiActivity.ReviewNote(it.talk ?: "${it.label}の記録ですよ。", it.opener, it.face)
+            g(); return
+        }
         showing = it.key; draw()
     }
 

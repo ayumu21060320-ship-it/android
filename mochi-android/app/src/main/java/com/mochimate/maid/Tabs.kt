@@ -597,6 +597,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         return v
     }
 
+    /** ふりかえりタブに、同じ3Dのリリを貸す(ホームに戻ると refresh で連れ戻す)。3D でない時は null */
+    fun lendMaid(): Maid3DView? = heroMaid() as? Maid3DView
+
     fun release() {
         (heroView as? Maid3DView)?.release()
         heroView = null

@@ -271,7 +271,12 @@ class MainActivity : Activity() {
 
     /** 手帳の画面の「リリに伝える」から来た時: ホームの入力欄を開く */
     private fun handleTalkIntent() {
-        if (intent?.getBooleanExtra(EXTRA_TALK, false) != true || !::homeTab.isInitialized) return
+        if (!::homeTab.isInitialized) return
+        intent?.getStringExtra(EXTRA_TALK_LINE)?.let { line ->
+            intent.removeExtra(EXTRA_TALK_LINE)
+            talkAbout(line); return
+        }
+        if (intent?.getBooleanExtra(EXTRA_TALK, false) != true) return
         intent.removeExtra(EXTRA_TALK)
         showTab(0)
         homeTab.focusInput()
@@ -310,7 +315,7 @@ class MainActivity : Activity() {
     private fun setupShell() {
         val content = findViewById<android.widget.FrameLayout>(R.id.tabContent)
         homeTab = HomeTab(this) { showTab(3) }
-        healthTab = HealthTab(this)
+        healthTab = HealthTab(this) { homeTab.lendMaid() }
         moneyTab = MoneyTab(this)
         settingsView = layoutInflater.inflate(R.layout.activity_main, content, false)
         for (v in listOf(homeTab.view, healthTab.view, moneyTab.view, settingsView)) {
@@ -673,6 +678,8 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_TALK = "talk"
+        /** この一言からリリと話しはじめる(ふりかえりの「この話をリリとする」) */
+        const val EXTRA_TALK_LINE = "talk_line"
         private const val REQ_HOME_PHOTO = 7701
         private const val REQ_HOME_PICK = 7702
 
