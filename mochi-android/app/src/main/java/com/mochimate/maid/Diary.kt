@@ -79,7 +79,8 @@ object Diary {
         o.getString("t") to Mood.valueOf(o.getString("m"))
     }.getOrNull()
 
-    fun page(c: Context, date: LocalDate): Page {
+    /** useSaved = false の時は、保存してある文章を使わず、今の記録から書き直す(夜に日記を書く時) */
+    fun page(c: Context, date: LocalDate, useSaved: Boolean = true): Page {
         val p = Prefs(c)
         val name = p.masterName
         val today = date == LocalDate.now()
@@ -199,7 +200,7 @@ object Diary {
         val text = lines.take(6).joinToString("") { if (it.last() in "。！？♪") it else "$it。" }
         val mood = when { worry >= 2 -> Mood.WORRIED; good >= worry -> Mood.HAPPY; else -> Mood.NORMAL }
         // 夜に書いて保存した日記があれば、その文章と顔のまま(グラフの付箋は記録から)
-        saved(c, date)?.let { (t, m) -> if (!draft) return Page(date, t, m, picked, false, timeline = timeline(c, date)) }
+        if (useSaved) saved(c, date)?.let { (t, m) -> if (!draft) return Page(date, t, m, picked, false, timeline = timeline(c, date)) }
         return Page(date, text, mood, picked, draft, lines.take(6), timeline(c, date))
     }
 }

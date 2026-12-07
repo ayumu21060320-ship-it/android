@@ -87,12 +87,13 @@ object DaySummary {
         // スマホが眠っていてお知らせが0時をすぎて届いた時は、その前の日(書くはずだった日)の日記にする
         val now = LocalDateTime.now()
         val day = if (now.hour < 4) now.toLocalDate().minusDays(1) else now.toLocalDate()
-        if (sp(c).getString("sent", "") == day.toString()) return
-        sp(c).edit().putString("sent", day.toString()).apply()
+        // (前は 0時すぎに届いた時に、まちがった日付で「書いた」と残っていたので、別の名前で覚える)
+        if (sp(c).getString("sent_day", "") == day.toString()) return
+        sp(c).edit().putString("sent_day", day.toString()).apply()
         val s = build(c, day)
         val late = day != now.toLocalDate()
         // 今日のまとめは、リリの日記として届ける
-        val page = runCatching { Diary.page(c, day).also { Diary.save(c, it) } }.getOrNull()
+        val page = runCatching { Diary.page(c, day, useSaved = false).also { Diary.save(c, it) } }.getOrNull()
         val diary = page?.text ?: s.text
         // 会話には、日記を1つの長い文で貼らずに、短い吹き出しに分けて話しかける
         val at = System.currentTimeMillis()
@@ -134,9 +135,9 @@ object DaySummary {
 
     private fun sp(c: Context) = c.getSharedPreferences("mochi_day_summary", Context.MODE_PRIVATE)
 
-    /** 今日の日記をもう書いたか(23時のお知らせが出た・または23時を過ぎた) */
+    /** 今日の日記をもう書いたか(23時を過ぎた。お知らせがおくれて0時すぎに届いても、それは前の日の日記) */
     fun written(c: Context, now: LocalDateTime = LocalDateTime.now()): Boolean =
-        now.hour >= HOUR || sp(c).getString("sent", "") == now.toLocalDate().toString()
+        now.hour >= HOUR
 
     /** ホームにまとめを出す時間か(23時台だけ。0時を過ぎたら消す) */
     fun showing(now: LocalDateTime = LocalDateTime.now()) = now.hour == HOUR
