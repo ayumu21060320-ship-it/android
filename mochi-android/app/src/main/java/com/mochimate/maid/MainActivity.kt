@@ -463,6 +463,9 @@ class MainActivity : Activity() {
         Icons.decorate(findViewById(R.id.bottomNav))
     }
 
+    /** 3D のリリを作り直す時(止められた後) */
+    fun maidBack() { if (isOn && current in 0..2) refreshTab() }
+
     private fun refreshTab() {
         if (!::homeTab.isInitialized) return
         when (current) {

@@ -193,7 +193,7 @@ class OverlayService : Service() {
     private fun showMochi() {
         // ホーム画面のメイドさんは 3D のリリ。3D が出せないスマホだけ、リリの絵(MochiView)で代わりに出す
         // アプリを開いている間は 3D を片付けておく(アプリの中のリリとふたり分でメモリが足りなくならないように)
-        val use3d = !(hidden && appVisible) && Maid3D.allowed(this)
+        val use3d = !(hidden && appVisible) && Maid3D.allowed(this) && System.currentTimeMillis() >= stillUntil
         val view: View = if (use3d) Maid3DView(this) { fallbackTo2D() } else LiliStillView(this)
         (view as MaidBody).setBodyScale(prefs.maidScale)
         val (sw, sh) = screenSize()
@@ -323,12 +323,21 @@ class OverlayService : Service() {
     }
 
     /** 3D が出せなかった時は、2D の絵のメイドさんに入れ替える */
+    /** 何度も止められた時、この時刻までは絵で出す */
+    private var stillUntil = 0L
+
     private fun fallbackTo2D() {
         val m3 = mochi as? Maid3DView ?: return
         // 裏側が止められただけなら、3D のまま作り直す
-        val again = m3.killed && Maid3D.killedOnce()
-        Maid3D.note(this, "ホーム画面: ${m3.why.ifBlank { "理由不明" }}" + if (again) " → 作り直し" else " → 絵に切り替え")
-        if (again) { swapBody(); return }
+        if (m3.killed) {
+            // 裏側が止められただけなら、「絵にする」とは覚えない。少し待って 3D で作り直す(何度も続く時は、しばらく絵で)
+            val again = Maid3D.killedOnce("overlay")
+            Maid3D.note(this, "ホーム画面: ${m3.why}" + if (again) " → 少し待って作り直し" else " → しばらく絵で")
+            if (!again) { stillUntil = System.currentTimeMillis() + 5 * 60_000; swapBody(); return }
+            handler.postDelayed({ if (mochi === m3) swapBody() }, 1500)
+            return
+        }
+        Maid3D.note(this, "ホーム画面: ${m3.why.ifBlank { "理由不明" }} → 絵に切り替え")
         android.util.Log.w("MochiOverlay", "3D maid failed; falling back to 2D")
         prefs.maid3dFailed = true
         swapBody()

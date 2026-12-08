@@ -584,34 +584,41 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private var heroView: View? = null
 
     private fun heroMaid(): View {
-        heroView?.let { SharedMaid.rebase(a); return it }
+        heroView?.let {
+            // 一時的に絵で出していた時は、3D に戻す(本当に 3D が動かないスマホなら絵のまま)
+            if (it is Maid3DView || !Maid3D.allowed(a)) { SharedMaid.rebase(a); return it }
+            (it.parent as? ViewGroup)?.removeView(it)
+            heroView = null
+        }
         val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(SharedMaid.wrap(a), card = true, belowDp = MAID_BOTTOM) {
-            // 3D が出せない時は、リリの絵に差し替える
             val old = heroView as? Maid3DView ?: return@Maid3DView
             heroView = null
             SharedMaid.register(null)
             val parent = old.parent as? ViewGroup
-            // 裏側が止められただけ(アプリを閉じた時など)は、絵にしない。
-            // アプリが前に出ていない時は作り直さずに片付けて、次に開いた時に新しく作る(閉じかけで作ると、またすぐ止められる)
-            val shown = (a as? MainActivity)?.isOn == true && !a.isFinishing && !a.isDestroyed
-            if (old.killed && !shown) {
-                Maid3D.note(a, "アプリの中: ${old.why} → 次に開いた時に作り直し")
-                if (parent is LiliFace) parent.showFallback() else parent?.removeView(old)
-                old.release()
-                return@Maid3DView
-            }
-            // 開いている間に止められた時は、作り直す(10分に3回まで)。本当に動かない時だけ、次からも絵で出す
-            val again = old.killed && Maid3D.killedOnce()
-            if (!again) Prefs(a).maid3dFailed = true
-            Maid3D.note(a, "アプリの中: ${old.why.ifBlank { "理由不明" }}" + if (again) " → 作り直し" else " → 絵に切り替え")
-            // ほかの画面に連れて行かれている時は、その画面の絵に切り替えるだけ
-            if (parent is LiliFace) { parent.showFallback(); old.release(); return@Maid3DView }
             val i = parent?.indexOfChild(old) ?: -1
             val lp = old.layoutParams
-            parent?.removeView(old)
+            if (parent is LiliFace) parent.showFallback() else parent?.removeView(old)
             old.release()
-            val still = heroMaid()
-            if (parent != null && i >= 0) parent.addView(still, i, lp)
+            if (old.killed) {
+                // 裏側がスマホに止められただけ(このスマホで 3D が動かないのではない)。「絵にする」とは覚えない。
+                // 開いている間なら少し待って作り直す(1分に5回まで)。それ以外は、次に開いた時(onResume)に作り直す
+                val shown = (a as? MainActivity)?.isOn == true && !a.isFinishing && !a.isDestroyed
+                val retry = shown && Maid3D.killedOnce("app")
+                Maid3D.note(a, "アプリの中: ${old.why}" + if (retry) " → 少し待って作り直し" else " → 次に開いた時に作り直し")
+                if (retry) root.postDelayed({ if (heroView == null || heroView !is Maid3DView) (a as? MainActivity)?.maidBack() }, 1200)
+                else if (shown && parent != null && parent !is LiliFace && i >= 0) {
+                    // 何度も止められる時は、今だけ絵で出しておく
+                    val still = MochiView(a)
+                    heroView = still
+                    parent.addView(still, i, lp)
+                }
+                return@Maid3DView
+            }
+            // 本当に動かなかった時(落ちた・読み込めない)だけ、次からも絵で出す
+            Prefs(a).maid3dFailed = true
+            Maid3D.note(a, "アプリの中: ${old.why.ifBlank { "理由不明" }} → 絵に切り替え")
+            if (parent == null || parent is LiliFace || i < 0) return@Maid3DView
+            parent.addView(heroMaid(), i, lp)
         }
         heroView = v
         SharedMaid.register(v as? Maid3DView)
@@ -622,7 +629,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun lendMaid(): Maid3DView? = heroMaid() as? Maid3DView
 
     /** 3D のリリを片付けたまま(次に開いた時に作り直す) */
-    fun maidLost() = heroView == null
+    fun maidLost() = heroView !is Maid3DView && Maid3D.allowed(a)
 
     fun release() {
         (heroView as? Maid3DView)?.release()

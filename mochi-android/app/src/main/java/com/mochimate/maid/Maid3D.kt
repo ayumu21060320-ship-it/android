@@ -32,14 +32,15 @@ object Maid3D {
         p.maid3dLog = (listOf("$t $what") + p.maid3dLog.lines().filter { it.isNotBlank() }).take(5).joinToString("\n")
     }
 
-    private val kills = ArrayList<Long>()
+    private val kills = HashMap<String, ArrayList<Long>>()
 
-    /** 3D を描く裏側がスマホに止められた(アプリを閉じた時など)。10分に3回までは作り直してよい(true) */
-    fun killedOnce(): Boolean {
+    /** 3D を描く裏側がスマホに止められた。1分に5回までは作り直してよい(true)。which: "app" / "overlay" */
+    fun killedOnce(which: String): Boolean {
         val now = System.currentTimeMillis()
-        kills.removeAll { now - it > 600_000 }
-        kills += now
-        return kills.size <= 3
+        val l = kills.getOrPut(which) { ArrayList() }
+        l.removeAll { now - it > 60_000 }
+        l += now
+        return l.size <= 5
     }
 
     fun loadingStarted(c: Context) { Prefs(c).maid3dLoading = true }
