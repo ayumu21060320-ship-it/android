@@ -588,13 +588,22 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(SharedMaid.wrap(a), card = true, belowDp = MAID_BOTTOM) {
             // 3D が出せない時は、リリの絵に差し替える
             val old = heroView as? Maid3DView ?: return@Maid3DView
-            // 裏側が止められただけなら、作り直す(絵にはしない)。本当に動かない時だけ、次からも絵で出す
-            val again = old.killed && Maid3D.killedOnce()
-            if (!again) Prefs(a).maid3dFailed = true
-            Maid3D.note(a, "アプリの中: ${old.why.ifBlank { "理由不明" }}" + if (again) " → 作り直し" else " → 絵に切り替え")
             heroView = null
             SharedMaid.register(null)
             val parent = old.parent as? ViewGroup
+            // 裏側が止められただけ(アプリを閉じた時など)は、絵にしない。
+            // アプリが前に出ていない時は作り直さずに片付けて、次に開いた時に新しく作る(閉じかけで作ると、またすぐ止められる)
+            val shown = (a as? MainActivity)?.isOn == true && !a.isFinishing && !a.isDestroyed
+            if (old.killed && !shown) {
+                Maid3D.note(a, "アプリの中: ${old.why} → 次に開いた時に作り直し")
+                if (parent is LiliFace) parent.showFallback() else parent?.removeView(old)
+                old.release()
+                return@Maid3DView
+            }
+            // 開いている間に止められた時は、作り直す(10分に3回まで)。本当に動かない時だけ、次からも絵で出す
+            val again = old.killed && Maid3D.killedOnce()
+            if (!again) Prefs(a).maid3dFailed = true
+            Maid3D.note(a, "アプリの中: ${old.why.ifBlank { "理由不明" }}" + if (again) " → 作り直し" else " → 絵に切り替え")
             // ほかの画面に連れて行かれている時は、その画面の絵に切り替えるだけ
             if (parent is LiliFace) { parent.showFallback(); old.release(); return@Maid3DView }
             val i = parent?.indexOfChild(old) ?: -1
@@ -611,6 +620,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     /** ふりかえりタブに、同じ3Dのリリを貸す(ホームに戻ると refresh で連れ戻す)。3D でない時は null */
     fun lendMaid(): Maid3DView? = heroMaid() as? Maid3DView
+
+    /** 3D のリリを片付けたまま(次に開いた時に作り直す) */
+    fun maidLost() = heroView == null
 
     fun release() {
         (heroView as? Maid3DView)?.release()

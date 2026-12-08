@@ -303,11 +303,21 @@ class MainActivity : Activity() {
         homeTab.focusInput()
     }
 
+    /** 画面の前に出ている(onResume〜onPause) */
+    var isOn = false
+        private set
+
+    override fun onPause() {
+        isOn = false
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         handleTalkIntent()
         // ほかの画面に連れて行った3Dのリリを、ホーム(ふりかえり)に連れ戻す
-        if (::homeTab.isInitialized && current in 0..2 && SharedMaid.away(this)) refreshTab()
+        isOn = true
+        if (::homeTab.isInitialized && current in 0..2 && (SharedMaid.away(this) || homeTab.maidLost())) refreshTab()
         // 開いてくれた: しばらくぶりなら、リリがよろこぶ(ホームの会話に出る)
         Absence.touch(this)
         if (::prefs.isInitialized) refreshAiUsage()
