@@ -620,6 +620,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     val still = MochiView(a)
                     heroView = still
                     parent.addView(still, i, lp)
+                    // 30秒たったら、もう一度 3D をためす(タブを切り替えなくても戻るように)
+                    root.postDelayed({ if (heroView === still) (a as? MainActivity)?.maidBack() }, 30_000)
                 }
                 return@Maid3DView
             }
