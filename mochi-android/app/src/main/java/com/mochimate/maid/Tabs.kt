@@ -173,7 +173,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         sky.set(SkyView.timeOf(java.time.LocalTime.now()), SkyView.skyOf(weather))
         sky.setOnClickListener {
             if (!prefs.careWeather || waiting) return@setOnClickListener
-            ChatStore(a).add(ChatMessage(false, WeatherRepository.line(WeatherRepository.cachedToday(prefs), prefs), System.currentTimeMillis()))
+            val line = WeatherRepository.line(WeatherRepository.cachedToday(prefs), prefs)
+            val store = ChatStore(a)
+            // 同じお知らせを何回も続けて並べない(リリが読み込み中に空を押してしまった時など)
+            if (store.messages().lastOrNull()?.text == line) { (heroView as? MaidBody)?.react(); return@setOnClickListener }
+            store.add(ChatMessage(false, line, System.currentTimeMillis()))
             refresh()
         }
         under(sky, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -609,10 +613,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 // 裏側がスマホに止められただけ(このスマホで 3D が動かないのではない)。「絵にする」とは覚えない。
                 // アプリが裏にいる間に止められるのはよくあること(メモリの片付け)。開いていればすぐ作り直す。
                 // 裏にいる時は、次に開いた時(onResume)に作り直す。
-                // 作ってすぐ(20秒以内)止められるのが1分に4回続く時だけ、今は絵で出す
+                // (アプリが裏で止まっている間に止められると、開いた時に知らせが届くので、開け閉めが多いと何回も来る。それはふつう)
+                // 一度も描けないまま止められるのが5回続く時だけ、今は絵で出す
                 val shown = (a as? MainActivity)?.isOn == true && !a.isFinishing && !a.isDestroyed
-                val quick = System.currentTimeMillis() - old.createdAt < 20_000
-                val retry = shown && (!quick || Maid3D.killedOnce("app"))
+                if (!old.everReady) Maid3D.noReadyRun++
+                val retry = shown && Maid3D.noReadyRun < 5
                 Maid3D.note(a, "アプリの中: ${old.why}" + if (retry) " → すぐ作り直し" else if (shown) " → 続くので今は絵" else " → 次に開いた時に作り直し")
                 if (retry) root.post { if (heroView == null || heroView !is Maid3DView) (a as? MainActivity)?.maidBack() }
                 else if (shown && parent != null && parent !is LiliFace && i >= 0) {

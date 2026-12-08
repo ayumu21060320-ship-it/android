@@ -32,6 +32,9 @@ object Maid3D {
         p.maid3dLog = (listOf("$t $what(3D ${Maid3DView.alive}人)") + p.maid3dLog.lines().filter { it.isNotBlank() }).take(5).joinToString("\n")
     }
 
+    /** 一度も描けないまま止められた回数(続けて)。描けたら 0 に戻す */
+    var noReadyRun = 0
+
     private val kills = HashMap<String, ArrayList<Long>>()
 
     /** 作ってすぐ止められた。1分に3回までは作り直してよい(true)。which: "app" / "overlay" */

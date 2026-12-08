@@ -34,6 +34,9 @@ class Maid3DView(
     /** 描く裏側がスマホに止められた(このスマホで3Dが動かないのではない)。作り直せばまた出せる */
     var killed = false
         private set
+    /** 一度でも 3D が描けた */
+    var everReady = false
+        private set
     /** 作った時刻(作ってすぐ止められるのが続くかを見る) */
     val createdAt = System.currentTimeMillis()
     /** release() 済み(もう使えない) */
@@ -42,9 +45,34 @@ class Maid3DView(
     /** やめた理由(記録用) */
     var why = ""
         private set
-    private val web = WebView(context)
+    private lateinit var web: WebView
+    private var snaps: List<android.graphics.Bitmap> = emptyList()
+    private var cover: android.widget.ImageView? = null
 
     init {
+        alive++
+        Maid3D.loadingStarted(context)
+        if (card) {
+            // ホームのリリ: 前に撮っておいた写真を、すぐに出しておく(開いてすぐリリがいるように)。
+            // 3D の部品(WebView)を作るのは重くて画面が止まるので、写真が1回映ってから作る
+            snapFiles(context).firstOrNull()?.let { f ->
+                runCatching { android.graphics.BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { b ->
+                    snaps = listOf(b)
+                    cover = android.widget.ImageView(context).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_XY
+                        setImageBitmap(b)
+                    }
+                    addView(cover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                }
+            }
+        } else setupWeb()
+        // 45秒たっても表示できなければあきらめて 2D に
+        main.postDelayed({ if (!ready) { why = "45秒たっても表示できなかった"; fail() } }, 45_000)
+    }
+
+    private fun setupWeb() {
+        if (::web.isInitialized || released) return
+        web = WebView(context)
         web.setBackgroundColor(Color.TRANSPARENT)
         web.isVerticalScrollBarEnabled = false
         web.isHorizontalScrollBarEnabled = false
@@ -87,33 +115,19 @@ class Maid3DView(
                 return runCatching { WebResourceResponse(mime, "utf-8", context.assets.open(path)) }.getOrNull()
             }
         }
-        addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        alive++
-        // ホームのリリ: 前に撮っておいた写真を、3D の準備ができるまで同じ場所に出しておく(開いてすぐリリがいるように)
-        if (card) Thread {
-            val bs = snapFiles(context).mapNotNull { f -> runCatching { android.graphics.BitmapFactory.decodeFile(f.path) }.getOrNull() }
-            if (bs.isNotEmpty()) main.post { if (!ready && !released) { snaps = bs; applyCover() } }
-        }.start()
-        Maid3D.loadingStarted(context)
+        addView(web, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card&below=$belowDp" else "")
-        // 45秒たっても表示できなければあきらめて 2D に
-        main.postDelayed({ if (!ready) { why = "45秒たっても表示できなかった"; fail() } }, 45_000)
     }
 
     // ---- 開いてすぐ出す写真 ----
-    private var snaps: List<android.graphics.Bitmap> = emptyList()
-    private var cover: android.widget.ImageView? = null
-
     /** 写真が今の大きさと同じ形の時だけ、3D の上にかぶせる(形が違うと位置がずれるので出さない) */
     private fun applyCover() {
-        if (ready || width == 0 || cover != null) return
-        // 写真は細かさを抑えて描いた大きさ(画面の点の数と違う)なので、縦横の比が同じものを、引きのばして重ねる(3D と同じ)
-        val b = snaps.firstOrNull { kotlin.math.abs(it.width.toFloat() / it.height - width.toFloat() / height) < 0.004f } ?: return
-        cover = android.widget.ImageView(context).apply {
-            scaleType = android.widget.ImageView.ScaleType.FIT_XY
-            setImageBitmap(b)
-        }
-        addView(cover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val c = cover ?: return
+        val b = snaps.firstOrNull() ?: return
+        if (width == 0 || height == 0) return
+        // 写真は細かさを抑えて描いた大きさ(画面の点の数と違う)なので、縦横の比が同じなら引きのばして重ねる(3D と同じ)。
+        // 形が違う(ちがう場所で撮った写真)と位置がずれるので出さない
+        if (kotlin.math.abs(b.width.toFloat() / b.height - width.toFloat() / height) >= 0.004f) { removeView(c); cover = null; snaps = emptyList() }
     }
 
     /** 3D が描けたら、写真をふわっと消す */
@@ -166,12 +180,14 @@ class Maid3DView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // 写真が1回画面に映ってから、3D の部品を作る
+        if (!::web.isInitialized) postOnAnimation { main.post { setupWeb() } }
         if (!card) main.post(tracker)
         js("mochi.pause(false)")
     }
 
     private inner class Bridge {
-        @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context); dropCover() } }
+        @JavascriptInterface fun ready() { main.post { ready = true; everReady = true; Maid3D.noReadyRun = 0; Maid3D.loaded(context); dropCover() } }
         @JavascriptInterface fun snapshot(dataUrl: String) { if (card && dataUrl.length < 8_000_000) main.post { saveSnap(dataUrl) } }
         @JavascriptInterface fun failed(msg: String?) { main.post { why = "読み込みに失敗: ${msg?.take(60)}"; fail() } }
     }
@@ -223,11 +239,11 @@ class Maid3DView(
         main.removeCallbacksAndMessages(null)
         ready = false
         failed = true
-        runCatching { web.destroy() }
+        if (::web.isInitialized) runCatching { web.destroy() }
     }
 
     private fun js(code: String) {
-        if (!ready) return
+        if (!ready || !::web.isInitialized) return
         web.evaluateJavascript("window.mochi && $code", null)
     }
 
