@@ -286,7 +286,7 @@ class MainActivity : Activity() {
         super.onResume()
         handleTalkIntent()
         // ほかの画面に連れて行った3Dのリリを、ホーム(ふりかえり)に連れ戻す
-        if (::homeTab.isInitialized && (current == 0 || current == 1) && SharedMaid.away(this)) refreshTab()
+        if (::homeTab.isInitialized && current in 0..2 && SharedMaid.away(this)) refreshTab()
         // 開いてくれた: しばらくぶりなら、リリがよろこぶ(ホームの会話に出る)
         Absence.touch(this)
         if (::prefs.isInitialized) refreshAiUsage()
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
         val content = findViewById<android.widget.FrameLayout>(R.id.tabContent)
         homeTab = HomeTab(this) { showTab(3) }
         healthTab = HealthTab(this) { homeTab.lendMaid() }
-        moneyTab = MoneyTab(this)
+        moneyTab = MoneyTab(this) { homeTab.lendMaid() }
         settingsView = layoutInflater.inflate(R.layout.activity_main, content, false)
         for (v in listOf(homeTab.view, healthTab.view, moneyTab.view, settingsView)) {
             content.addView(v, android.widget.FrameLayout.LayoutParams(-1, -1))
