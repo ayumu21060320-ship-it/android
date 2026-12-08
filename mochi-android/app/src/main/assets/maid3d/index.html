@@ -58,6 +58,14 @@ function resize() {
   frameModel();
 }
 window.addEventListener('resize', resize);
+// 画面を移った後などに resize が来ないことがあるので、描く前に大きさと細かさを確かめる(ずれていると荒く・小さく見える)
+const _size = new THREE.Vector2();
+function fitIfNeeded() {
+  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+  renderer.getSize(_size);
+  if (_size.x !== window.innerWidth || _size.y !== window.innerHeight) resize();
+}
 
 // ---- 状態(Android 側から変える) ----
 let vrm = null;
@@ -106,7 +114,8 @@ window.mochi = {
   move(vx, vy) { velX = vx; velY = vy; if (Math.abs(vx) + Math.abs(vy) > 0.3) poke(); },
   play(name) { if (ACTIONS[name]) startAction(name); },
   debug(name, p) { debugAction = name ? { name, p } : null; },
-  pause(p) { paused = !!p; if (!paused) { last = performance.now(); loop(); } },
+  pause(p) { paused = !!p; if (!paused) { fitIfNeeded(); last = performance.now(); loop(); } },
+  fit() { fitIfNeeded(); },
   speak(on) { speaking = !!on; if (on) poke(); },
   tilt(deg) { tiltDeg = deg; },
   react() { happyUntil = now() + 1.6; hopStart = now(); action = null; poke(); },
@@ -394,6 +403,7 @@ function loop() {
   if (p - last < (still ? 45 : 31)) return;
   const dt = Math.min(0.1, (p - last) / 1000);
   last = p;
+  fitIfNeeded();
   const t = now();
   restPose(t);
   idleTick(t);

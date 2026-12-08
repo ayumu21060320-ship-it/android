@@ -134,6 +134,12 @@ class Maid3DView(
         measureChildren(w, h)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // 画面を移って大きさが変わった時、3D 側にも描き直す大きさを確かめさせる
+        main.post { js("mochi.fit && mochi.fit()") }
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         // 自分か親(タブなど)が隠れたら描くのを止める
