@@ -586,9 +586,15 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     private fun heroMaid(): View {
         heroView?.let {
             // 一時的に絵で出していた時は、3D に戻す(本当に 3D が動かないスマホなら絵のまま)
-            if (it is Maid3DView || !Maid3D.allowed(a)) { SharedMaid.rebase(a); return it }
+            if ((it is Maid3DView && !it.released) || (it !is Maid3DView && !Maid3D.allowed(a))) { SharedMaid.rebase(a); return it }
             (it.parent as? ViewGroup)?.removeView(it)
             heroView = null
+        }
+        // 前に開いた画面の 3D が片付けられずに残っていたら、ここで片付ける(開くたびに増えてメモリが足りなくならないように)
+        SharedMaid.view?.let { old ->
+            (old.parent as? ViewGroup)?.let { p -> if (p is LiliFace) p.showFallback() else p.removeView(old) }
+            old.release()
+            SharedMaid.register(null)
         }
         val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(SharedMaid.wrap(a), card = true, belowDp = MAID_BOTTOM) {
             val old = heroView as? Maid3DView ?: return@Maid3DView
@@ -629,12 +635,14 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun lendMaid(): Maid3DView? = heroMaid() as? Maid3DView
 
     /** 3D のリリを片付けたまま(次に開いた時に作り直す) */
-    fun maidLost() = heroView !is Maid3DView && Maid3D.allowed(a)
+    fun maidLost() = (heroView !is Maid3DView || (heroView as Maid3DView).released) && Maid3D.allowed(a)
 
     fun release() {
-        (heroView as? Maid3DView)?.release()
+        val v = heroView as? Maid3DView
+        v?.release()
         heroView = null
-        SharedMaid.register(null)
+        // 新しく開いた画面のリリを消さないように、自分のリリの時だけ外す
+        if (SharedMaid.view === v) SharedMaid.register(null)
     }
 
     // ---------- ホームの会話(ここに打てば、リリが記録して返事する) ----------

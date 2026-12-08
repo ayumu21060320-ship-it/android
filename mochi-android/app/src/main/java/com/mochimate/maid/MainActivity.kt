@@ -250,8 +250,7 @@ class MainActivity : Activity() {
     private fun showMaid3dLog() {
         val log = Prefs(this).maid3dLog
         maid3dLogView?.apply {
-            text = if (log.isBlank()) "" else "3Dのリリの記録\n$log"
-            visibility = if (log.isBlank()) View.GONE else View.VISIBLE
+            text = "3Dのリリの記録(いま3D ${Maid3DView.alive}人)" + if (log.isBlank()) "" else "\n$log"
         }
     }
 

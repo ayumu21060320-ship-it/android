@@ -34,6 +34,9 @@ class Maid3DView(
     /** 描く裏側がスマホに止められた(このスマホで3Dが動かないのではない)。作り直せばまた出せる */
     var killed = false
         private set
+    /** release() 済み(もう使えない) */
+    var released = false
+        private set
     /** やめた理由(記録用) */
     var why = ""
         private set
@@ -81,6 +84,7 @@ class Maid3DView(
             }
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        alive++
         Maid3D.loadingStarted(context)
         web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card&below=$belowDp" else "")
         // 45秒たっても表示できなければあきらめて 2D に
@@ -166,6 +170,7 @@ class Maid3DView(
 
     /** もう使わない時に呼ぶ(WebView を片付ける) */
     fun release() {
+        if (!released) { released = true; alive-- }
         main.removeCallbacksAndMessages(null)
         ready = false
         failed = true
@@ -205,6 +210,9 @@ class Maid3DView(
     override val contentBottom = 0.97f
 
     companion object {
+        /** いま作られている 3D のリリの数(片付け忘れがないかの確認用) */
+        var alive = 0
+            private set
         const val HOST = "mochi.local"
         const val TRACK_MS = 66L
         const val WIDTH_DP = 110

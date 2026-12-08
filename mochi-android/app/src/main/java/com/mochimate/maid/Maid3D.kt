@@ -29,7 +29,7 @@ object Maid3D {
     fun note(c: Context, what: String) {
         val p = Prefs(c)
         val t = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("M/d H:mm"))
-        p.maid3dLog = (listOf("$t $what") + p.maid3dLog.lines().filter { it.isNotBlank() }).take(5).joinToString("\n")
+        p.maid3dLog = (listOf("$t $what(3D ${Maid3DView.alive}人)") + p.maid3dLog.lines().filter { it.isNotBlank() }).take(5).joinToString("\n")
     }
 
     private val kills = HashMap<String, ArrayList<Long>>()
