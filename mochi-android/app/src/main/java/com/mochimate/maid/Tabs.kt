@@ -607,11 +607,14 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             old.release()
             if (old.killed) {
                 // 裏側がスマホに止められただけ(このスマホで 3D が動かないのではない)。「絵にする」とは覚えない。
-                // 開いている間なら少し待って作り直す(1分に5回まで)。それ以外は、次に開いた時(onResume)に作り直す
+                // アプリが裏にいる間に止められるのはよくあること(メモリの片付け)。開いていればすぐ作り直す。
+                // 裏にいる時は、次に開いた時(onResume)に作り直す。
+                // 作ってすぐ(20秒以内)止められるのが1分に4回続く時だけ、今は絵で出す
                 val shown = (a as? MainActivity)?.isOn == true && !a.isFinishing && !a.isDestroyed
-                val retry = shown && Maid3D.killedOnce("app")
-                Maid3D.note(a, "アプリの中: ${old.why}" + if (retry) " → 少し待って作り直し" else " → 次に開いた時に作り直し")
-                if (retry) root.postDelayed({ if (heroView == null || heroView !is Maid3DView) (a as? MainActivity)?.maidBack() }, 1200)
+                val quick = System.currentTimeMillis() - old.createdAt < 20_000
+                val retry = shown && (!quick || Maid3D.killedOnce("app"))
+                Maid3D.note(a, "アプリの中: ${old.why}" + if (retry) " → すぐ作り直し" else if (shown) " → 続くので今は絵" else " → 次に開いた時に作り直し")
+                if (retry) root.post { if (heroView == null || heroView !is Maid3DView) (a as? MainActivity)?.maidBack() }
                 else if (shown && parent != null && parent !is LiliFace && i >= 0) {
                     // 何度も止められる時は、今だけ絵で出しておく
                     val still = MochiView(a)

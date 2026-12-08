@@ -34,13 +34,13 @@ object Maid3D {
 
     private val kills = HashMap<String, ArrayList<Long>>()
 
-    /** 3D を描く裏側がスマホに止められた。1分に5回までは作り直してよい(true)。which: "app" / "overlay" */
+    /** 作ってすぐ止められた。1分に3回までは作り直してよい(true)。which: "app" / "overlay" */
     fun killedOnce(which: String): Boolean {
         val now = System.currentTimeMillis()
         val l = kills.getOrPut(which) { ArrayList() }
         l.removeAll { now - it > 60_000 }
         l += now
-        return l.size <= 5
+        return l.size <= 3
     }
 
     fun loadingStarted(c: Context) { Prefs(c).maid3dLoading = true }

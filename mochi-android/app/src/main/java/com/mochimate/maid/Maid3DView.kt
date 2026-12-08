@@ -34,6 +34,8 @@ class Maid3DView(
     /** 描く裏側がスマホに止められた(このスマホで3Dが動かないのではない)。作り直せばまた出せる */
     var killed = false
         private set
+    /** 作った時刻(作ってすぐ止められるのが続くかを見る) */
+    val createdAt = System.currentTimeMillis()
     /** release() 済み(もう使えない) */
     var released = false
         private set
@@ -47,6 +49,8 @@ class Maid3DView(
         web.isVerticalScrollBarEnabled = false
         web.isHorizontalScrollBarEnabled = false
         web.overScrollMode = View.OVER_SCROLL_NEVER
+        // アプリが裏にいる間も、描く裏側をアプリと同じくらい大事に扱ってもらう(止められにくく)
+        runCatching { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) }
         web.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
