@@ -116,6 +116,13 @@ window.mochi = {
   debug(name, p) { debugAction = name ? { name, p } : null; },
   pause(p) { paused = !!p; if (!paused) { fitIfNeeded(); last = performance.now(); loop(); } },
   fit() { fitIfNeeded(); },
+  // 原因しらべ用: 大きさの数字を左上に小さく出す
+  dbg(vw, vh, tag) {
+    let d = document.getElementById('dbg');
+    if (!d) { d = document.createElement('div'); d.id = 'dbg'; d.style.cssText = 'position:fixed;left:70px;top:2px;font:10px monospace;color:#fff;background:rgba(0,0,0,.5);padding:1px 3px;z-index:9;pointer-events:none'; document.body.appendChild(d); }
+    renderer.getSize(_size);
+    d.textContent = `${tag} v${vw}x${vh} css${window.innerWidth}x${window.innerHeight} dpr${(window.devicePixelRatio||0).toFixed(2)} buf${renderer.domElement.width}x${renderer.domElement.height} vv${window.visualViewport ? window.visualViewport.scale.toFixed(2) : '-'}`;
+  },
   speak(on) { speaking = !!on; if (on) poke(); },
   tilt(deg) { tiltDeg = deg; },
   react() { happyUntil = now() + 1.6; hopStart = now(); action = null; poke(); },

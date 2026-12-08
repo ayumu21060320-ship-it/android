@@ -111,8 +111,16 @@ class Maid3DView(
         js("mochi.pause(false)")
     }
 
+    // 原因しらべ用(あとで消す): この 3D が何番目か・大きさ
+    private val serial = ++made
+    private fun dbg() {
+        if (!card) return
+        main.postDelayed({ js("mochi.dbg && mochi.dbg($width, $height, '#$serial')") }, 600)
+        main.postDelayed({ js("mochi.dbg && mochi.dbg($width, $height, '#$serial')") }, 3000)
+    }
+
     private inner class Bridge {
-        @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context) } }
+        @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context); dbg() } }
         @JavascriptInterface fun failed(msg: String?) { main.post { fail() } }
     }
 
@@ -138,6 +146,7 @@ class Maid3DView(
         super.onSizeChanged(w, h, oldw, oldh)
         // 画面を移って大きさが変わった時、3D 側にも描き直す大きさを確かめさせる
         main.post { js("mochi.fit && mochi.fit()") }
+        dbg()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -197,6 +206,7 @@ class Maid3DView(
     override val contentBottom = 0.97f
 
     companion object {
+        private var made = 0
         const val HOST = "mochi.local"
         const val TRACK_MS = 66L
         const val WIDTH_DP = 110
