@@ -24,6 +24,16 @@ object Maid3D {
         return !p.maid3dFailed
     }
 
+    private val kills = ArrayList<Long>()
+
+    /** 3D を描く裏側がスマホに止められた(アプリを閉じた時など)。10分に3回までは作り直してよい(true) */
+    fun killedOnce(): Boolean {
+        val now = System.currentTimeMillis()
+        kills.removeAll { now - it > 600_000 }
+        kills += now
+        return kills.size <= 3
+    }
+
     fun loadingStarted(c: Context) { Prefs(c).maid3dLoading = true }
 
     fun loaded(c: Context) {

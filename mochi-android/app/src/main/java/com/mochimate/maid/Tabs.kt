@@ -587,8 +587,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         heroView?.let { SharedMaid.rebase(a); return it }
         val v: View = if (!Maid3D.allowed(a)) MochiView(a) else Maid3DView(SharedMaid.wrap(a), card = true, belowDp = MAID_BOTTOM) {
             // 3D が出せない時は、リリの絵に差し替える
-            Prefs(a).maid3dFailed = true
             val old = heroView as? Maid3DView ?: return@Maid3DView
+            // 裏側が止められただけなら、作り直す(絵にはしない)。本当に動かない時だけ、次からも絵で出す
+            if (!(old.killed && Maid3D.killedOnce())) Prefs(a).maid3dFailed = true
             heroView = null
             SharedMaid.register(null)
             val parent = old.parent as? ViewGroup

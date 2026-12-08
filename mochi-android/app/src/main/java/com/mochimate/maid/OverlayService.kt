@@ -324,7 +324,9 @@ class OverlayService : Service() {
 
     /** 3D が出せなかった時は、2D の絵のメイドさんに入れ替える */
     private fun fallbackTo2D() {
-        if (mochi !is Maid3DView) return
+        val m3 = mochi as? Maid3DView ?: return
+        // 裏側が止められただけなら、3D のまま作り直す
+        if (m3.killed && Maid3D.killedOnce()) { swapBody(); return }
         android.util.Log.w("MochiOverlay", "3D maid failed; falling back to 2D")
         prefs.maid3dFailed = true
         swapBody()
