@@ -196,6 +196,11 @@ class Prefs(context: Context) {
         get() = sp.getString("overlay_starts", "") ?: ""
         set(value) = sp.edit().putString("overlay_starts", value).commit().let { }
 
+    /** 3D をやめた・作り直した理由の記録(新しい順に5件)。設定に小さく出す */
+    var maid3dLog: String
+        get() = sp.getString("maid_3d_log", "") ?: ""
+        set(value) = sp.edit().putString("maid_3d_log", value).commit().let { }
+
     /** 3D が表示できなかった(このスマホでは 2D にしておく) */
     var maid3dFailed: Boolean
         get() = sp.getBoolean("maid_3d_failed", false)

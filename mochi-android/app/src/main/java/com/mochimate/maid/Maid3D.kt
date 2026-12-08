@@ -19,9 +19,17 @@ object Maid3D {
                 p.maid3dLoading = false
                 p.maid3dStrikes = p.maid3dStrikes + 1
                 if (p.maid3dStrikes >= 2) p.maid3dFailed = true
+                note(c, "読み込み中にアプリが終わった(${p.maid3dStrikes}回目)" + if (p.maid3dFailed) " → 絵に切り替え" else "")
             }
         }
         return !p.maid3dFailed
+    }
+
+    /** 3D をやめた・作り直した理由を残す(設定の「もう一度ためす」の下に出る) */
+    fun note(c: Context, what: String) {
+        val p = Prefs(c)
+        val t = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("M/d H:mm"))
+        p.maid3dLog = (listOf("$t $what") + p.maid3dLog.lines().filter { it.isNotBlank() }).take(5).joinToString("\n")
     }
 
     private val kills = ArrayList<Long>()
@@ -50,11 +58,15 @@ object Maid3D {
         p.overlayStarts = recent.takeLast(5).joinToString(",")
         // 更新や入れ直しでも起動し直すので、それだけでは 3D をやめない。
         // 3D の読み込み中に何度も落ちている時(読み込み中の印が残っている)だけ、お休みにする
-        if (recent.size >= 4 && p.maid3dLoading) p.maid3dFailed = true
+        if (recent.size >= 4 && p.maid3dLoading && !p.maid3dFailed) {
+            p.maid3dFailed = true
+            note(c, "ホーム画面のリリが読み込み中に何度も落ちた → 絵に切り替え")
+        }
     }
 
     /** 設定の「もう一度ためす」 */
     fun retry(c: Context) {
+        if (Prefs(c).maid3dFailed) note(c, "3Dをもう一度ためす(リセット)")
         val p = Prefs(c)
         p.maid3dFailed = false
         p.maid3dStrikes = 0

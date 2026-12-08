@@ -34,6 +34,9 @@ class Maid3DView(
     /** 描く裏側がスマホに止められた(このスマホで3Dが動かないのではない)。作り直せばまた出せる */
     var killed = false
         private set
+    /** やめた理由(記録用) */
+    var why = ""
+        private set
     private val web = WebView(context)
 
     init {
@@ -57,6 +60,7 @@ class Maid3DView(
                 runCatching { view.destroy() }
                 ready = false
                 killed = !detail.didCrash()
+                why = if (killed) "描く裏側がスマホに止められた" else "描く裏側が落ちた"
                 main.post { fail() }
                 return true
             }
@@ -80,7 +84,7 @@ class Maid3DView(
         Maid3D.loadingStarted(context)
         web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card&below=$belowDp" else "")
         // 45秒たっても表示できなければあきらめて 2D に
-        main.postDelayed({ if (!ready) fail() }, 45_000)
+        main.postDelayed({ if (!ready) { why = "45秒たっても表示できなかった"; fail() } }, 45_000)
     }
 
     // 画面の上でどれくらいの速さで動いているかを 3D 側に伝える(髪・スカートのなびき用)
@@ -117,7 +121,7 @@ class Maid3DView(
 
     private inner class Bridge {
         @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context) } }
-        @JavascriptInterface fun failed(msg: String?) { main.post { fail() } }
+        @JavascriptInterface fun failed(msg: String?) { main.post { why = "読み込みに失敗: ${msg?.take(60)}"; fail() } }
     }
 
     private fun fail() {

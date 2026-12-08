@@ -34,6 +34,7 @@ object CrashLog {
                 // 3D(WebView)まわりで落ちたなら、次からはリリの絵で出す
                 if (text.contains("WebView", true) || text.contains("chromium", true) || text.contains("Maid3D")) {
                     Prefs(app).maid3dFailed = true
+                    Maid3D.note(app, "アプリが落ちた(3Dまわり: ${e.javaClass.simpleName}) → 絵に切り替え")
                 }
             }
             prev?.uncaughtException(t, e)

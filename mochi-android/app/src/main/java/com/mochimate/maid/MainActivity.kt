@@ -79,8 +79,20 @@ class MainActivity : Activity() {
         home = HomeSettings(this, findViewById(R.id.homeCard)).also { it.build() }
         bindCheck(R.id.lockMaid, prefs.lockScreenMaid) { prefs.lockScreenMaid = it }
         setupSizeSlider()
+        // 3D のリリをやめた・作り直した理由(あれば小さく出す)
+        findViewById<Button>(R.id.maid3dRetry).let { b ->
+            val g = b.parent as android.view.ViewGroup
+            maid3dLogView = TextView(this).apply {
+                textSize = 11f
+                setTextColor(getColor(R.color.ink_sub))
+                setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, 0)
+            }
+            g.addView(maid3dLogView, g.indexOfChild(b) + 1)
+            showMaid3dLog()
+        }
         findViewById<Button>(R.id.maid3dRetry).setOnClickListener {
             Maid3D.retry(this)
+            showMaid3dLog()
             OverlayService.bodyChanged()
             android.widget.Toast.makeText(this, "3Dのリリをもう一度読み込みます", android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -232,6 +244,15 @@ class MainActivity : Activity() {
             return
         }
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    private var maid3dLogView: TextView? = null
+    private fun showMaid3dLog() {
+        val log = Prefs(this).maid3dLog
+        maid3dLogView?.apply {
+            text = if (log.isBlank()) "" else "3Dのリリの記録\n$log"
+            visibility = if (log.isBlank()) View.GONE else View.VISIBLE
+        }
     }
 
     override fun onDestroy() {
@@ -444,6 +465,7 @@ class MainActivity : Activity() {
 
     /** ホームのチップで切り替えた内容を、設定タブのチェックにも反映する */
     private fun syncSettings() {
+        showMaid3dLog()
         // お世話してほしいこと(チップ)と、天気の街
         val chips = findViewById<LinearLayout>(R.id.careChips)
         chips.removeAllViews()

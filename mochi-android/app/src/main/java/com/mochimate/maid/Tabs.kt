@@ -589,7 +589,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             // 3D が出せない時は、リリの絵に差し替える
             val old = heroView as? Maid3DView ?: return@Maid3DView
             // 裏側が止められただけなら、作り直す(絵にはしない)。本当に動かない時だけ、次からも絵で出す
-            if (!(old.killed && Maid3D.killedOnce())) Prefs(a).maid3dFailed = true
+            val again = old.killed && Maid3D.killedOnce()
+            if (!again) Prefs(a).maid3dFailed = true
+            Maid3D.note(a, "アプリの中: ${old.why.ifBlank { "理由不明" }}" + if (again) " → 作り直し" else " → 絵に切り替え")
             heroView = null
             SharedMaid.register(null)
             val parent = old.parent as? ViewGroup
