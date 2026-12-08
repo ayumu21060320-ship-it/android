@@ -167,6 +167,7 @@ loader.load('./lili.vrm', (gltf) => {
   scheduleBlink();
   lastPoke = now();
   nextActionAt = now() + (CARD ? 3 : 5);
+  loadedAt = now();
   last = performance.now();
   loop();
   requestAnimationFrame(() => bridge.ready());
@@ -250,6 +251,7 @@ function idleTick(t) {
   }
 }
 let lastActionName = '';
+let loadedAt = 1e9;
 
 function applyAction(t) {
   let face = {};
@@ -413,6 +415,35 @@ function loop() {
   rigMotion(t);
   vrm.update(dt);
   renderer.render(scene, camera);
+  // 次に開いた時にすぐ出せるように、ふつうに立っている時の姿を1枚だけ写真にしてアプリに渡す
+  if (CARD && !snapped && bridge.snapshot && still && !sleeping && t - loadedAt > 2.5 && t >= happyUntil
+      && t - hopStart > 0.8 && t - blinkStart > 0.4 && t < blinkAt - 0.3) snapshot();
+}
+
+let snapped = false;
+function snapshot() {
+  snapped = true;
+  try {
+    const c = renderer.domElement;
+    const o = document.createElement('canvas');
+    o.width = c.width; o.height = c.height;
+    const g = o.getContext('2d');
+    g.drawImage(c, 0, 0);
+    // 下のほうをうすく消しているのも、写真に入れておく
+    if (BELOW > 0) {
+      const pr = renderer.getPixelRatio();
+      const y0 = Math.max(0, o.height - (BELOW + 90) * pr);
+      // destination-in は塗らなかったところを消してしまうので、全体に塗る(上は不透明のまま)
+      const grad = g.createLinearGradient(0, 0, 0, o.height);
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(y0 / o.height, 'rgba(0,0,0,1)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.3)');
+      g.globalCompositeOperation = 'destination-in';
+      g.fillStyle = grad;
+      g.fillRect(0, 0, o.width, o.height);
+    }
+    bridge.snapshot(o.toDataURL('image/webp', 0.92));
+  } catch (e) {}
 }
 </script>
 </body>

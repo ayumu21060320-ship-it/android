@@ -89,10 +89,53 @@ class Maid3DView(
         }
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         alive++
+        // ホームのリリ: 前に撮っておいた写真を、3D の準備ができるまで同じ場所に出しておく(開いてすぐリリがいるように)
+        if (card) Thread {
+            val bs = snapFiles(context).mapNotNull { f -> runCatching { android.graphics.BitmapFactory.decodeFile(f.path) }.getOrNull() }
+            if (bs.isNotEmpty()) main.post { if (!ready && !released) { snaps = bs; applyCover() } }
+        }.start()
         Maid3D.loadingStarted(context)
         web.loadUrl("https://$HOST/maid3d/index.html" + if (card) "?frame=card&below=$belowDp" else "")
         // 45秒たっても表示できなければあきらめて 2D に
         main.postDelayed({ if (!ready) { why = "45秒たっても表示できなかった"; fail() } }, 45_000)
+    }
+
+    // ---- 開いてすぐ出す写真 ----
+    private var snaps: List<android.graphics.Bitmap> = emptyList()
+    private var cover: android.widget.ImageView? = null
+
+    /** 写真が今の大きさと同じ形の時だけ、3D の上にかぶせる(形が違うと位置がずれるので出さない) */
+    private fun applyCover() {
+        if (ready || width == 0 || cover != null) return
+        // 写真は細かさを抑えて描いた大きさ(画面の点の数と違う)なので、縦横の比が同じものを、引きのばして重ねる(3D と同じ)
+        val b = snaps.firstOrNull { kotlin.math.abs(it.width.toFloat() / it.height - width.toFloat() / height) < 0.004f } ?: return
+        cover = android.widget.ImageView(context).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            setImageBitmap(b)
+        }
+        addView(cover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /** 3D が描けたら、写真をふわっと消す */
+    private fun dropCover() {
+        snaps = emptyList()
+        val c = cover ?: return
+        cover = null
+        c.animate().alpha(0f).setStartDelay(250).setDuration(300).withEndAction { removeView(c) }.start()
+    }
+
+    /** 3D 側から届いた写真を保存する(大きさごとに1枚、新しい3枚まで) */
+    private fun saveSnap(dataUrl: String) {
+        val w = width; val h = height
+        if (w == 0 || h == 0) return
+        Thread {
+            runCatching {
+                val bytes = android.util.Base64.decode(dataUrl.substringAfter(","), android.util.Base64.DEFAULT)
+                val dir = context.noBackupFilesDir
+                java.io.File(dir, "lili_snap_${w}x$h.webp").writeBytes(bytes)
+                snapFiles(context).drop(3).forEach { it.delete() }
+            }
+        }.start()
     }
 
     // 画面の上でどれくらいの速さで動いているかを 3D 側に伝える(髪・スカートのなびき用)
@@ -128,7 +171,8 @@ class Maid3DView(
     }
 
     private inner class Bridge {
-        @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context) } }
+        @JavascriptInterface fun ready() { main.post { ready = true; Maid3D.loaded(context); dropCover() } }
+        @JavascriptInterface fun snapshot(dataUrl: String) { if (card && dataUrl.length < 8_000_000) main.post { saveSnap(dataUrl) } }
         @JavascriptInterface fun failed(msg: String?) { main.post { why = "読み込みに失敗: ${msg?.take(60)}"; fail() } }
     }
 
@@ -154,6 +198,7 @@ class Maid3DView(
         super.onSizeChanged(w, h, oldw, oldh)
         // 画面を移って大きさが変わった時、3D 側にも描き直す大きさを確かめさせる
         main.post { js("mochi.fit && mochi.fit()") }
+        applyCover()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -214,6 +259,10 @@ class Maid3DView(
     override val contentBottom = 0.97f
 
     companion object {
+        /** 保存してある写真(新しい順) */
+        fun snapFiles(c: Context) = (c.noBackupFilesDir.listFiles { f -> f.name.startsWith("lili_snap_") } ?: emptyArray())
+            .sortedByDescending { it.lastModified() }
+
         /** いま作られている 3D のリリの数(片付け忘れがないかの確認用) */
         var alive = 0
             private set
