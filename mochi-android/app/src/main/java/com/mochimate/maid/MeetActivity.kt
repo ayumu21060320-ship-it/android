@@ -37,6 +37,8 @@ class MeetActivity : Activity() {
         private const val TOP = 0.3f
         /** 設定から「もう一度見る」で開いた時(名前やお世話の設定は書きかえない) */
         const val EXTRA_TRY = "try"
+        private const val INTRO1 = 41
+        private const val INTRO2 = 42
     }
 
     private val trial by lazy { intent.getBooleanExtra(EXTRA_TRY, false) }
@@ -103,7 +105,13 @@ class MeetActivity : Activity() {
         nameUi = buildNameUi()
         stage.addView(nameUi, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(px(28), 0, px(28), px(40)) })
 
-        stage.setOnClickListener { if (step == 2) askName() }
+        stage.setOnClickListener {
+            when (step) {
+                2 -> askName()
+                INTRO1 -> intro2()
+                INTRO2 -> { hint.animate().alpha(0f).setDuration(200).start(); showCares() }
+            }
+        }
 
         // ---- 手前: 夜の部屋のドア ----
         door = DoorView(this)
@@ -217,7 +225,28 @@ class MeetActivity : Activity() {
         if (!trial) Prefs(this).masterName = name
         react()
         say("${name}ですね！よろしくお願いします、${name}♪", 0f)
-        main.postDelayed({ showCares() }, 2600)
+        main.postDelayed({ intro1() }, 2600)
+    }
+
+    // ---------- 自己紹介(名前を聞いたあと、できることを選ぶ前に) ----------
+
+    private fun intro1() {
+        step = INTRO1
+        say("わたしは、${name}の身の回りのお世話をするメイドです。お金や予定のこと、ごはんの記録なんかを、いっしょにやっていきますね。")
+        showHint(INTRO1)
+    }
+
+    private fun intro2() {
+        step = INTRO2
+        hint.animate().alpha(0f).setDuration(150).start()
+        react()
+        say("それに、ただお話ししたい時も、いつでも話しかけてくださいね。同じお部屋で、のんびり過ごしましょう♪")
+        showHint(INTRO2)
+    }
+
+    /** 少ししたら「タップしてつづける」を出す */
+    private fun showHint(at: Int) {
+        main.postDelayed({ if (step == at) hint.animate().alpha(1f).setDuration(500).start() }, 1600)
     }
 
     // ---------- わたしにできること ----------
