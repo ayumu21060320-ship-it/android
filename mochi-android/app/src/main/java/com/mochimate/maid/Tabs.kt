@@ -196,12 +196,8 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         under(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         requests(top)
         // 右上: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
-        // 左に「いっしょに暮らして◯日目」、右にボタン(キーボードの間はいっしょに消える)
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        row.addView(dayChip(), LinearLayout.LayoutParams(0, -2, 1f).apply { bottomMargin = px(8) })
-        row.addView(sideButtons(), LinearLayout.LayoutParams(-2, -2))
-        side = row.also { it.alpha = 1f - liftT; it.visibility = if (liftT >= 0.95f) View.GONE else View.VISIBLE }
-        top.addView(side, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(2) })
+        side = sideButtons().also { it.alpha = 1f - liftT; it.visibility = if (liftT >= 0.95f) View.GONE else View.VISIBLE }
+        top.addView(side, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = px(2) })
         // 会話は右に縦1列(上から古い順、いちばん下が最新)。上下にスクロールすると前の会話も見られる。
         // 見えるのはリリのあごの高さから下だけ(顔にかからないように)
         val chatCol = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding((screenW * 0.34f).toInt(), 0, px(12), 0) }
@@ -567,26 +563,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     fun weatherArrived() {
         val w = if (prefs.careWeather) WeatherRepository.cachedToday(prefs) else null
         sky.set(SkyView.timeOf(java.time.LocalTime.now()), SkyView.skyOf(w))
-    }
-
-    /** リリと暮らしはじめて何日目か(入れてからの日数。開かない日があっても減らない) */
-    private fun dayChip(): View {
-        val start = prefs.meetDay.takeIf { it >= 0 } ?: runCatching {
-            val t = a.packageManager.getPackageInfo(a.packageName, 0).firstInstallTime
-            java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
-        }.getOrElse { java.time.LocalDate.now().toEpochDay() }
-        val n = (java.time.LocalDate.now().toEpochDay() - start + 1).coerceAtLeast(1)
-        val box = android.widget.FrameLayout(a)
-        // 2行の小さい札: 「🏠 いっしょに暮らして」/「3日目」
-        val tag = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            background = round(tint(Color.WHITE, 0xE6), 12)
-            setPadding(px(10), px(4), px(12), px(5))
-        }
-        tag.addView(text("🏠 いっしょに暮らして", 10f, 0xFFC85A70.toInt(), bold = true).apply { maxLines = 1 })
-        tag.addView(text("${n}日目", 14f, 0xFFC85A70.toInt(), bold = true).apply { maxLines = 1; setPadding(px(2), 0, 0, 0) })
-        box.addView(tag, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM).apply { marginEnd = px(6) })
-        return box
     }
 
     // ホームの案内で明るくする場所
