@@ -216,20 +216,21 @@ class MeetActivity : Activity() {
 
     private data class Care(val key: String, val label: String, val what: String)
 
-    // what: ボタンを押した時にリリが話す説明(仮)
+    // what: ボタンを押した時にリリが話す説明(実際にしていることだけ)
     private val cares = listOf(
-        Care("weather", "☀️ 天気", "毎朝、その日のお天気をお知らせしますね。"),
-        Care("money", "💰 お金", "使ったお金を、家計簿につけておきます。"),
-        Care("schedule", "📅 予定", "予定を覚えておいて、近づいたらお知らせします。"),
-        Care("calorie", "🍙 カロリー", "食べたものを教えてくれたら、カロリーをつけておきます。"),
-        Care("weight", "⚖️ 体重", "体重をつけてくれたら、変化をいっしょに見守りますね。"),
-        Care("condition", "😊 調子", "その日の調子を聞いて、記録しておきます。"),
-        Care("garbage", "🗑️ ゴミの日", "ゴミの日を覚えて、お知らせします。"),
-        Care("focus", "⏱️ 集中", "集中したい時は、タイマーでいっしょにがんばります。"),
-        Care("screen", "📱 スマホ時間", "スマホの使いすぎや、寝た時間を見守ります。"),
-        Care("home", "🏠 おかえり", "おうちに帰ってきたら「おかえりなさい」って言います。"),
+        Care("weather", "☀️ 天気", "ホーム画面に出てきた時や朝のあいさつで、今日のお天気と気温をお伝えします。雨の日は「傘を忘れずに」って言いますね。"),
+        Care("money", "💰 お金", "使ったお金を、話しかけるかレシートを撮るだけで家計簿につけます。PayPay などの支払いは自動でつけることもできて、夜には今日使った金額をお知らせします。"),
+        Care("schedule", "📅 予定", "予定を教えてくれたら覚えておいて、時間の前にお知らせします。朝は今日の予定、夜は明日の予定もお伝えしますね。"),
+        Care("calorie", "🍙 カロリー", "食べたものを話すか写真を撮ってくれたら、カロリーを計算してつけます。夜には、今日のごはんをいっしょにふり返りますね。"),
+        Care("weight", "⚖️ 体重", "体重をつけてくれたら記録しておいて、前からどれくらい変わったかをお伝えします。"),
+        Care("condition", "😊 調子", "朝に「今日の調子はどうですか？」って聞いて、記録しておきます。調子に合わせて、声のかけ方も変えますね。"),
+        Care("garbage", "🗑️ ゴミの日", "ゴミの日を登録しておくと、前の日の夜と当日の朝にお知らせします。"),
+        Care("focus", "⏱️ 集中", "集中タイマーを動かしている間は、静かに見守ります。集中した時間も記録しておきますね。"),
+        Care("screen", "📱 スマホ時間", "スマホを使った時間を見て、使いすぎの時はお知らせします。画面がついていた時間から、寝た時間・起きた時間も記録しますね。"),
+        Care("home", "🏠 おかえり", "おうちの Wi-Fi と場所を覚えて、帰ってきた時に「おかえりなさい」って言います。帰った時間も記録しますね。"),
     )
-    private val picked = linkedSetOf("weather", "money", "schedule")
+    // はじめは何も選ばない(押すと説明を聞きながら選べる)
+    private val picked = linkedSetOf<String>()
     private lateinit var careUi: LinearLayout
 
     private fun showCares() {
@@ -251,7 +252,7 @@ class MeetActivity : Activity() {
         careUi.addView(flow, LinearLayout.LayoutParams(-2, -2))
         careUi.addView(pill("これでお願い！") { confirmCares() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14) })
         stage.addView(careUi, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(px(14), 0, px(14), px(24)) })
-        say("わたしにお世話してほしいこと、えらんでください！ボタンを押すと、なにをするか説明しますね。")
+        say("わたし、こんなお世話ができるんです！ボタンを押すと、なにをするか説明しますね。してほしいことを、えらんでください♪")
         careUi.post { bottom.translationY = -(careUi.height + px(24) + px(10) - px(48)).toFloat(); careUi.animate().alpha(1f).setDuration(400).start() }
     }
 
@@ -261,7 +262,7 @@ class MeetActivity : Activity() {
         careUi.animate().alpha(0f).setDuration(300).withEndAction { stage.removeView(careUi) }.start()
         finishSetup()
         react()
-        say("まかせてください！", 0f)
+        say(if (picked.isEmpty()) "わかりました！してほしいことができたら、設定タブからいつでもえらべますよ。" else "まかせてください！", 0f)
         main.postDelayed({ askOverlay() }, 1600)
     }
 
