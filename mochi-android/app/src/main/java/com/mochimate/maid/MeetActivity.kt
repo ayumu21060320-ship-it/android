@@ -372,6 +372,7 @@ class MeetActivity : Activity() {
         val lines = "呼び方：$name\nお世話していること：$list"
         store.notebook = if (store.notebook.isBlank()) lines else store.notebook + "\n（はじめの会話より）\n" + lines
         p.onboarded = true
+        p.meetDay = java.time.LocalDate.now().toEpochDay()
         GarbageAlarm.schedule(this)
         ScheduleAlarm.schedule(this)
     }
@@ -386,6 +387,8 @@ class MeetActivity : Activity() {
 
     private fun goHome() {
         if (isFinishing) return
+        // ホームに着いたら、ホームの使い方を案内する(もう一度見る時も)
+        Prefs(this).homeTourPending = true
         if (trial) { finish(); return }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         @Suppress("DEPRECATION") overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)

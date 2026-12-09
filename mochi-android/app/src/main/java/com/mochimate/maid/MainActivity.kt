@@ -321,6 +321,12 @@ class MainActivity : Activity() {
         // ほかの画面に連れて行った3Dのリリを、ホーム(ふりかえり)に連れ戻す
         isOn = true
         if (::homeTab.isInitialized && current in 0..2 && (SharedMaid.away(this) || homeTab.maidLost())) refreshTab()
+        // はじめてホームに来た時(であいのあと)は、ホームの使い方を案内する
+        if (::homeTab.isInitialized && prefs.homeTourPending) {
+            prefs.homeTourPending = false
+            if (current != 0) showTab(0)
+            window.decorView.postDelayed({ if (!isFinishing && current == 0) homeTab.startTour() }, 900)
+        }
         // お天気を取っておく(30分以内に取ったものがあれば取りに行かない)。景色とリリのお話に使う
         if (::prefs.isInitialized && prefs.careWeather && prefs.cityName != null) WeatherRepository.today(prefs) { w ->
             if (w != null && ::homeTab.isInitialized && !isDestroyed) homeTab.weatherArrived()

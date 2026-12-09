@@ -293,6 +293,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("hide_fullscreen", true)
         set(value) = sp.edit().putBoolean("hide_fullscreen", value).apply()
 
+    /** であい(はじめての画面)をした日(エポック日)。-1 はまだ・わからない */
+    var meetDay: Long
+        get() = sp.getLong("meet_day", -1L)
+        set(value) = sp.edit().putLong("meet_day", value).apply()
+
+    /** 次にホームを開いた時に、ホームの案内をする */
+    var homeTourPending: Boolean
+        get() = sp.getBoolean("home_tour_pending", false)
+        set(value) = sp.edit().putBoolean("home_tour_pending", value).apply()
+
     /** はじめての会話(お世話の提案)を済ませたか */
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)
