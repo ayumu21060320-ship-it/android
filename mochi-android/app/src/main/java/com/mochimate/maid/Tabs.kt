@@ -799,5 +799,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             setPadding(px(14), px(8), px(14), px(8))
             setOnClickListener { a.startActivity(Intent(a, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_REVIEW, true)) }
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14) })
+        c.addView(text("🚪 はじめての画面をもう一度見る ›", 14f, a.getColor(R.color.accent), bold = true).apply {
+            setBackgroundResource(R.drawable.button_sub_bg)
+            setPadding(px(14), px(8), px(14), px(8))
+            // 見るだけ(名前やお世話の設定は変わらない)
+            setOnClickListener { a.startActivity(Intent(a, MeetActivity::class.java).putExtra(MeetActivity.EXTRA_TRY, true)) }
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
     }
 }

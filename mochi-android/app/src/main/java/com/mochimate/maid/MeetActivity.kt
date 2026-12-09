@@ -32,7 +32,15 @@ import android.widget.TextView
  */
 class MeetActivity : Activity() {
 
-    private companion object { const val BIG = 1.6f; const val TOP = 0.3f }
+    companion object {
+        private const val BIG = 1.6f
+        private const val TOP = 0.3f
+        /** 設定から「もう一度見る」で開いた時(名前やお世話の設定は書きかえない) */
+        const val EXTRA_TRY = "try"
+    }
+
+    private val trial by lazy { intent.getBooleanExtra(EXTRA_TRY, false) }
+
 
     private val d by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * d).toInt()
@@ -206,7 +214,7 @@ class MeetActivity : Activity() {
         step = 4
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(nameInput.windowToken, 0)
         nameUi.animate().alpha(0f).setDuration(300).withEndAction { nameUi.visibility = View.GONE }.start()
-        Prefs(this).masterName = name
+        if (!trial) Prefs(this).masterName = name
         react()
         say("${name}ですね！よろしくお願いします、${name}♪", 0f)
         main.postDelayed({ showCares() }, 2600)
@@ -260,7 +268,7 @@ class MeetActivity : Activity() {
         if (step != 5) return
         step = 6
         careUi.animate().alpha(0f).setDuration(300).withEndAction { stage.removeView(careUi) }.start()
-        finishSetup()
+        if (!trial) finishSetup()
         react()
         say(if (picked.isEmpty()) "わかりました！してほしいことができたら、設定タブからいつでもえらべますよ。" else "まかせてください！", 0f)
         main.postDelayed({ askOverlay() }, 1600)
@@ -349,6 +357,7 @@ class MeetActivity : Activity() {
 
     private fun goHome() {
         if (isFinishing) return
+        if (trial) { finish(); return }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         @Suppress("DEPRECATION") overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
