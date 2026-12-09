@@ -52,16 +52,18 @@ class FocusActivity : MochiActivity() {
         col.removeAllViews()
 
         // タイマー
-        val c = card()
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        maid = LiliFace(this)
-        head.addView(maid, LinearLayout.LayoutParams(px(64), px(82)))
+        // リリはふりかえりと同じ大きさ(胸から上)で、カードの上からのぞく。吹き出しはその右
+        val head = android.widget.FrameLayout(this)
+        maid = LiliFace(this, chinAt = null)
+        head.addView(maid, android.widget.FrameLayout.LayoutParams(px(LiliFace.SIZE_W), px(LiliFace.SIZE_H), Gravity.BOTTOM or Gravity.START))
         say = text("", 14f).apply {
             setBackgroundResource(R.drawable.bubble_card_bg)
             setPadding(px(12), px(8), px(12), px(8))
         }
-        head.addView(say, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(6) })
-        c.addView(head)
+        head.addView(say, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = px(136); bottomMargin = px(28) })
+        col.addView(head, LinearLayout.LayoutParams(-1, px(LiliFace.SIZE_H)))
+        val c = card()
+        (c.layoutParams as LinearLayout.LayoutParams).topMargin = -px(16)
         clock = text("", 54f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, px(8), 0, px(4)) }
         c.addView(clock, LinearLayout.LayoutParams(-1, -2))
 

@@ -51,23 +51,25 @@ class ChatActivity : Activity() {
         }
         setContentView(root)
 
-        // 上: リリと名前、ノート
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), px(6), px(12), px(6))
+        // 上: リリ(ふりかえりと同じ大きさ・胸から上)と名前、ボタン
+        val top = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFFDE3EA.toInt(), getColor(R.color.bg)),
+            )
         }
-        maid = LiliFace(this)
-        top.addView(maid, LinearLayout.LayoutParams(px(52), px(66)))
-        top.addView(LinearLayout(this).apply {
+        maid = LiliFace(this, chinAt = null)
+        top.addView(maid, android.widget.FrameLayout.LayoutParams(px(LiliFace.SIZE_W), px(LiliFace.SIZE_H), Gravity.BOTTOM or Gravity.START))
+        val side = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(6), 0, 0, 0)
-            addView(TextView(this@ChatActivity).apply {
-                text = "リリ"; textSize = 18f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
-            })
-            typing = TextView(this@ChatActivity).apply { textSize = 12f; setTextColor(getColor(R.color.ink_sub)) }
-            addView(typing)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+            setPadding(0, px(14), px(12), px(10))
+        }
+        side.addView(TextView(this@ChatActivity).apply {
+            text = "リリ"; textSize = 20f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true
+        })
+        typing = TextView(this@ChatActivity).apply { textSize = 12f; setTextColor(getColor(R.color.ink_sub)) }
+        side.addView(typing)
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, px(10), 0, 0) }
         convBtn = TextView(this).apply {
             text = "会話モード"
             textSize = 14f
@@ -77,8 +79,8 @@ class ChatActivity : Activity() {
             setPadding(px(12), px(6), px(12), px(6))
             setOnClickListener { if (conversation) stopConversation(true) else startConversation() }
         }
-        top.addView(convBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(6) })
-        top.addView(TextView(this).apply {
+        btns.addView(convBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(6) })
+        btns.addView(TextView(this).apply {
             text = "📒 ノート"
             textSize = 14f
             setTextColor(getColor(R.color.accent))
@@ -87,7 +89,16 @@ class ChatActivity : Activity() {
             setPadding(px(12), px(6), px(12), px(6))
             setOnClickListener { showNotebook() }
         })
-        root.addView(top)
+        side.addView(btns)
+        top.addView(side, android.widget.FrameLayout.LayoutParams(-1, -2).apply { marginStart = px(LiliFace.SIZE_W - 6) })
+        root.addView(top, LinearLayout.LayoutParams(-1, px(LiliFace.SIZE_H)))
+        // キーボードが出ている間は、上を低くして会話を広く見せる(リリは顔まで見える)
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val small = root.height in 1 until (resources.displayMetrics.heightPixels * 0.62f).toInt()
+            val h = px(if (small) 104 else LiliFace.SIZE_H)
+            val lp = top.layoutParams
+            if (lp.height != h) { lp.height = h; top.layoutParams = lp }
+        }
 
         // まんなか: 会話
         list = LinearLayout(this).apply {

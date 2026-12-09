@@ -40,20 +40,24 @@ class QuickMoneyActivity : Activity() {
             setPadding(px(16), px(14), px(16), px(20))
             isClickable = true // 中をタップしても閉じない
         }
-        root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         // リリとひと言
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        maid = LiliFace(this)
-        head.addView(maid, LinearLayout.LayoutParams(px(54), px(68)))
+        // リリはふりかえりと同じ大きさ(胸から上)で、パネルの上からのぞく。吹き出しはその右
+        val head = FrameLayout(this)
+        maid = LiliFace(this, chinAt = null)
+        head.addView(maid, FrameLayout.LayoutParams(px(LiliFace.SIZE_W), px(LiliFace.SIZE_H), Gravity.BOTTOM or Gravity.START))
         say = TextView(this).apply {
             text = "いくら使いました？"
             textSize = 15f; setTextColor(getColor(R.color.ink))
             background = round(Color.WHITE, 16)
             setPadding(px(12), px(9), px(12), px(9))
         }
-        head.addView(say, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(8) })
-        sheet.addView(head)
+        head.addView(say, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = px(142); marginEnd = px(14); bottomMargin = px(30) })
+        val stack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        stack.addView(head, LinearLayout.LayoutParams(-1, px(LiliFace.SIZE_H)))
+        // パネルは、リリの胸のあたりに少しかぶせる
+        stack.addView(sheet, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -px(16) })
+        root.addView(stack, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         undo = TextView(this).apply {
             text = "取り消す"; textSize = 13f; setTextColor(getColor(R.color.ink_sub)); gravity = Gravity.END
             setPadding(0, px(4), px(6), 0); visibility = View.GONE
