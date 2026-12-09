@@ -28,7 +28,7 @@ class OnboardingActivity : Activity() {
     private lateinit var answers: FlowLayout
     private lateinit var inputRow: LinearLayout
     private lateinit var input: EditText
-    private lateinit var maid: MochiView
+    private lateinit var maid: LiliFace
     private val d by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * d).toInt()
 
@@ -226,11 +226,22 @@ class OnboardingActivity : Activity() {
         }
         setContentView(root)
         Icons.watch(root)
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(px(12), px(6), px(12), px(4)) }
-        maid = MochiView(this)
-        top.addView(maid, LinearLayout.LayoutParams(px(60), px(76)))
-        top.addView(TextView(this).apply { text = "リリ"; textSize = 18f; setTextColor(getColor(R.color.ink)); paint.isFakeBoldText = true; setPadding(px(6), 0, 0, 0) })
-        root.addView(top)
+        // はじめて会う場面なので、リリを大きく(キーボードが出ている間は少し小さく)
+        val top = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFFDE3EA.toInt(), getColor(R.color.bg)),
+            )
+        }
+        maid = LiliFace(this, chinAt = 0.45f)
+        top.addView(maid, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(top, LinearLayout.LayoutParams(-1, px(BIG)))
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val small = root.height in 1 until (resources.displayMetrics.heightPixels * 0.62f).toInt()
+            val h = px(if (small) SMALL else BIG)
+            val lp = top.layoutParams
+            if (lp.height != h) { lp.height = h; top.layoutParams = lp }
+        }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(4), px(12), px(12)) }
         scroll = ScrollView(this).apply { addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -326,5 +337,7 @@ class OnboardingActivity : Activity() {
 
     companion object {
         const val EXTRA_REVIEW = "review"
+        private const val BIG = 300
+        private const val SMALL = 150
     }
 }
