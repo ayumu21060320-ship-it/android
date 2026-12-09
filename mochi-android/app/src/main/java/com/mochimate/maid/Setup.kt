@@ -50,32 +50,6 @@ object Setup {
         return out.filter { !dismissed(a, it.key) }
     }
 
-    /**
-     * 今日、リリが会話の中でお願いすること(ホームの上に宿題みたいに出し続けないで、ときどき話の中で頼む)。
-     * 1日1つまで、同じお願いは3日あける。返したら「頼んだ」と覚えておく
-     */
-    fun askToday(a: Activity, goSettings: () -> Unit): Item? {
-        val today = java.time.LocalDate.now()
-        if (sp(a).getString("ask_day", "") == today.toString()) return null
-        val item = pending(a, goSettings).firstOrNull {
-            val last = sp(a).getString("asked_${it.key}", "") ?: ""
-            last.isEmpty() || !java.time.LocalDate.parse(last).plusDays(3).isAfter(today)
-        } ?: return null
-        sp(a).edit().putString("ask_day", today.toString()).putString("asked_${item.key}", today.toString()).putString("ask_key", item.key).apply()
-        return item
-    }
-
-    /** お願いを言った時の会話の時刻(その返事の下に「設定する」を出す) */
-    var Context.askTime: Long
-        get() = sp(this).getLong("ask_time", 0L)
-        set(v) { sp(this).edit().putLong("ask_time", v).apply() }
-
-    /** いまお願いしていること(もう済んだ・いらないと言われたら null) */
-    fun asking(a: Activity, goSettings: () -> Unit): Item? {
-        val key = sp(a).getString("ask_key", null) ?: return null
-        return pending(a, goSettings).firstOrNull { it.key == key }
-    }
-
     /** 街をさがして選ぶ */
     fun cityDialog(a: Activity, done: () -> Unit = {}) {
         val d = a.resources.displayMetrics.density
