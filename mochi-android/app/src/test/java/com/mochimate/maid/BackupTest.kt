@@ -205,6 +205,7 @@ class AbsenceTest {
     @Test fun sulkAndReturn() {
         val c = ApplicationProvider.getApplicationContext<android.content.Context>()
         Prefs(c).masterName = "あゆむ"
+        Prefs(c).sulkLevel = Absence.LITTLE // すねる設定にした人
         val day = 24 * 3_600_000L
         val start = System.currentTimeMillis()
         c.getSharedPreferences("mochi_absence", 0).edit().putLong("last", start - 3 * day - 1000).commit()
@@ -218,6 +219,25 @@ class AbsenceTest {
         // ボイスメッセージを置いたあとは、まずちょっとすねた出むかえ(聞いていないことにもふれる)
         assertTrue(back!!.contains("ボイスメッセージ"))
         assertEquals(null, Absence.due(c))
+    }
+
+    /** はじめの設定(すねない): 気にさせる言い方をしない・送るのは2日目と5日目だけ・あたたかく迎える */
+    @Test fun warmByDefault() {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs(c).masterName = "あゆむ"
+        assertEquals(Absence.NONE, Prefs(c).sulkLevel)
+        val day = 24 * 3_600_000L
+        val sp = c.getSharedPreferences("mochi_absence", 0)
+        sp.edit().putLong("last", System.currentTimeMillis() - 1 * day - 1000).commit()
+        assertEquals(null, Absence.due(c))
+        sp.edit().putLong("last", System.currentTimeMillis() - 2 * day - 1000).commit()
+        val (step, line) = Absence.due(c)!!
+        assertEquals(2, step)
+        assertFalse(line, Regex("さみしい|忘れ|知らない|つーん").containsMatchIn(line))
+        Absence.markSent(c, step, line)
+        val back = Absence.touch(c)!!
+        assertTrue(back, back.contains("おかえりなさい"))
+        assertFalse(back, Regex("べつに|待ってなかった|つーん").containsMatchIn(back))
     }
 }
 

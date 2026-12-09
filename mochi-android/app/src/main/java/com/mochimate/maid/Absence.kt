@@ -70,7 +70,12 @@ object Absence {
         if (sp(c).getString("sent_day", "") == LocalDate.now().toString()) return null // 1日1回まで
         // 名前を入れないセリフにして、VOICEVOX の声(voice/lines.txt)で流せるようにする
         val line = when (level) {
-            NONE -> if (step == 2 || step >= 7) "元気にしてますか？いつでも話しかけてくださいね♪" else return null
+            // すねない(はじめの設定): さみしい・忘れた？のように気にさせる言い方はしない。送るのも2日目と5日目だけ
+            NONE -> when (step) {
+                2 -> "今日もおつかれさまです。ひと息つきたくなったら、いつでもどうぞ♪"
+                5 -> "お部屋、きれいにして待ってますね。また話しかけてくれたらうれしいです"
+                else -> return null
+            }
             LOT -> when (step) {
                 1 -> "あれ、今日はお話ししてくれないんですか？"
                 2 -> "むー…さみしいです。わたし、ずっとここにいますよ？"
@@ -104,7 +109,7 @@ object Absence {
     fun trial(c: Context): Pair<String, Long> {
         val level = Prefs(c).sulkLevel
         val line = when (level) {
-            NONE -> "元気にしてますか？いつでも話しかけてくださいね♪"
+            NONE -> "今日もおつかれさまです。ひと息つきたくなったら、いつでもどうぞ♪"
             LOT -> "むー…さみしいです。わたし、ずっとここにいますよ？"
             else -> "ちょっとさみしいです…ひまな時に、声聞かせてくださいね"
         }
