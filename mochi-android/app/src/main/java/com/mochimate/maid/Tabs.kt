@@ -363,7 +363,9 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             c.addView(item, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(4) })
         }
         button(R.drawable.ic_ms_edit_note_fill, 0xFFF47230.toInt(), "今日のメモ") { showSheet("memo") }
+        memoButton = c.getChildAt(c.childCount - 1)
         button(R.drawable.ic_ms_menu_book_fill, a.getColor(R.color.accent), "リリの日記", dot = diaryNew()) { showSheet("diary") }
+        diaryButton = c.getChildAt(c.childCount - 1)
         // 気づきが見つかるまでは出さない(「観察中です」のような途中経過は出さない)
         if (runCatching { Insights.find(a, prefs.masterName) }.getOrDefault(emptyList()).isNotEmpty())
             button(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), "気づき") { showSheet("insight") }
@@ -567,12 +569,16 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     // ホームの案内で明るくする場所
     private var recordButton: View? = null
+    private var memoButton: View? = null
+    private var diaryButton: View? = null
     private var requestBar: View? = null
 
     /** はじめてホームに来た時の案内(話しかける → 記録する → リリからのお願い) */
     fun startTour() {
         val steps = buildList {
             homeInput?.let { add(HomeTour.Step(it, "ここで話しかけてくださいね。なんでもないことでも、うれしいです♪")) }
+            memoButton?.let { add(HomeTour.Step(it, "「今日のメモ」には、今日つけた記録が小さなシールになって並びます。今日なにをしたか、ここでさっと見られますよ。", round = true)) }
+            diaryButton?.let { add(HomeTour.Step(it, "夜11時になったら、その日の記録から、わたしが日記を書きます。「リリの日記」から読んでくださいね♪", round = true)) }
             recordButton?.let { add(HomeTour.Step(it, "ごはんやお金をつけたい時は「記録する」から。話しかけてくれるだけでも、わたしがつけておきますよ。", round = true)) }
             requestBar?.takeIf { it.isAttachedToWindow }?.let { add(HomeTour.Step(it, "準備してほしいことがあったら、ここでお願いしますね。急がなくて大丈夫です♪")) }
         }
