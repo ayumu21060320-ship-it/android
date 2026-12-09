@@ -33,6 +33,11 @@ object Setup {
             "わたし、ホーム画面にいるために「ほかのアプリの上に表示」の許可がいるんです。設定で「もちもちメイド」をオンにしてくださいね。") {
             it.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${it.packageName}")))
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            out += Item("notify", "お知らせできるようにする",
+                "わたしがホーム画面にいない時は通知でお知らせしたいので、通知も許可してもらえますか？") {
+                it.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41)
+            }
         if (p.careWeather && p.cityName == null) out += Item("city", "天気を見る街を教える",
             "毎朝お天気を伝えたいので、住んでいる街を教えてください！") { cityDialog(it) }
         if (!ScreenTime.granted(a)) out += Item("usage", "睡眠と生活リズムを自動で記録する",

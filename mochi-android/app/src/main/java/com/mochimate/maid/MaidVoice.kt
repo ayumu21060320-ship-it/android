@@ -116,6 +116,9 @@ object MaidVoice {
     /** くらべやすくする: 記号・絵文字・空白をとる */
     fun key(s: String): String = clean(s).replace(Regex("[\\s、。！？!?…ー〜・「」]"), "")
 
+    /** このセリフの声(VOICEVOX)が入っているか */
+    fun hasClip(c: Context, text: String) = clipFor(c, text) != null
+
     private fun clipFor(c: Context, text: String): Int? {
         val map = clips ?: runCatching {
             val arr = org.json.JSONArray(c.assets.open("voice/lines.json").bufferedReader().use { it.readText() })

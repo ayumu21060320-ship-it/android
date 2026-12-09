@@ -40,14 +40,18 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // はじめての時は、ホームより先に「であい」(リリが来て名前を聞く)。終わるとホームに戻ってくる
+        if (!Prefs(this).onboarded) {
+            startActivity(Intent(this, MeetActivity::class.java))
+            finish()
+            return
+        }
         CrashLog.showIfAny(this)
         setContentView(R.layout.activity_shell)
         smoothKeyboard()
         prefs = Prefs(this)
         setupShell()
         Icons.watch(window.decorView)
-        // はじめての時は、リリが生活のことを聞いてお世話を提案する
-        if (!prefs.onboarded) startActivity(Intent(this, OnboardingActivity::class.java))
 
         hello = findViewById(R.id.hello)
         permissionCard = findViewById(R.id.permissionCard)

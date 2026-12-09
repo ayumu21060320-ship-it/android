@@ -109,6 +109,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".MeetActivity"
+            android:exported="false"
+            android:label="リリ"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".OnboardingActivity"
             android:exported="false"
             android:label="リリ"

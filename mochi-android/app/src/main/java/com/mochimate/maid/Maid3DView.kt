@@ -45,6 +45,8 @@ class Maid3DView(
     /** やめた理由(記録用) */
     var why = ""
         private set
+    /** 3D が描けるようになった時に一度だけ */
+    var onReady: (() -> Unit)? = null
     private lateinit var web: WebView
     private var snaps: List<android.graphics.Bitmap> = emptyList()
     private var cover: android.widget.ImageView? = null
@@ -187,7 +189,7 @@ class Maid3DView(
     }
 
     private inner class Bridge {
-        @JavascriptInterface fun ready() { main.post { ready = true; everReady = true; Maid3D.noReadyRun = 0; Maid3D.loaded(context); dropCover() } }
+        @JavascriptInterface fun ready() { main.post { ready = true; everReady = true; Maid3D.noReadyRun = 0; Maid3D.loaded(context); dropCover(); onReady?.invoke(); onReady = null } }
         @JavascriptInterface fun snapshot(dataUrl: String) { if (card && dataUrl.length < 8_000_000) main.post { saveSnap(dataUrl) } }
         @JavascriptInterface fun failed(msg: String?) { main.post { why = "読み込みに失敗: ${msg?.take(60)}"; fail() } }
     }
