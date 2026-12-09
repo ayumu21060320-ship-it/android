@@ -71,7 +71,7 @@ class MeetActivity : Activity() {
         root.addView(stage, FrameLayout.LayoutParams(-1, -1))
         stage.addView(Sparkles(this), FrameLayout.LayoutParams(-1, -1))
         maidBox = FrameLayout(this).apply { clipChildren = false }
-        stage.addView(maidBox, FrameLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.7f).toInt(), Gravity.TOP))
+        stage.addView(maidBox, FrameLayout.LayoutParams(-1, -1))
         putMaid()
 
         // あいさつの吹き出しと「タップしてつづける」
@@ -119,7 +119,7 @@ class MeetActivity : Activity() {
             val v = Maid3DView(this, card = true, belowDp = 120) { main.post { use2d() } }
             v.onReady = { ready3d = true; if (opened && step == 1) appear() }
             maid3d = v
-            maidBox.addView(v, FrameLayout.LayoutParams(-1, -1))
+            maidBox.addView(v, maidParams())
         } else use2d()
         maidBox.pivotX = resources.displayMetrics.widthPixels / 2f
         maidBox.pivotY = maidBoxHeight() * 0.6f
@@ -129,6 +129,16 @@ class MeetActivity : Activity() {
 
     private fun maidBoxHeight() = resources.displayMetrics.heightPixels * 0.7f
 
+    /** ホームのリリと同じ大きさ(幅は画面の1.1倍・上から64dp〜下まで)。ここでは真ん中に置く */
+    private fun maidParams(): FrameLayout.LayoutParams {
+        val w = resources.displayMetrics.widthPixels
+        // 高さは決めておく(キーボードが出ても小さくならないように。下のほうが隠れるだけ)
+        val h = resources.displayMetrics.heightPixels - px(64)
+        return FrameLayout.LayoutParams((w * 1.1f).toInt(), h, Gravity.TOP or Gravity.START).apply {
+            topMargin = px(64); marginStart = -(w * 0.05f).toInt()
+        }
+    }
+
     private fun use2d() {
         maid3d?.let { maidBox.removeView(it); it.release() }
         maid3d = null
@@ -136,7 +146,7 @@ class MeetActivity : Activity() {
         if (maid2d == null) {
             val m = MochiView(this)
             maid2d = m
-            maidBox.addView(m, FrameLayout.LayoutParams(-1, -1))
+            maidBox.addView(m, maidParams())
         }
         if (opened && step == 1) appear()
     }
@@ -180,9 +190,6 @@ class MeetActivity : Activity() {
     private fun askName() {
         step = 3
         hint.animate().alpha(0f).setDuration(200).start()
-        // リリは少し上に下がって、カードの場所をあける
-        maidBox.pivotY = 0f
-        maidBox.animate().scaleX(0.72f).scaleY(0.72f).setDuration(600).start()
         say("なんて呼んだらいいですか？", -px(250).toFloat())
         nameUi.visibility = View.VISIBLE
         nameUi.alpha = 0f
@@ -197,7 +204,6 @@ class MeetActivity : Activity() {
         nameUi.animate().alpha(0f).setDuration(300).withEndAction { nameUi.visibility = View.GONE }.start()
         finishSetup(n)
         react()
-        maidBox.animate().scaleX(0.9f).scaleY(0.9f).setDuration(600).start()
         say("${n}ですね！よろしくお願いします、${n}♪", 0f)
         main.postDelayed({ goHome() }, 3200)
     }
