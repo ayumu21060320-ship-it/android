@@ -32,6 +32,8 @@ import android.widget.TextView
  */
 class MeetActivity : Activity() {
 
+    private companion object { const val BIG = 1.6f; const val TOP = 0.3f }
+
     private val d by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * d).toInt()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -129,13 +131,13 @@ class MeetActivity : Activity() {
 
     private fun maidBoxHeight() = resources.displayMetrics.heightPixels * 0.7f
 
-    /** ホームのリリと同じ大きさ(幅は画面の1.1倍・上から64dp〜下まで)。ここでは真ん中に置く */
+    /** ホームのリリより大きく(顔が画面の上のほうに来るように)。真ん中に置く */
     private fun maidParams(): FrameLayout.LayoutParams {
         val w = resources.displayMetrics.widthPixels
+        val h0 = resources.displayMetrics.heightPixels
         // 高さは決めておく(キーボードが出ても小さくならないように。下のほうが隠れるだけ)
-        val h = resources.displayMetrics.heightPixels - px(64)
-        return FrameLayout.LayoutParams((w * 1.1f).toInt(), h, Gravity.TOP or Gravity.START).apply {
-            topMargin = px(64); marginStart = -(w * 0.05f).toInt()
+        return FrameLayout.LayoutParams((w * BIG).toInt(), (h0 * BIG).toInt(), Gravity.TOP or Gravity.START).apply {
+            topMargin = -(h0 * TOP).toInt(); marginStart = -(w * (BIG - 1f) / 2f).toInt()
         }
     }
 
@@ -196,16 +198,144 @@ class MeetActivity : Activity() {
         nameUi.animate().alpha(1f).setDuration(500).setStartDelay(300).start()
     }
 
+    private var name = ""
+
     private fun decide() {
         if (step != 3) return
-        val n = nameInput.text.toString().trim().ifEmpty { "ご主人様" }
+        name = nameInput.text.toString().trim().ifEmpty { "ご主人様" }
         step = 4
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(nameInput.windowToken, 0)
         nameUi.animate().alpha(0f).setDuration(300).withEndAction { nameUi.visibility = View.GONE }.start()
-        finishSetup(n)
+        Prefs(this).masterName = name
         react()
-        say("${n}ですね！よろしくお願いします、${n}♪", 0f)
-        main.postDelayed({ goHome() }, 3200)
+        say("${name}ですね！よろしくお願いします、${name}♪", 0f)
+        main.postDelayed({ showCares() }, 2600)
+    }
+
+    // ---------- わたしにできること ----------
+
+    private data class Care(val key: String, val label: String, val what: String)
+
+    // what: ボタンを押した時にリリが話す説明(仮)
+    private val cares = listOf(
+        Care("weather", "☀️ 天気", "毎朝、その日のお天気をお知らせしますね。"),
+        Care("money", "💰 お金", "使ったお金を、家計簿につけておきます。"),
+        Care("schedule", "📅 予定", "予定を覚えておいて、近づいたらお知らせします。"),
+        Care("calorie", "🍙 カロリー", "食べたものを教えてくれたら、カロリーをつけておきます。"),
+        Care("weight", "⚖️ 体重", "体重をつけてくれたら、変化をいっしょに見守りますね。"),
+        Care("condition", "😊 調子", "その日の調子を聞いて、記録しておきます。"),
+        Care("garbage", "🗑️ ゴミの日", "ゴミの日を覚えて、お知らせします。"),
+        Care("focus", "⏱️ 集中", "集中したい時は、タイマーでいっしょにがんばります。"),
+        Care("screen", "📱 スマホ時間", "スマホの使いすぎや、寝た時間を見守ります。"),
+        Care("home", "🏠 おかえり", "おうちに帰ってきたら「おかえりなさい」って言います。"),
+    )
+    private val picked = linkedSetOf("weather", "money", "schedule")
+    private lateinit var careUi: LinearLayout
+
+    private fun showCares() {
+        step = 5
+        careUi = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; alpha = 0f }
+        val flow = FlowLayout(this)
+        fun draw() {
+            flow.removeAllViews()
+            cares.forEach { c ->
+                val on = c.key in picked
+                flow.addView(chip((if (on) "✓ " else "") + c.label, on) {
+                    if (!picked.remove(c.key)) picked.add(c.key)
+                    draw()
+                    if (c.key in picked) { react(); say(c.what) } else say("${c.label.substringAfter(" ")}は、なしにしておきますね。")
+                })
+            }
+        }
+        draw()
+        careUi.addView(flow, LinearLayout.LayoutParams(-2, -2))
+        careUi.addView(pill("これでお願い！") { confirmCares() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14) })
+        stage.addView(careUi, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(px(14), 0, px(14), px(24)) })
+        say("わたしにお世話してほしいこと、えらんでください！ボタンを押すと、なにをするか説明しますね。")
+        careUi.post { bottom.translationY = -(careUi.height + px(24) + px(10) - px(48)).toFloat(); careUi.animate().alpha(1f).setDuration(400).start() }
+    }
+
+    private fun confirmCares() {
+        if (step != 5) return
+        step = 6
+        careUi.animate().alpha(0f).setDuration(300).withEndAction { stage.removeView(careUi) }.start()
+        finishSetup()
+        react()
+        say("まかせてください！", 0f)
+        main.postDelayed({ askOverlay() }, 1600)
+    }
+
+    // ---------- ホーム画面に出る許可 ----------
+
+    private var pickUi: LinearLayout? = null
+    private var onReturn: (() -> Unit)? = null
+
+    private fun choose(options: List<String>, onPick: (String) -> Unit) {
+        pickUi?.let { stage.removeView(it) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; alpha = 0f }
+        options.forEachIndexed { i, o ->
+            val v = if (i == 0) pill(o) { pick(o, onPick) } else chip(o, false) { pick(o, onPick) }.apply { textSize = 16f; setPadding(px(28), px(13), px(28), px(13)) }
+            row.addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = px(10) })
+        }
+        pickUi = row
+        stage.addView(row, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = px(40) })
+        row.post { bottom.translationY = -(row.height + px(40) + px(14) - px(48)).toFloat(); row.animate().alpha(1f).setDuration(300).start() }
+    }
+
+    private fun pick(o: String, onPick: (String) -> Unit) {
+        pickUi?.let { stage.removeView(it) }
+        pickUi = null
+        onPick(o)
+    }
+
+    private fun askOverlay() {
+        if (android.provider.Settings.canDrawOverlays(this)) { wrapUp(); return }
+        say("ひとつお願いがあって…わたし、ホーム画面にいるために「ほかのアプリの上に重ねて表示」の許可が必要なんです。設定が開くので、「もちもちメイド」をオンにして戻ってきてくださいね。")
+        choose(listOf("許可しにいく", "あとで")) { a ->
+            if (a == "あとで") { say("わかりました。設定タブからいつでもできますよ！", 0f); main.postDelayed({ wrapUp() }, 2200); return@choose }
+            onReturn = {
+                val ok = android.provider.Settings.canDrawOverlays(this)
+                say(if (ok) "ありがとうございます！これでホーム画面に行けます♪" else "あれ、まだみたいです…あとで設定タブからでも大丈夫ですよ。", 0f)
+                main.postDelayed({ wrapUp() }, 2200)
+            }
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onReturn?.let { onReturn = null; main.postDelayed({ it() }, 400) }
+    }
+
+    private fun wrapUp() {
+        step = 7
+        react()
+        say("準備できました！これからよろしくお願いしますね、$name♪")
+        choose(listOf("ホームへ")) { goHome() }
+    }
+
+    /** はじめの設定をすませる(これまでのはじめての会話と同じ内容) */
+    private fun finishSetup() {
+        val p = Prefs(this)
+        p.masterName = name
+        p.careWeather = "weather" in picked
+        p.careCalorie = "calorie" in picked
+        p.careWeight = "weight" in picked
+        p.careCondition = "condition" in picked
+        p.careMoney = "money" in picked
+        p.careSchedule = "schedule" in picked
+        p.careGarbage = "garbage" in picked
+        p.careFocus = "focus" in picked
+        p.careScreenTime = "screen" in picked
+        if ("home" !in picked) p.homeEnabled = false
+        with(Setup) { this@MeetActivity.homePending = "home" in picked }
+        val store = ChatStore(this)
+        val list = cares.filter { it.key in picked }.joinToString("・") { it.label.substringAfter(" ") }
+        val lines = "呼び方：$name\nお世話していること：$list"
+        store.notebook = if (store.notebook.isBlank()) lines else store.notebook + "\n（はじめの会話より）\n" + lines
+        p.onboarded = true
+        GarbageAlarm.schedule(this)
+        ScheduleAlarm.schedule(this)
     }
 
     private fun say(text: String, y: Float = bottom.translationY) {
@@ -214,22 +344,6 @@ class MeetActivity : Activity() {
         bubble.text = text
         bottom.translationY = y
         bubble.animate().alpha(1f).setDuration(350).start()
-    }
-
-    /** はじめの設定をすませる(これまでのはじめての会話と同じ内容) */
-    private fun finishSetup(name: String) {
-        val p = Prefs(this)
-        p.masterName = name
-        p.careWeather = true; p.careMoney = true; p.careSchedule = true
-        p.careCalorie = false; p.careWeight = false; p.careCondition = false
-        p.careGarbage = false; p.careFocus = false; p.careScreenTime = false
-        p.homeEnabled = false
-        val store = ChatStore(this)
-        val lines = "呼び方：$name\nお世話していること：天気・お金・予定"
-        store.notebook = if (store.notebook.isBlank()) lines else store.notebook + "\n（はじめの会話より）\n" + lines
-        p.onboarded = true
-        GarbageAlarm.schedule(this)
-        ScheduleAlarm.schedule(this)
     }
 
     private fun goHome() {
@@ -277,6 +391,20 @@ class MeetActivity : Activity() {
         box.addView(card, LinearLayout.LayoutParams(-1, -2))
         box.addView(pill("これでよろしくね") { decide() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(24) })
         return box
+    }
+
+    private fun chip(t: String, on: Boolean, onClick: () -> Unit) = TextView(this).apply {
+        text = t
+        textSize = 14f
+        setTextColor(if (on) 0xFFFFFFFF.toInt() else getColor(R.color.ink))
+        paint.isFakeBoldText = on
+        setPadding(px(13), px(8), px(13), px(8))
+        background = GradientDrawable().apply {
+            cornerRadius = 20 * d
+            setColor(if (on) getColor(R.color.accent) else 0xF2FFFFFF.toInt())
+            setStroke(px(1), if (on) getColor(R.color.accent) else 0xFFE8A0AE.toInt())
+        }
+        setOnClickListener { onClick() }
     }
 
     private fun pill(t: String, onClick: () -> Unit) = TextView(this).apply {
