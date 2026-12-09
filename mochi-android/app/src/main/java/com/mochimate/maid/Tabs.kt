@@ -173,12 +173,17 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         sky.set(SkyView.timeOf(java.time.LocalTime.now()), SkyView.skyOf(weather))
         sky.setOnClickListener {
             if (!prefs.careWeather || waiting) return@setOnClickListener
-            val line = WeatherRepository.line(WeatherRepository.cachedToday(prefs), prefs)
-            val store = ChatStore(a)
-            // 同じお知らせを何回も続けて並べない(リリが読み込み中に空を押してしまった時など)
-            if (store.messages().lastOrNull()?.text == line) { (heroView as? MaidBody)?.react(); return@setOnClickListener }
-            store.add(ChatMessage(false, line, System.currentTimeMillis()))
-            refresh()
+            // 街が決まっていない時はお願いする。調べられなかった時は、謝らずにリリが反応するだけ
+            fun say(w: Weather?) {
+                if (w == null && prefs.cityName != null) { (heroView as? MaidBody)?.react(); return }
+                val line = WeatherRepository.line(w, prefs)
+                val store = ChatStore(a)
+                // 同じお知らせを何回も続けて並べない(リリが読み込み中に空を押してしまった時など)
+                if (store.messages().lastOrNull()?.text == line) { (heroView as? MaidBody)?.react(); return }
+                store.add(ChatMessage(false, line, System.currentTimeMillis()))
+                refresh()
+            }
+            WeatherRepository.cachedToday(prefs)?.let { say(it) } ?: WeatherRepository.today(prefs) { say(it) }
         }
         under(sky, android.widget.FrameLayout.LayoutParams(-1, -1))
         // 左に大きいリリ
@@ -189,7 +194,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         // 上: お願い(横いっぱい) → 右上にボタン
         val top = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), px(6), px(12), 0) }
         under(top, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        requests(top)
+        askSetup()
         // 右上: 今日のメモ・リリの日記・気づき・記録する(横に並べる)
         side = sideButtons().also { it.alpha = 1f - liftT; it.visibility = if (liftT >= 0.95f) View.GONE else View.VISIBLE }
         top.addView(side, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = px(2) })
@@ -321,6 +326,18 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                 refresh()
             }
         })
+        // リリのお願い(会話の中で頼んだ時だけ、その下に)
+        Setup.asking(a, goSettings)?.takeIf { latest != null && latest.time == with(Setup) { a.askTime } && !waiting }?.let { item ->
+            links.addView(text("いらない", 12f, sub).apply {
+                setPadding(0, px(4), px(12), px(4))
+                setOnClickListener { Setup.dismiss(a, item.key); refresh() }
+            })
+            links.addView(text("設定する ›", 13f, Color.WHITE, bold = true).apply {
+                background = round(a.getColor(R.color.accent), 12)
+                setPadding(px(10), px(3), px(10), px(3))
+                setOnClickListener { item.action(a) }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(8) })
+        }
         links.addView(text("前の会話を見る ›", 12f, sub).apply { background = round(tint(Color.WHITE, 0xB3), 10); setPadding(px(8), px(2), px(8), px(2)); setOnClickListener(openChat) })
         now.addView(links, LinearLayout.LayoutParams(-1, -2))
         return plain
@@ -553,35 +570,22 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
     }
 
     /** リリからのお願い: まだの準備を、1つずつ小さく(タップで理由を見て設定) */
-    private fun requests(parent: LinearLayout) {
-        val items = Setup.pending(a, goSettings)
-        if (items.isEmpty()) return
-        val it = items.first()
-        val c = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = round(Color.WHITE, 22)
-            setPadding(px(14), px(10), px(8), px(10))
-            setOnClickListener { _ ->
-                android.app.AlertDialog.Builder(a).setTitle(it.title).setMessage(it.why)
-                    .setPositiveButton("設定する") { _, _ -> it.action(a) }
-                    .setNegativeButton("あとで", null)
-                    .setNeutralButton("いらない") { _, _ -> Setup.dismiss(a, it.key); refresh() }
-                    .show()
-            }
-            pressable()
-        }
-        c.addView(iconCircle(R.drawable.ic_ms_chat_fill, a.getColor(R.color.accent), 32, 18))
-        val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(10), 0, px(8), 0) }
-        t.addView(text("リリからのお願い" + if (items.size > 1) "（あと${items.size - 1}つ）" else "", 11f, sub, bold = true))
-        t.addView(text(it.title, 14f, ink, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        c.addView(text("設定", 13f, Color.WHITE, bold = true).apply {
-            background = round(a.getColor(R.color.accent), 16)
-            setPadding(px(14), px(7), px(14), px(7))
-            setOnClickListener { _ -> it.action(a) }
-        })
-        parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4) })
+    /** お天気が届いた時に、うしろの景色だけ変える */
+    fun weatherArrived() {
+        val w = if (prefs.careWeather) WeatherRepository.cachedToday(prefs) else null
+        sky.set(SkyView.timeOf(java.time.LocalTime.now()), SkyView.skyOf(w))
+    }
+
+    /** まだの準備は、ホームの上に出し続けないで、ときどきリリが会話の中で頼む(話している途中はじゃましない) */
+    private fun askSetup() {
+        if (waiting) return
+        val store = ChatStore(a)
+        val last = store.messages().lastOrNull()
+        if (last != null && System.currentTimeMillis() - last.time < 10 * 60_000L) return
+        val item = Setup.askToday(a, goSettings) ?: return
+        val t = System.currentTimeMillis()
+        store.add(ChatMessage(false, "そういえば${prefs.masterName}、ひとつお願いしてもいいですか？\n" + item.why, t))
+        with(Setup) { a.askTime = t }
     }
 
     // ホームのリリは 1 つだけ作って使い回す(更新のたびに 3D を読み込み直さない)
