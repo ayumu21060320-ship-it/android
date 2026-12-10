@@ -235,9 +235,16 @@ class AbsenceTest {
         assertEquals(2, step)
         assertFalse(line, Regex("さみしい|忘れ|知らない|つーん").containsMatchIn(line))
         Absence.markSent(c, step, line)
+        // 前から使っている人(段階が全部)のおかえり。来たばかりのリリは別のひと言(FirstDays)
+        Growth.setStage(c, Growth.ALL)
         val back = Absence.touch(c)!!
         assertTrue(back, back.contains("おかえりなさい"))
         assertFalse(back, Regex("べつに|待ってなかった|つーん").containsMatchIn(back))
+        // 来たばかりのリリも、責めたりすねたりしない
+        Growth.setStage(c, Growth.NEW)
+        sp.edit().putLong("last", System.currentTimeMillis() - 3 * day).commit()
+        val first = Absence.touch(c)!!
+        assertFalse(first, Regex("べつに|待ってなかった|つーん|すね|ぶり").containsMatchIn(first))
     }
 }
 
