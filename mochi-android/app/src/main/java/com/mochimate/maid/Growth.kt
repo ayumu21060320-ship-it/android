@@ -26,6 +26,8 @@ object Growth {
         val e = sp(c).edit().putInt("stage", s)
         if (s == NEW) e.remove("unlocked").remove("noted").remove("notes")
         e.apply()
+        // ①に戻したら、来たばかりの声かけ(今日はもう言った、の印)もはじめから
+        if (s == NEW) c.getSharedPreferences("mochi_first", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     private fun unlocked(c: Context): Set<String> = sp(c).getStringSet("unlocked", emptySet()) ?: emptySet()
