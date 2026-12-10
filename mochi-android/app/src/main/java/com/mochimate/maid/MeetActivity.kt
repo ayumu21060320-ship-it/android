@@ -39,6 +39,7 @@ class MeetActivity : Activity() {
         const val EXTRA_TRY = "try"
         private const val INTRO1 = 41
         private const val INTRO2 = 42
+        private const val INTRO3 = 43
     }
 
     private val trial by lazy { intent.getBooleanExtra(EXTRA_TRY, false) }
@@ -109,7 +110,8 @@ class MeetActivity : Activity() {
             when (step) {
                 2 -> askName()
                 INTRO1 -> intro2()
-                INTRO2 -> { hint.animate().alpha(0f).setDuration(200).start(); showCares() }
+                INTRO2 -> intro3()
+                INTRO3 -> { hint.animate().alpha(0f).setDuration(200).start(); settle() }
             }
         }
 
@@ -228,11 +230,11 @@ class MeetActivity : Activity() {
         main.postDelayed({ intro1() }, 2600)
     }
 
-    // ---------- 自己紹介(名前を聞いたあと、できることを選ぶ前に) ----------
+    // ---------- 自己紹介(どこから来たのか)。できることは、話しているうちに少しずつ ----------
 
     private fun intro1() {
         step = INTRO1
-        say("わたしは、${name}の身の回りのお世話をするメイドです。お金や予定のこと、ごはんの記録なんかを、いっしょにやっていきますね。")
+        say("実はわたし、メイド惑星から、一人前のメイドになるための修行に来たんです。")
         showHint(INTRO1)
     }
 
@@ -240,8 +242,16 @@ class MeetActivity : Activity() {
         step = INTRO2
         hint.animate().alpha(0f).setDuration(150).start()
         react()
-        say("それに、ただお話ししたい時も、いつでも話しかけてくださいね。同じお部屋で、のんびり過ごしましょう♪")
+        say("地球の言葉はまだわからなくて…今は、翻訳のAIを通してお話ししています。へんなことを言ったら、ごめんなさい。")
         showHint(INTRO2)
+    }
+
+    private fun intro3() {
+        step = INTRO3
+        hint.animate().alpha(0f).setDuration(150).start()
+        react()
+        say("わからないことだらけですけど、${name}のこと、たくさん教えてくださいね。同じお部屋で、のんびり過ごしましょう♪")
+        showHint(INTRO3)
     }
 
     /** 少ししたら「タップしてつづける」を出す */
@@ -249,64 +259,15 @@ class MeetActivity : Activity() {
         main.postDelayed({ if (step == at) hint.animate().alpha(1f).setDuration(500).start() }, 1600)
     }
 
-    // ---------- わたしにできること ----------
-
-    private data class Care(val key: String, val label: String, val what: String)
-
-    // what: ボタンを押した時にリリが話す説明(実際にしていることだけ)
-    private val cares = listOf(
-        Care("weather", "☀️ 天気", "ホーム画面に出てきた時や朝のあいさつで、今日のお天気と気温をお伝えします。雨の日は「傘を忘れずに」って言いますね。"),
-        Care("money", "💰 お金", "使ったお金を、話しかけるかレシートを撮るだけで家計簿につけます。PayPay などの支払いは自動でつけることもできて、夜には今日使った金額をお知らせします。"),
-        Care("schedule", "📅 予定", "予定を教えてくれたら覚えておいて、時間の前にお知らせします。朝は今日の予定、夜は明日の予定もお伝えしますね。"),
-        Care("calorie", "🍙 カロリー", "食べたものを話すか写真を撮ってくれたら、カロリーを計算してつけます。夜には、今日のごはんをいっしょにふり返りますね。"),
-        Care("weight", "⚖️ 体重", "体重をつけてくれたら記録しておいて、前からどれくらい変わったかをお伝えします。"),
-        Care("condition", "😊 調子", "朝に「今日の調子はどうですか？」って聞いて、記録しておきます。調子に合わせて、声のかけ方も変えますね。"),
-        Care("garbage", "🗑️ ゴミの日", "ゴミの日を登録しておくと、前の日の夜と当日の朝にお知らせします。"),
-        Care("focus", "⏱️ 集中", "集中タイマーを動かしている間は、静かに見守ります。集中した時間も記録しておきますね。"),
-        Care("screen", "📱 スマホ時間", "スマホを使った時間を見て、使いすぎの時はお知らせします。画面がついていた時間から、寝た時間・起きた時間も記録しますね。"),
-        Care("home", "🏠 おかえり", "おうちの Wi-Fi と場所を覚えて、帰ってきた時に「おかえりなさい」って言います。帰った時間も記録しますね。"),
-    )
-    // はじめは何も選ばない(押すと説明を聞きながら選べる)
-    private val picked = linkedSetOf<String>()
-    private lateinit var careUi: LinearLayout
-
-    private fun showCares() {
-        step = 5
-        careUi = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; alpha = 0f }
-        val flow = FlowLayout(this)
-        fun draw() {
-            flow.removeAllViews()
-            cares.forEach { c ->
-                val on = c.key in picked
-                flow.addView(chip((if (on) "✓ " else "") + c.label, on) {
-                    if (!picked.remove(c.key)) picked.add(c.key)
-                    draw()
-                    if (c.key in picked) { react(); say(c.what) } else say("${c.label.substringAfter(" ")}は、なしにしておきますね。")
-                })
-            }
-        }
-        draw()
-        careUi.addView(flow, LinearLayout.LayoutParams(-2, -2))
-        careUi.addView(pill("これでお願い！") { confirmCares() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14) })
-        stage.addView(careUi, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(px(14), 0, px(14), px(24)) })
-        say("わたし、こんなお世話ができるんです！ボタンを押すと、なにをするか説明しますね。してほしいことを、えらんでください♪")
-        careUi.post { bottom.translationY = -(careUi.height + px(24) + px(10) - px(48)).toFloat(); careUi.animate().alpha(1f).setDuration(400).start() }
-    }
-
-    private fun confirmCares() {
-        if (step != 5) return
-        step = 6
-        careUi.animate().alpha(0f).setDuration(300).withEndAction { stage.removeView(careUi) }.start()
-        if (!trial) finishSetup()
-        react()
-        say(if (picked.isEmpty()) "わかりました！してほしいことができたら、設定タブからいつでもえらべますよ。" else "まかせてください！", 0f)
-        main.postDelayed({ askOverlay() }, 1600)
-    }
-
-    // ---------- ホーム画面に出る許可 ----------
-
     private var pickUi: LinearLayout? = null
     private var onReturn: (() -> Unit)? = null
+
+    private fun settle() {
+        if (step != INTRO3) return
+        step = 6
+        if (!trial) finishSetup()
+        askOverlay()
+    }
 
     private fun choose(options: List<String>, onPick: (String) -> Unit) {
         pickUi?.let { stage.removeView(it) }
@@ -352,24 +313,18 @@ class MeetActivity : Activity() {
         choose(listOf("ホームへ")) { goHome() }
     }
 
-    /** はじめの設定をすませる(これまでのはじめての会話と同じ内容) */
+    /** はじめの設定をすませる。お世話は最初は何も選ばない(話してくれたことから、リリが少しずつ始める) */
     private fun finishSetup() {
         val p = Prefs(this)
         p.masterName = name
-        p.careWeather = "weather" in picked
-        p.careCalorie = "calorie" in picked
-        p.careWeight = "weight" in picked
-        p.careCondition = "condition" in picked
-        p.careMoney = "money" in picked
-        p.careSchedule = "schedule" in picked
-        p.careGarbage = "garbage" in picked
-        p.careFocus = "focus" in picked
-        p.careScreenTime = "screen" in picked
-        if ("home" !in picked) p.homeEnabled = false
-        with(Setup) { this@MeetActivity.homePending = "home" in picked }
+        // お天気はホームの景色に使う。ほかは話の中で記録した時に、それぞれ始まる
+        p.careWeather = true
+        p.careCalorie = false; p.careWeight = false; p.careCondition = false; p.careMoney = false
+        p.careSchedule = false; p.careGarbage = false; p.careFocus = false; p.careScreenTime = false
+        p.homeEnabled = false
+        with(Setup) { this@MeetActivity.homePending = false }
         val store = ChatStore(this)
-        val list = cares.filter { it.key in picked }.joinToString("・") { it.label.substringAfter(" ") }
-        val lines = "呼び方：$name\nお世話していること：$list"
+        val lines = "呼び方：$name"
         store.notebook = if (store.notebook.isBlank()) lines else store.notebook + "\n（はじめの会話より）\n" + lines
         // 記録の画面は、話しているうちに少しずつ出てくる(最初は見せない)
         Growth.setStage(this, Growth.NEW)
