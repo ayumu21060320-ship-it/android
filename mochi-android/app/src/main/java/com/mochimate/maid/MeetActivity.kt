@@ -371,6 +371,8 @@ class MeetActivity : Activity() {
         val list = cares.filter { it.key in picked }.joinToString("・") { it.label.substringAfter(" ") }
         val lines = "呼び方：$name\nお世話していること：$list"
         store.notebook = if (store.notebook.isBlank()) lines else store.notebook + "\n（はじめの会話より）\n" + lines
+        // 記録の画面は、話しているうちに少しずつ出てくる(最初は見せない)
+        Growth.setStage(this, Growth.NEW)
         p.onboarded = true
         p.meetDay = java.time.LocalDate.now().toEpochDay()
         GarbageAlarm.schedule(this)
