@@ -322,11 +322,8 @@ class MainActivity : Activity() {
         isOn = true
         if (::homeTab.isInitialized && current in 0..2 && (SharedMaid.away(this) || homeTab.maidLost())) refreshTab()
         // はじめてホームに来た時(であいのあと)は、ホームの使い方を案内する
-        // 話しているうちに慣れてきたら、記録の画面を出す(リリがひと言そえて)
-        if (::homeTab.isInitialized) Growth.maybeAdvance(this)?.let {
-            ChatStore(this).add(ChatMessage(false, it, System.currentTimeMillis()))
-            applyGrowth()
-        }
+        // 話しているうちに慣れてきたら、次の段階へ(画面には出さない。リリの話すことが変わる)
+        Growth.maybeAdvance(this)
         if (::homeTab.isInitialized && prefs.homeTourPending) {
             prefs.homeTourPending = false
             if (current != 0) showTab(0)
@@ -399,22 +396,7 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.dim).setOnClickListener { closeRecordMenu() }
         buildRecordMenu()
-        growthNav()
         showTab(0)
-    }
-
-    /** まだ見せていない画面のタブは隠す */
-    private fun growthNav() {
-        if (navItems.size < 3) return
-        navItems[1].visibility = if (Growth.shows(this, Growth.HEALTH)) View.VISIBLE else View.GONE
-        navItems[2].visibility = if (Growth.shows(this, Growth.MONEY)) View.VISIBLE else View.GONE
-    }
-
-    /** リリの段階が変わった(画面が出てきた)ので、タブとホームを作り直す */
-    fun applyGrowth() {
-        if (!::homeTab.isInitialized) return
-        growthNav()
-        showTab(if ((current == 1 && !Growth.shows(this, Growth.HEALTH)) || (current == 2 && !Growth.shows(this, Growth.MONEY))) 0 else current)
     }
 
     private var navSpacer: View? = null
@@ -475,8 +457,7 @@ class MainActivity : Activity() {
         current = i
         showNav(true)
         // ホームは右の「記録する」ボタンがあるので、右下の呼び鈴は出さない
-        // 記録の画面をまだ見せていない時も出さない
-        val bell = if (i == 0 || !Growth.shows(this, Growth.RECORD)) View.GONE else View.VISIBLE
+        val bell = if (i == 0) View.GONE else View.VISIBLE
         findViewById<View>(R.id.bellBox).visibility = bell
         navSpacer?.visibility = View.GONE // 呼び鈴はタブの上に浮いているので、右をあけておかない(タブは均等に)
         listOf(homeTab.view, healthTab.view, moneyTab.view, settingsView).forEachIndexed { j, v ->

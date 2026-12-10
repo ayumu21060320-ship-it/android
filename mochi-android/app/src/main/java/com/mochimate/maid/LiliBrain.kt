@@ -300,7 +300,6 @@ object LiliBrain {
         b.append("【あなたの状態】AI とつながっていて、ふつうに考えて話せる状態です。API キーや設定の話はしないでください。\n")
         b.append("【呼び方の初期値】${prefs.masterName}（ノートに呼び方があればそちらを優先）\n")
         b.append("【これまでに話した日数】${store.talkDays()}日\n")
-        b.append(Growth.note(context))
         if (prefs.careCalorie) {
             val cal = CalorieStore(context)
             val t = cal.total()

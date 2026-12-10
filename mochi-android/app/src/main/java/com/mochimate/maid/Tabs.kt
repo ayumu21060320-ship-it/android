@@ -362,24 +362,17 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
             }
             c.addView(item, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(4) })
         }
-        memoButton = null; recordButton = null
-        // 記録の画面は、リリが慣れてくるまで(または聞かれるまで)出さない
-        val records = Growth.shows(a, Growth.RECORD)
-        if (records) {
-            button(R.drawable.ic_ms_edit_note_fill, 0xFFF47230.toInt(), "今日のメモ") { showSheet("memo") }
-            memoButton = c.getChildAt(c.childCount - 1)
-        }
+        button(R.drawable.ic_ms_edit_note_fill, 0xFFF47230.toInt(), "今日のメモ") { showSheet("memo") }
+        memoButton = c.getChildAt(c.childCount - 1)
         button(R.drawable.ic_ms_menu_book_fill, a.getColor(R.color.accent), "リリの日記", dot = diaryNew()) { showSheet("diary") }
         diaryButton = c.getChildAt(c.childCount - 1)
         // 気づきが見つかるまでは出さない(「観察中です」のような途中経過は出さない)
-        if (records && runCatching { Insights.find(a, prefs.masterName) }.getOrDefault(emptyList()).isNotEmpty())
+        if (runCatching { Insights.find(a, prefs.masterName) }.getOrDefault(emptyList()).isNotEmpty())
             button(R.drawable.ic_ms_lightbulb_fill, 0xFFE59A00.toInt(), "気づき") { showSheet("insight") }
-        if (records) {
-            button(R.drawable.ic_ms_room_service, a.getColor(R.color.navy), "記録する", long = { (a as? MainActivity)?.startVoice() }) {
-                (a as? MainActivity)?.openRecordMenu()
-            }
-            recordButton = c.getChildAt(c.childCount - 1)
+        button(R.drawable.ic_ms_room_service, a.getColor(R.color.navy), "記録する", long = { (a as? MainActivity)?.startVoice() }) {
+            (a as? MainActivity)?.openRecordMenu()
         }
+        recordButton = c.getChildAt(c.childCount - 1)
         return c
     }
 
@@ -595,8 +588,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     private fun requests(parent: LinearLayout) {
         requestBar = null
-        // 来たばかりのうちは、お知らせの許可だけお願いする(ほかのお願いは慣れてから)
-        val items = Setup.pending(a, goSettings).filter { Growth.stage(a) >= Growth.USED || it.key == "notify" }
+        val items = Setup.pending(a, goSettings)
         if (items.isEmpty()) return
         val it = items.first()
         val c = LinearLayout(a).apply {
@@ -716,15 +708,6 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
 
     /** ホームで話しかけた: 会話として残し、記録できることはつけて、返事をもらう */
     private fun sendHome(t: String) {
-        // まだ見せていない画面のことを聞かれた: 正直に答えて出す
-        Growth.ask(a, t)?.let { line ->
-            val now = System.currentTimeMillis()
-            ChatStore(a).add(ChatMessage(true, t, now))
-            ChatStore(a).add(ChatMessage(false, line, now + 1))
-            (a as? MainActivity)?.applyGrowth()
-            refresh()
-            return
-        }
         waiting = true
         pendingUser = t
         refresh()
@@ -849,12 +832,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
         // 開発用: リリの段階を切りかえて試す
         val st = Growth.stage(a)
-        c.addView(text("🔧 開発用：リリの段階 " + (if (st == Growth.NEW) "①来たばかり" else if (st == Growth.USED) "②慣れてきた" else "全部見せる") + " ›", 14f, sub, bold = true).apply {
+        c.addView(text("🔧 開発用：リリの段階 " + (if (st == Growth.NEW) "①来たばかり" else if (st == Growth.USED) "②慣れてきた" else "前から使っている") + " ›", 14f, sub, bold = true).apply {
             setBackgroundResource(R.drawable.button_sub_bg)
             setPadding(px(14), px(8), px(14), px(8))
             setOnClickListener {
                 Growth.setStage(a, when (st) { Growth.NEW -> Growth.USED; Growth.USED -> Growth.ALL; else -> Growth.NEW })
-                (a as? MainActivity)?.applyGrowth()
                 refresh()
             }
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10) })
