@@ -337,7 +337,8 @@ class MainActivity : Activity() {
             if (w != null && ::homeTab.isInitialized && !isDestroyed) homeTab.weatherArrived()
         }
         // 開いてくれた: しばらくぶりなら、リリがよろこぶ(ホームの会話に出る)
-        Absence.touch(this)
+        // 来たばかりのリリは、地球のことやご主人様のことを自分から聞いてくる(おかえりを言った時は控える)
+        if (Absence.touch(this) == null && ::homeTab.isInitialized) FirstDays.maybeTalk(this)
         if (::prefs.isInitialized) refreshAiUsage()
         if (::home.isInitialized) {
             home.refresh()

@@ -43,7 +43,8 @@ object Absence {
         if (before == 0L || now - before < 2 * DAY) return null
         val name = Prefs(c).masterName
         val days = ((now - before) / DAY).toInt()
-        val line = when (Prefs(c).sulkLevel) {
+        // 来たばかりのリリは、責めたり、すねたりしない
+        val line = if (Growth.stage(c) == Growth.NEW) FirstDays.welcomeBack(name) else when (Prefs(c).sulkLevel) {
             LOT -> "あっ！！${name}！おかえりなさい！${days}日ぶりですよ〜！…すねてたの、もうやめます。会いたかったです♪"
             NONE -> "おかえりなさい、${name}！また会えてうれしいです♪"
             else -> "あっ！おかえりなさい、${name}！待ってたんですよ〜！"
