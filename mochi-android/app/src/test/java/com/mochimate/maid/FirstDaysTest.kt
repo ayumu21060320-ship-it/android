@@ -34,4 +34,20 @@ class FirstDaysTest {
         assertNull(FirstDays.maybeTalk(c, t.plusMinutes(30)))
         assertEquals(line, ChatStore(c).messages().last().text)
     }
+
+    @Test fun whereToSeeOncePerKind() {
+        Prefs(c).apply { onboarded = true; masterName = "あゆむ" }
+        Growth.setStage(c, Growth.NEW)
+        var before = Growth.counts(c)
+        WeightStore(c).set(java.time.LocalDate.now(), 60.0)
+        assertTrue(Growth.whereToSee(c, before)!!.contains("ふりかえり"))
+        before = Growth.counts(c)
+        WeightStore(c).set(java.time.LocalDate.now().minusDays(1), 60.5)
+        assertNull(Growth.whereToSee(c, before))
+        // 前から使っている人には言わない
+        Growth.setStage(c, Growth.ALL)
+        before = Growth.counts(c)
+        WeightStore(c).set(java.time.LocalDate.now().minusDays(2), 61.0)
+        assertNull(Growth.whereToSee(c, before))
+    }
 }

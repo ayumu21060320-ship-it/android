@@ -715,6 +715,7 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
         Thread {
             val sugs = runCatching { ChatRecord.detectAll(a.applicationContext, t) }.getOrDefault(emptyList())
             a.runOnUiThread {
+                val before = Growth.counts(a)
                 val done = sugs.mapNotNull { s -> runCatching { s.save() }.getOrNull() }
                 pendingUser = null
                 LiliBrain.reply(a, t, done.joinToString("／") { it.message }.ifEmpty { null }) { _ -> waiting = false; refresh() }
@@ -724,7 +725,11 @@ class HomeTab(a: Activity, private val goSettings: () -> Unit) : TabUi(a) {
                     CareLog.add(a, "話してくれたことを記録しました（" + d.message.substringAfter("！").trim().take(24) + "）")
                     lastUndo = d.undo; lastUndoAt = at
                 }
-                if (done.isNotEmpty()) Growth.noted(a)?.let { ChatStore(a).add(ChatMessage(false, it, System.currentTimeMillis() + 1)) }
+                if (done.isNotEmpty()) {
+                    Growth.noted(a)?.let { ChatStore(a).add(ChatMessage(false, it, System.currentTimeMillis() + 1)) }
+                    // はじめての種類なら、どこで見られるかをひと言
+                    Growth.whereToSee(a, before)?.let { ChatStore(a).add(ChatMessage(false, it, System.currentTimeMillis() + 2)) }
+                }
                 refresh()
             }
         }.start()
